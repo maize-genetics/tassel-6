@@ -9,6 +9,7 @@ import kotlinx.io.readTo
 import kotlinx.io.writeString
 import net.maizegenetics.tassel.genotype.GenotypeTable
 import net.maizegenetics.tassel.genotype.InMemoryGenotypeTable
+import net.maizegenetics.tassel.genotype.SiteGenotypesBuilder
 import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.ops.report
 import net.maizegenetics.tassel.position.Position
@@ -54,9 +55,13 @@ object Vcf {
      *   position is not an integer, `GT` is not the first `FORMAT` field, a call names an allele the site does not
      *   list, or a line has the wrong number of genotypes.
      */
-    suspend fun read(source: Source, progress: ProgressReporter = ProgressReporter.None): GenotypeTable {
+    suspend fun read(source: Source, progress: ProgressReporter = ProgressReporter.None): GenotypeTable =
+        read(source, progress, InMemoryGenotypeTable.DEFAULT_SEGMENT_BYTES)
+
+    /** [read] into segments of at most [segmentBytes], so a test can spread a small file over many of them. */
+    internal suspend fun read(source: Source, progress: ProgressReporter, segmentBytes: Int): GenotypeTable {
         val header = readHeader(source)
-        return readRecords(header, progress) { window, offset, length ->
+        return readRecords(header, progress, segmentBytes) { window, offset, length ->
             source.readAtMostTo(window, offset, offset + length)
         }
     }
@@ -141,9 +146,10 @@ object Vcf {
     private suspend fun readRecords(
         header: VcfHeader,
         progress: ProgressReporter,
+        segmentBytes: Int = InMemoryGenotypeTable.DEFAULT_SEGMENT_BYTES,
         fill: suspend (window: ByteArray, offset: Int, length: Int) -> Int,
     ): GenotypeTable {
-        val sites = VcfSites(TaxaList.of(header.taxaNames), progress)
+        val sites = VcfSites(TaxaList.of(header.taxaNames), progress, segmentBytes = segmentBytes)
         val parser = VcfRecordParser(header)
 
         var window = ByteArray(RECORD_BUFFER_BYTES)
@@ -190,56 +196,32 @@ object Vcf {
  * Sites accumulated by [Vcf.read], [IndexedVcf.read], and [Bcf.read], packed and sorted the same way.
  *
  * [calls] is filled in place by the record parser. [add] copies it before the next record overwrites it.
- * [activity] is the progress text, so a BCF read does not say it is reading VCF.
+ * [activity] is the progress text, so a BCF read does not say it is reading VCF. Genotypes go into segments of at
+ * most [segmentBytes] (see [InMemoryGenotypeTable]), so a file is not limited to [Int.MAX_VALUE] genotypes.
  */
 internal class VcfSites(
     private val taxa: TaxaList,
     private val progress: ProgressReporter,
     private val activity: String = "Reading VCF",
+    segmentBytes: Int = InMemoryGenotypeTable.DEFAULT_SEGMENT_BYTES,
 ) {
     val calls = ByteArray(taxa.size)
     private val positions = ArrayList<Position>()
-    private var packed = ByteArray(0)
-    private var packedUsed = 0
+    private val genotypes = SiteGenotypesBuilder(taxa.size, segmentBytes)
 
     suspend fun add(position: Position) {
-        val sites = positions.size + 1
-        require(sites.toLong() * taxa.size <= Int.MAX_VALUE) {
-            "VCF file is too large to hold in memory: $sites sites x ${taxa.size} taxa"
-        }
-        val needed = packedUsed + calls.size
-        if (needed > packed.size) {
-            var grown = maxOf(packed.size, calls.size).coerceAtLeast(1)
-            while (grown < needed) {
-                grown = if (grown > Int.MAX_VALUE / 2) needed else grown * 2
-            }
-            packed = packed.copyOf(grown)
-        }
-        calls.copyInto(packed, packedUsed)
-        packedUsed = needed
+        genotypes.addSite(calls)
         positions.add(position)
         if (positions.size % PROGRESS_SITES == 0) progress.report(positions.size, 0, activity)
     }
 
     suspend fun finish(): GenotypeTable {
         val sorted = (1 until positions.size).all { positions[it - 1] <= positions[it] }
-        val exact = if (packedUsed == packed.size) packed else packed.copyOf(packedUsed)
-        val combined: ByteArray
-        val ordered: List<Position>
-        if (sorted) {
-            combined = exact
-            ordered = positions
-        } else {
-            val order = positions.indices.sortedBy { positions[it] }
-            combined = ByteArray(packedUsed)
-            val width = taxa.size
-            order.forEachIndexed { site, from ->
-                exact.copyInto(combined, site * width, from * width, (from + 1) * width)
-            }
-            ordered = order.map { positions[it] }
-        }
+        // A stable sort, so sites sharing a position keep their file order.
+        val order = if (sorted) null else positions.indices.sortedBy { positions[it] }
+        val table = genotypes.build(taxa, PositionList(order?.map { positions[it] } ?: positions), order)
         progress.report(positions.size, positions.size, activity)
-        return InMemoryGenotypeTable.wrap(taxa, PositionList(ordered), combined)
+        return table
     }
 
     private companion object {
