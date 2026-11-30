@@ -4,7 +4,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.io.Buffer
 import kotlinx.io.readString
 import net.maizegenetics.tassel.genotype.Genotype
+import net.maizegenetics.tassel.genotype.GenotypeTable
 import net.maizegenetics.tassel.io.HapMap
+import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.ops.TasselOperations
 import net.maizegenetics.tassel.testing.SuspendLazy
 import net.maizegenetics.tassel.testing.TestData
@@ -196,8 +198,21 @@ class FilterSitesTest {
         }
     }
 
-    private suspend fun assertGolden(name: String, filter: SiteFilter, sites: Int) {
-        val filtered = filterSites(tutorial(), filter)
+    @Test
+    fun matchesTheGoldensWhenTheTableSpansManySegments() = runTest {
+        // 4 KiB holds eight of the tutorial's 281-taxon sites, so every site block straddles segments.
+        val table = HapMap.read(
+            Buffer().also { it.write(TestData.readBytes("tutorial/mdp_genotype.hmp.txt")) },
+            ProgressReporter.None,
+            segmentBytes = 4096,
+        )
+        assertGolden("maf-0.05-0.4", SiteFilter(minMaf = 0.05, maxMaf = 0.4), sites = 2046, input = table)
+        val range = SiteFilter(rangeFilterType = SiteRangeFilterType.SITES, startSite = 100, endSite = 599)
+        assertGolden("site-range-100-599", range, sites = 500, input = table)
+    }
+
+    private suspend fun assertGolden(name: String, filter: SiteFilter, sites: Int, input: GenotypeTable? = null) {
+        val filtered = filterSites(input ?: tutorial(), filter)
         assertEquals(sites, filtered.numberOfSites, "number of sites")
         assertEquals(281, filtered.numberOfTaxa, "number of taxa")
         val written = Buffer().also { HapMap.write(filtered, it) }.readString()
