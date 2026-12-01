@@ -13,6 +13,10 @@ reference/
 # Rust benchmark harness (spikes/gpu-gram/rust). Not part of the Gradle build.
 spikes/gpu-gram/rust/target/
 
+# Raw per-record GLM accuracy output (spikes/glm-bench/R/accuracy.R, about 38 MB). The summary tables beside them are
+# committed; scripts/bench/glm/run-glm-benchmarks.sh regenerates these.
+spikes/glm-bench/results/*.tsv.gz
+
 # Cursor: share rules and hooks; keep personal plans and state local
 .cursor/*
 !.cursor/rules/
