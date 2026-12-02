@@ -236,14 +236,15 @@ private fun GlmPlan.draw(permutation: PermutationOptions): PermutationDraws {
 
 /**
  * Runs [work] on up to `states.size` contiguous runs of the [count] markers of [block], each with its own worker state and
- * loader. Inherits the caller's dispatcher: the JVM and native engines run the bands on `Dispatchers.Default`, a test
- * dispatcher and the browser's one thread run them one after another.
+ * loader; run `w` goes to `states[w]`, so the states that did work hold the runs in marker order. Inherits the caller's
+ * dispatcher: the JVM and native engines run the bands on `Dispatchers.Default`, a test dispatcher and the browser's one
+ * thread run them one after another. Used by GLM and MLM.
  */
-private suspend fun runBands(
+internal suspend fun <S> runBands(
     block: MarkerBlock,
     count: Int,
-    states: Array<GlmWorker>,
-    work: (GlmWorker, MarkerBlock, IntRange) -> Unit,
+    states: Array<S>,
+    work: suspend (S, MarkerBlock, IntRange) -> Unit,
 ) {
     val bands = bands(count, states.size)
     if (bands.size == 1) {

@@ -19,7 +19,7 @@ internal enum class MlmCompressionLevel { None, Optimum, Custom }
  * Declared here with its kernel ([mlm]) and registered by tassel-6#200. TASSEL 5's MLM options are pipeline flags, not
  * plugin parameters, so their legacy names are the flags without the dash (`mlmVarCompEst`, `mlmCompressionLevel`,
  * `mlmCustomCompression`, `mlmMaxP`, `mlmOutputFile`). Options a later task adds are declared and refused with that
- * task: per-marker estimation (#198), compression (#199), streamed output files (#209). The input is the genotypes,
+ * task: compression (#199) and streamed output files (#209). The input is the genotypes,
  * the phenotypes, and exactly one kinship `DistanceMatrix`.
  *
  * @see net.maizegenetics.analysis.association.MLMPlugin
@@ -57,8 +57,8 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
     val varianceEstimation by enum(
         MlmVarianceEstimation.P3D,
         legacy = "mlmVarCompEst",
-        help = "P3D estimates the variance components once, without markers; EachMarker re-estimates them at every " +
-            "marker (not ported yet, tassel-6#198)",
+        help = "P3D estimates the variance components once, without markers; EachMarker re-estimates them by REML " +
+            "with each marker in the model (slower: a likelihood search per trait and marker)",
     )
     val compression by enum(
         MlmCompressionLevel.None,
@@ -95,9 +95,6 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
     )
 
     run { input, progress ->
-        require(varianceEstimation() == MlmVarianceEstimation.P3D) {
-            "mlm: varianceEstimation = EachMarker is not ported yet (tassel-6#198)"
-        }
         require(compression() == MlmCompressionLevel.None) {
             "mlm: compression = ${compression()} is not ported yet (tassel-6#199)"
         }
@@ -120,6 +117,10 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
                 minMac = minMac(),
             ),
             nullModel = NullModelOptions(kinshipTolerance = kinshipTolerance()),
+            varianceEstimation = when (varianceEstimation()) {
+                MlmVarianceEstimation.P3D -> VarianceEstimation.P3d
+                MlmVarianceEstimation.EachMarker -> VarianceEstimation.EachMarker
+            },
             maxP = maxP(),
         )
         val parameters = values.toMap().mapNotNull { (name, value) -> value?.let { name to it.toString() } }.toMap()
