@@ -1,0 +1,71 @@
+package net.maizegenetics.tassel.stats.mixed
+
+import net.maizegenetics.tassel.math.DenseMatrix
+import net.maizegenetics.tassel.math.SymmetricEigenDecomposition
+import net.maizegenetics.tassel.math.denseKernels
+import net.maizegenetics.tassel.stats.model.Whitener
+import kotlin.math.sqrt
+
+/**
+ * The eigenbasis of `Z K Z' = U diag(lambda) U'` and the rotation by `U'` that diagonalizes the covariance of a mixed
+ * model (ADR-0028, the FaST-LMM/GEMMA form). With `V = sigma_g^2 (Z K Z' + delta I)`, rotating the response and the
+ * design by `U'` leaves observations whose covariance is `sigma_g^2 diag(lambda + delta)`, so generalized least
+ * squares at a fixed `delta` is ordinary least squares on rows weighted by `1 / sqrt(lambda_i + delta)`
+ * ([whitener]). One decomposition serves the null model, every P3D marker test, and per-marker re-estimation.
+ *
+ * Eigenvalues are largest first and may include round-off below zero (or, for a kinship accepted with a loosened
+ * tolerance, genuinely negative values); the covariance is positive definite only for `delta > -min(lambda)`.
+ */
+class MixedModelRotation internal constructor(private val eigen: SymmetricEigenDecomposition) {
+    private val vectors: DenseMatrix = eigen.vectorMatrix()
+
+    /** Number of observations. */
+    val size: Int get() = eigen.size
+
+    /** Eigenvalue [index] of `Z K Z'`, counting from the largest. */
+    fun eigenvalue(index: Int): Double = eigen.eigenvalue(index)
+
+    /** A copy of the eigenvalues of `Z K Z'`, largest first. */
+    fun eigenvalues(): DoubleArray = eigen.eigenvalues()
+
+    /** `U' vector`, as a new array. [vector] holds one value per observation. */
+    fun rotate(vector: DoubleArray): DoubleArray {
+        require(vector.size == size) { "vector has ${vector.size} values, expected $size" }
+        val result = DoubleArray(size)
+        denseKernels.gemv(true, vectors, 1.0, vector, 0.0, result)
+        return result
+    }
+
+    /** `U' matrix`, as a new matrix. [matrix] has one row per observation; its columns are rotated together. */
+    suspend fun rotate(matrix: DenseMatrix): DenseMatrix {
+        require(matrix.rows == size) { "matrix has ${matrix.rows} rows, expected $size" }
+        val result = DenseMatrix(size, matrix.columns)
+        denseKernels.gemm(true, false, 1.0, vectors, matrix, 0.0, result)
+        return result
+    }
+
+    /**
+     * The whitening operator `W = diag(1 / sqrt(lambda + delta)) U'`, with `W' W = (Z K Z' + delta I)^-1`, for
+     * [net.maizegenetics.tassel.stats.model.GeneralizedLeastSquares] at a fixed [delta] (P3D, ADR-0028).
+     *
+     * @throws IllegalArgumentException when `Z K Z' + delta I` is not positive definite.
+     */
+    fun whitener(delta: Double): Whitener {
+        require(delta.isFinite()) { "delta must be finite, not $delta" }
+        val scale = DoubleArray(size) {
+            val value = eigenvalue(it) + delta
+            require(value > 0.0) {
+                "Z K Z' + delta I is not positive definite at delta = $delta (eigenvalue ${eigenvalue(it)})"
+            }
+            1.0 / sqrt(value)
+        }
+        return object : Whitener {
+            override val size: Int get() = this@MixedModelRotation.size
+
+            override fun whiten(vector: DoubleArray) {
+                val rotated = rotate(vector)
+                for (i in rotated.indices) vector[i] = rotated[i] * scale[i]
+            }
+        }
+    }
+}

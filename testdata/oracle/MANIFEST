@@ -132,3 +132,13 @@ oracle/models/glm-replicates.tests.tsv = rel 1e-10
 oracle/models/glm-synthetic.tests.tsv = rel 1e-10
 oracle/models/glm-synthetic.effects.tsv = rel 1e-10
 oracle/models/glm-collinear.tests.tsv = rel 1e-10
+
+[r-mlm]
+description = independent REML fits of the MLM null model (tassel-6#196): every null model of the mlm-p3d, mlm-replicates, and mlm-synthetic goldens, fitted in base R by Cholesky of Z K Z' + delta I at each delta, with no eigendecomposition and no TASSEL code
+inputs = testdata/tutorial/ (mdp_traits.txt, mdp_population_structure.txt without Q3, mdp_kinship.txt, mdp_genotype_chr9_10.hmp.txt taxa), testdata/golden/kinship/centered_ibs.txt, testdata/phenotype/earht_with_rep.txt, testdata/association/ (mlm_synthetic_traits.txt, mlm_synthetic_kinship*.txt, glm_synthetic.hmp.txt taxa); phenotype and kinship values rounded to 32-bit floats as TASSEL stores them
+likelihood = l(delta) = -(m log(2 pi s2) + log|H| + log|X' H^-1 X| - log|X' X| + m) / 2 with H = Z K Z' + delta I, m = n - q, s2 = y' P y / m; NA where H is not positive definite
+search = 1001 values of log10(delta) evenly spaced on [-5, 5], the best polished by optimize() between its neighbors; an end of the interval is reported as itself with boundary = low or high
+files = mlm-null.tsv holds one row per null model: observations, taxa, rank, delta, genetic and residual variance, heritability, REML log-likelihood, boundary; mlm-null-profile.tsv holds l(delta) for each model at delta = 1e-5, 1e-4, ..., 1e5
+command = Rscript /work/scripts/mlm-fixtures.R /work/out/models /work/testdata
+oracle/models/mlm-null.tsv = rel 1e-6
+oracle/models/mlm-null-profile.tsv = rel 1e-10
