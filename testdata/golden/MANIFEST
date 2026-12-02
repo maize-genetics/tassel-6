@@ -488,8 +488,8 @@ bound.cancellation_eps_multiple = 4
 bound.estimate_absolute = 1e-9
 
 [mlm-departures]
-description = Departures of the TASSEL 6 MLM from TASSEL 5 (ADR-0029, tassel-6#197): cells MlmGoldenTest sets aside
-# Departures of the TASSEL 6 MLM from TASSEL 5 in the MLM goldens (ADR-0029, tassel-6#197).
+description = Departures of the TASSEL 6 MLM from TASSEL 5 (ADR-0029, tassel-6#197, #198): cells MlmGoldenTest sets aside
+# Departures of the TASSEL 6 MLM from TASSEL 5 in the MLM goldens (ADR-0029, tassel-6#197, #198).
 #
 # The golden comparison in MlmGoldenTest excludes exactly the cells named here, never by loosening a tolerance: every
 # other cell of every golden is compared at the MANIFEST tolerance. A 'skip' rule names one full-precision golden file,
@@ -502,7 +502,13 @@ description = Departures of the TASSEL 6 MLM from TASSEL 5 (ADR-0029, tassel-6#1
 # M1  errordf (plan decision Q6). TASSEL 5's P3D test never sets the model df it subtracts
 #     (CompressedMLMusingDoubleMatrix: result.modeldf stays 0), so a marker row prints the marker's observation count,
 #     not the error df its p is computed on (n minus the columns of X); and the None row prints n - (q - 1), since EMMA's
-#     dfModel is q - 1. TASSEL 6 prints the df each p uses, and n - q, the null model's residual df.
+#     dfModel is q - 1. With EachMarker a marker row prints n - (q - 1) too, q counting the marker's columns
+#     (testMarkerUsingEMMA subtracts EMMA's dfModel), while EMMAforDoubleMatrix.getMarkerFp computes p on n - q.
+#     TASSEL 6 prints the df each p uses, and n - q, the null model's residual df.
+# M2  MarkerR2 of a marker with no column on its kept rows (monomorphic there), with EachMarker. TASSEL 5's
+#     calculateRsquare refits the model without the marker, which is the same model, and prints the rounding noise of
+#     the difference of the two fitted vectors (below 1e-27 in these goldens). TASSEL 6 prints 0, as TASSEL 5's P3D test
+#     does for the same marker.
 #
 # A 'skip.N' value is: id | full-precision golden file (relative to golden/) | rows ('marker=<name>' or '*') | columns.
 # The file is not a golden and is never edited to make a test pass.
@@ -513,3 +519,11 @@ skip.4 = M1 | mlm-p3d/centered_ibs.noq.stats.full.txt | * | errordf
 skip.5 = M1 | mlm-replicates/p3d.stats.full.txt | * | errordf
 skip.6 = M1 | mlm-synthetic/kinship.p3d.stats.full.txt | * | errordf
 skip.7 = M1 | mlm-synthetic/kinship_singular.p3d.stats.full.txt | * | errordf
+skip.8 = M1 | mlm-each-marker/mdp_kinship.q.stats.full.txt | * | errordf
+skip.9 = M1 | mlm-each-marker/centered_ibs.noq.stats.full.txt | * | errordf
+skip.10 = M1 | mlm-replicates/each-marker.stats.full.txt | * | errordf
+skip.11 = M1 | mlm-synthetic/kinship.each-marker.stats.full.txt | * | errordf
+skip.12 = M1 | mlm-synthetic/kinship_singular.each-marker.stats.full.txt | * | errordf
+skip.13 = M2 | mlm-replicates/each-marker.stats.full.txt | marker=PZA02111.1 | MarkerR2
+skip.14 = M2 | mlm-synthetic/kinship.each-marker.stats.full.txt | marker=monomorphic | MarkerR2
+skip.15 = M2 | mlm-synthetic/kinship_singular.each-marker.stats.full.txt | marker=monomorphic | MarkerR2
