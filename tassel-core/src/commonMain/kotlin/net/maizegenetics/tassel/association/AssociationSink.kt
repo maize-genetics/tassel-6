@@ -156,8 +156,11 @@ internal class AssociationCollector(
 
     override suspend fun accept(chunk: AssociationChunk) = ordered.accept(chunk)
 
-    suspend fun finish(provenance: AnalysisProvenance): AssociationTable {
+    suspend fun finish(
+        provenance: AnalysisProvenance,
+        mixedModels: List<MixedModelSummary> = emptyList(),
+    ): AssociationTable {
         ordered.finish()
-        return table.builder.build(provenance, counting.summary)
+        return table.builder.build(provenance, counting.summary, mixedModels)
     }
 }

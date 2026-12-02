@@ -486,3 +486,30 @@ skip.9 = D3 | glm-synthetic/collinear.effects.full.txt | * | Estimate
 skip.10 = D5 | glm-phenotype-only/mdp_traits.anova.full.txt | * | F,errorMS
 bound.cancellation_eps_multiple = 4
 bound.estimate_absolute = 1e-9
+
+[mlm-departures]
+description = Departures of the TASSEL 6 MLM from TASSEL 5 (ADR-0029, tassel-6#197): cells MlmGoldenTest sets aside
+# Departures of the TASSEL 6 MLM from TASSEL 5 in the MLM goldens (ADR-0029, tassel-6#197).
+#
+# The golden comparison in MlmGoldenTest excludes exactly the cells named here, never by loosening a tolerance: every
+# other cell of every golden is compared at the MANIFEST tolerance. A 'skip' rule names one full-precision golden file,
+# the rows it applies to ('marker=<name>' or '*'), and the columns; a rule that excludes no differing cell is stale and
+# fails the test. Each id is a row of the departure table in the pull request, and MlmDepartureTest checks each TASSEL 6
+# value against TASSEL 5's own numbers.
+#
+# Fields are separated by '|'.
+#
+# M1  errordf (plan decision Q6). TASSEL 5's P3D test never sets the model df it subtracts
+#     (CompressedMLMusingDoubleMatrix: result.modeldf stays 0), so a marker row prints the marker's observation count,
+#     not the error df its p is computed on (n minus the columns of X); and the None row prints n - (q - 1), since EMMA's
+#     dfModel is q - 1. TASSEL 6 prints the df each p uses, and n - q, the null model's residual df.
+#
+# A 'skip.N' value is: id | full-precision golden file (relative to golden/) | rows ('marker=<name>' or '*') | columns.
+# The file is not a golden and is never edited to make a test pass.
+skip.1 = M1 | mlm-p3d/mdp_kinship.q.stats.full.txt | * | errordf
+skip.2 = M1 | mlm-p3d/mdp_kinship.noq.stats.full.txt | * | errordf
+skip.3 = M1 | mlm-p3d/centered_ibs.q.stats.full.txt | * | errordf
+skip.4 = M1 | mlm-p3d/centered_ibs.noq.stats.full.txt | * | errordf
+skip.5 = M1 | mlm-replicates/p3d.stats.full.txt | * | errordf
+skip.6 = M1 | mlm-synthetic/kinship.p3d.stats.full.txt | * | errordf
+skip.7 = M1 | mlm-synthetic/kinship_singular.p3d.stats.full.txt | * | errordf

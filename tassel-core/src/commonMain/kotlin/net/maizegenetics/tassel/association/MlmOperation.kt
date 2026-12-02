@@ -1,0 +1,128 @@
+package net.maizegenetics.tassel.association
+
+import net.maizegenetics.tassel.dataset.DataSet
+import net.maizegenetics.tassel.distance.DistanceMatrix
+import net.maizegenetics.tassel.distance.KinshipValidation
+import net.maizegenetics.tassel.ops.FileKind
+import net.maizegenetics.tassel.ops.operation
+import net.maizegenetics.tassel.stats.mixed.NullModelOptions
+
+/** TASSEL 5's `-mlmVarCompEst`: variance components from the null model once (P3D) or at every marker. */
+internal enum class MlmVarianceEstimation { P3D, EachMarker }
+
+/** TASSEL 5's `-mlmCompressionLevel`. TASSEL 5's code default, and TASSEL 6's, is `None` (plan decision Q5). */
+internal enum class MlmCompressionLevel { None, Optimum, Custom }
+
+/**
+ * `mlm`: TASSEL 5's mixed linear model for every trait and marker of a data set and one kinship matrix (ADR-0028).
+ *
+ * Declared here with its kernel ([mlm]) and registered by tassel-6#200. TASSEL 5's MLM options are pipeline flags, not
+ * plugin parameters, so their legacy names are the flags without the dash (`mlmVarCompEst`, `mlmCompressionLevel`,
+ * `mlmCustomCompression`, `mlmMaxP`, `mlmOutputFile`). Options a later task adds are declared and refused with that
+ * task: per-marker estimation (#198), compression (#199), streamed output files (#209). The input is the genotypes,
+ * the phenotypes, and exactly one kinship `DistanceMatrix`.
+ *
+ * @see net.maizegenetics.analysis.association.MLMPlugin
+ * @see net.maizegenetics.pipeline.TasselPipeline
+ */
+internal val mlmOperation = operation<DataSet, AssociationTable>(
+    id = "mlm",
+    legacyPlugin = "MLMPlugin",
+    help = "Mixed linear model association of every trait with every marker, with a kinship matrix",
+) {
+    val traits by stringList(
+        help = "The traits to analyze; by default every `data` attribute of the phenotype",
+    )
+    val covariates by stringList(
+        help = "Numeric fixed effects; by default every `covariate` attribute of the phenotype",
+    )
+    val factors by stringList(
+        help = "Categorical fixed effects; by default every `factor` attribute of the phenotype",
+    )
+    val encoding by enum(
+        MarkerEncoding.genotype,
+        help = "How a marker enters the model: genotype (each class a level, TASSEL 5's test), additive (copies of " +
+            "the minor allele, one df), or additiveDominance. dosage is not available for mlm yet",
+    )
+    val minMaf by double(
+        default = 0.0,
+        range = 0.0..0.5,
+        help = "Skip markers whose minor allele frequency is below this; 0 is off",
+    )
+    val minMac by int(
+        default = 0,
+        range = 0..Int.MAX_VALUE,
+        help = "Skip markers with fewer minor allele copies than this; 0 is off",
+    )
+    val varianceEstimation by enum(
+        MlmVarianceEstimation.P3D,
+        legacy = "mlmVarCompEst",
+        help = "P3D estimates the variance components once, without markers; EachMarker re-estimates them at every " +
+            "marker (not ported yet, tassel-6#198)",
+    )
+    val compression by enum(
+        MlmCompressionLevel.None,
+        legacy = "mlmCompressionLevel",
+        help = "Kinship compression: None, Optimum, or Custom (Optimum and Custom are not ported yet, tassel-6#199)",
+    )
+    val customCompression by double(
+        default = 1.0,
+        range = 1.0..Double.MAX_VALUE,
+        legacy = "mlmCustomCompression",
+        help = "The compression level when compression is Custom: taxa per group (tassel-6#199)",
+    )
+    val maxP by double(
+        default = 1.0,
+        range = 0.0..1.0,
+        legacy = "mlmMaxP",
+        help = "Only markers with p <= maxP are reported; markers with no p are kept, as TASSEL 5 keeps them",
+    )
+    val kinshipTolerance by double(
+        default = KinshipValidation.DEFAULT_TOLERANCE,
+        range = 0.0..1.0,
+        help = "How indefinite the kinship may be: its smallest eigenvalue may be as low as -kinshipTolerance times " +
+            "the largest. TASSEL 5 accepts any kinship; its tutorial kinship needs about 0.01",
+    )
+    val outputFile by file(
+        kind = FileKind.Output,
+        legacy = "mlmOutputFile",
+        help = "The base name of the files the results are written to as they are computed. Not yet ported " +
+            "(tassel-6#209).",
+    )
+    val report by enum(
+        AssociationReport.legacy,
+        help = "Which reports a command line writes: TASSEL 5's, the modern tab-separated report, or both",
+    )
+
+    run { input, progress ->
+        require(varianceEstimation() == MlmVarianceEstimation.P3D) {
+            "mlm: varianceEstimation = EachMarker is not ported yet (tassel-6#198)"
+        }
+        require(compression() == MlmCompressionLevel.None) {
+            "mlm: compression = ${compression()} is not ported yet (tassel-6#199)"
+        }
+        require(outputFile() == null) { "mlm: streamed output files are not ported yet (tassel-6#209)" }
+        require(encoding() != MarkerEncoding.dosage) { "mlm: encoding = dosage is not available for mlm yet" }
+        val kinships = input.distanceMatrices()
+        require(kinships.size == 1) {
+            "mlm needs exactly one kinship matrix among its inputs; got ${kinships.size}"
+        }
+        val data = AssociationData.of(
+            DataSet(input.items.filter { it !is DistanceMatrix }),
+            AssociationSpec(traits(), covariates(), factors()),
+            progress,
+        )
+        val options = MlmOptions(
+            marker = MarkerOptions(
+                encoding = encoding(),
+                classOrder = ClassOrder.Mlm,
+                minMaf = minMaf(),
+                minMac = minMac(),
+            ),
+            nullModel = NullModelOptions(kinshipTolerance = kinshipTolerance()),
+            maxP = maxP(),
+        )
+        val parameters = values.toMap().mapNotNull { (name, value) -> value?.let { name to it.toString() } }.toMap()
+        mlmTable(data, kinships[0], GenotypeMarkerSource.of(data.data), options, parameters, progress)
+    }
+}

@@ -590,7 +590,7 @@ private class GramBasis(
 }
 
 /** A QR of the columns of a residualized matrix that are not aliased, in column order, and which those are. */
-private class Factored(val kept: IntArray, val qr: HouseholderQr?) {
+internal class Factored(val kept: IntArray, val qr: HouseholderQr?) {
     val rank: Int get() = kept.size
 }
 
@@ -598,9 +598,9 @@ private class Factored(val kept: IntArray, val qr: HouseholderQr?) {
  * Factors the [candidates] columns of [residualized] in order, leaving out each column whose diagonal is not above
  * [threshold] (and any past [dimension], the room left in the residual space) and refactoring, as `AliasAwareQr` does
  * on the whole design. With [threshold] `GLM_RANK_TOLERANCE * r11` this is the reference's aliasing rule, so the same
- * marker columns are aliased.
+ * marker columns are aliased. The MLM kernel factors its whitened marker columns with it too.
  */
-private fun factorInOrder(
+internal fun factorInOrder(
     residualized: DenseMatrix,
     candidates: IntArray,
     threshold: Double,

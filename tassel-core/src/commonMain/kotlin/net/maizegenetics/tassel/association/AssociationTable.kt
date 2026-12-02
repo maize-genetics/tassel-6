@@ -30,6 +30,8 @@ internal class AssociationTable internal constructor(
     val provenance: AnalysisProvenance,
     val summary: AssociationSummary,
     private val reservedTraits: List<String> = emptyList(),
+    /** For MLM, each trait's null model (or why it failed), in trait order; empty for GLM. */
+    val mixedModels: List<MixedModelSummary> = emptyList(),
 ) {
     /** Number of records. */
     val size: Int get() = columns.size
@@ -106,11 +108,12 @@ internal class AssociationTable internal constructor(
             effects: List<AssociationEffect> = emptyList(),
             provenance: AnalysisProvenance,
             summary: AssociationSummary = AssociationSummary(),
+            mixedModels: List<MixedModelSummary> = emptyList(),
         ): AssociationTable {
             val builder = AssociationTableBuilder()
             records.forEach(builder::append)
             effects.forEach(builder::append)
-            return builder.build(provenance, summary)
+            return builder.build(provenance, summary, mixedModels)
         }
     }
 }
@@ -143,12 +146,16 @@ internal class AssociationTableBuilder {
     }
 
     /** Seals the columns and returns the table. The builder cannot be used again. */
-    fun build(provenance: AnalysisProvenance, summary: AssociationSummary = AssociationSummary()): AssociationTable {
+    fun build(
+        provenance: AnalysisProvenance,
+        summary: AssociationSummary = AssociationSummary(),
+        mixedModels: List<MixedModelSummary> = emptyList(),
+    ): AssociationTable {
         check(!built) { "The table has been built" }
         built = true
         columns.seal()
         effectColumns.seal()
-        return AssociationTable(columns, effectColumns, strings, provenance, summary, reserved)
+        return AssociationTable(columns, effectColumns, strings, provenance, summary, reserved, mixedModels)
     }
 }
 
@@ -187,7 +194,9 @@ internal class RecordColumns {
     private val geneticVariance = DoubleColumn()
     private val residualVariance = DoubleColumn()
     private val heritability = DoubleColumn()
+    private val logLikelihood = DoubleColumn()
     private val varianceEstimation = ByteColumn()
+    private val flags = IntColumn()
     private val status = ByteColumn()
     private val skipReason = ByteColumn()
     private val message = IntColumn()
@@ -195,11 +204,11 @@ internal class RecordColumns {
     private val doubles = listOf(
         alleleFrequency, effect, standardError, ciLower, ciUpper, statistic, numeratorDf, denominatorDf, p, log10P,
         rSquared, markerMeanSquare, errorMeanSquare, modelDf, modelMeanSquare, permutationP, geneticVariance,
-        residualVariance, heritability,
+        residualVariance, heritability, logLikelihood,
     )
     private val ints = listOf(
         trait, markerIndex, marker, chromosome, position, effectAllele, comparisonAllele, observations, taxa,
-        alleleCount, minorAlleleCount, minorObs, message,
+        alleleCount, minorAlleleCount, minorObs, flags, message,
     )
     private val byteColumns = listOf(model, test, encoding, varianceEstimation, status, skipReason)
 
@@ -242,7 +251,9 @@ internal class RecordColumns {
         geneticVariance.add(r.geneticVariance)
         residualVariance.add(r.residualVariance)
         heritability.add(r.heritability)
+        logLikelihood.add(r.logLikelihood)
         varianceEstimation.add(r.varianceEstimation.ordinal)
+        flags.add(strings.code(r.flags))
         status.add(r.status.ordinal)
         skipReason.add(r.skipReason?.ordinal ?: NO_REASON)
         message.add(strings.code(r.message))
@@ -284,6 +295,8 @@ internal class RecordColumns {
         residualVariance = residualVariance[row],
         heritability = heritability[row],
         varianceEstimation = VarianceEstimation.entries[varianceEstimation[row]],
+        logLikelihood = logLikelihood[row],
+        flags = strings[flags[row]],
         status = AssociationStatus.entries[status[row]],
         skipReason = skipReason[row].let { if (it == NO_REASON) null else SkipReason.entries[it] },
         message = strings[message[row]],

@@ -105,6 +105,9 @@ internal enum class SkipReason {
 
     /** The named effect allele is absent from the analysis observations. */
     EffectAlleleAbsent,
+
+    /** Every marker column is a combination of the fixed effects, or no residual degree of freedom is left (MLM). */
+    NotEstimable,
 }
 
 /**

@@ -135,7 +135,7 @@ class AssociationTableTest {
         )
         val table = AssociationTable.of(listOf(full, skipped), provenance = provenance)
         val lines = buildString { table.writeModernStatistics(this) }.trimEnd('\n').split('\n')
-        assertEquals("#schema=association/1", lines[0])
+        assertEquals("#schema=association/2", lines[0])
         assertEquals(provenance.headerLines(), lines.subList(1, 1 + provenance.headerLines().size))
         val header = lines[1 + provenance.headerLines().size].split('\t')
         assertEquals(MODERN_COLUMNS, header)
