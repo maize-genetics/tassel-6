@@ -17,7 +17,8 @@ import kotlin.math.sqrt
  * tolerance, genuinely negative values); the covariance is positive definite only for `delta > -min(lambda)`.
  */
 class MixedModelRotation internal constructor(private val eigen: SymmetricEigenDecomposition) {
-    private val vectors: DenseMatrix = eigen.vectorMatrix()
+    /** `U`, the eigenvectors as columns (no copy): row `i` of `U` is `U' e_i`, the rotated indicator of observation `i`. */
+    internal val vectors: DenseMatrix = eigen.vectorMatrix()
 
     /** Number of observations. */
     val size: Int get() = eigen.size
@@ -33,6 +34,14 @@ class MixedModelRotation internal constructor(private val eigen: SymmetricEigenD
         require(vector.size == size) { "vector has ${vector.size} values, expected $size" }
         val result = DoubleArray(size)
         denseKernels.gemv(true, vectors, 1.0, vector, 0.0, result)
+        return result
+    }
+
+    /** `U vector`, as a new array: the inverse of [rotate]. */
+    fun unrotate(vector: DoubleArray): DoubleArray {
+        require(vector.size == size) { "vector has ${vector.size} values, expected $size" }
+        val result = DoubleArray(size)
+        denseKernels.gemv(false, vectors, 1.0, vector, 0.0, result)
         return result
     }
 

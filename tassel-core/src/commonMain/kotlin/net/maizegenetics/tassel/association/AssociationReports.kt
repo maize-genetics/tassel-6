@@ -121,7 +121,7 @@ internal fun AssociationTable.writeGlmStatistics(
  * TASSEL 5's GLM writes a row for every marker it tests and for a monomorphic one (marker df 0), but never for a marker
  * its filters (`biallelicOnly`, `minClassSize`) drop. The other skip reasons are TASSEL 6's and have no row.
  */
-private fun AssociationRecord.reportedByTassel5(): Boolean =
+internal fun AssociationRecord.reportedByTassel5(): Boolean =
     status == AssociationStatus.Ok || skipReason == SkipReason.Monomorphic
 
 /**
@@ -164,7 +164,7 @@ internal fun AssociationTable.writeGlmEffects(
 }
 
 /** First line of a modern statistics report. */
-internal const val ASSOCIATION_SCHEMA = "#schema=association/1"
+internal const val ASSOCIATION_SCHEMA = "#schema=association/2"
 
 /** First line of a modern effects report. */
 internal const val ASSOCIATION_EFFECTS_SCHEMA = "#schema=association-effects/1"
@@ -174,7 +174,8 @@ internal val MODERN_COLUMNS = listOf(
     "comparison_allele", "observations", "taxa", "allele_count", "allele_frequency", "minor_allele_count",
     "minor_obs", "effect", "standard_error", "ci_lower", "ci_upper", "statistic", "df1", "df2", "p", "log10_p",
     "r_squared", "marker_ms", "error_ms", "model_df", "model_ms", "perm_p", "genetic_variance",
-    "residual_variance", "heritability", "variance_estimation", "status", "skip_reason", "message",
+    "residual_variance", "heritability", "variance_estimation", "log_likelihood", "flags", "status", "skip_reason",
+    "message",
 )
 
 internal val MODERN_EFFECT_COLUMNS = listOf(
@@ -203,7 +204,8 @@ internal fun AssociationTable.writeModernStatistics(out: Appendable) {
                 number(r.rSquared), number(r.markerMeanSquare), number(r.errorMeanSquare), number(r.modelDf),
                 number(r.modelMeanSquare), number(r.permutationP), number(r.geneticVariance),
                 number(r.residualVariance), number(r.heritability), r.varianceEstimation.name.lowercase(),
-                r.status.name.lowercase(), r.skipReason?.name ?: "", clean(r.message),
+                number(r.logLikelihood), r.flags, r.status.name.lowercase(), r.skipReason?.name ?: "",
+                clean(r.message),
             ),
             '\t',
         )
@@ -233,7 +235,7 @@ private fun number(value: Double): String = if (value.isNaN()) "" else doubleToS
 
 private fun clean(text: String): String = text.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
 
-private fun Appendable.appendLine(cells: List<String>, delimiter: Char) {
+internal fun Appendable.appendLine(cells: List<String>, delimiter: Char) {
     cells.forEachIndexed { index, cell ->
         if (index != 0) append(delimiter)
         append(cell)

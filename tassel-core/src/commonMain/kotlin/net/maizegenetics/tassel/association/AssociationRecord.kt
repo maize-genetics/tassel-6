@@ -85,6 +85,10 @@ internal data class AssociationRecord(
     val residualVariance: Double = Double.NaN,
     val heritability: Double = Double.NaN,
     val varianceEstimation: VarianceEstimation = VarianceEstimation.None,
+    /** The REML log-likelihood of the null model behind an MLM record, with every constant (ADR-0028). */
+    val logLikelihood: Double = Double.NaN,
+    /** MLM status flags, comma separated, such as `boundary-high` ([net.maizegenetics.tassel.stats.mixed.MixedModelFlag]). */
+    val flags: String = "",
     // Status.
     val status: AssociationStatus = AssociationStatus.Ok,
     val skipReason: SkipReason? = null,

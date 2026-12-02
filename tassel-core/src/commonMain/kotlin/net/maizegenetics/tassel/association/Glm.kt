@@ -574,8 +574,10 @@ internal class Fstat(val f: Double, val p: Double, val log10P: Double) {
     companion object {
         val NONE = Fstat(Double.NaN, Double.NaN, Double.NaN)
 
-        fun of(ss: Double, df: Int, errorSs: Double, errorDf: Int): Fstat {
-            val f = ss / df / errorSs * errorDf
+        fun of(ss: Double, df: Int, errorSs: Double, errorDf: Int): Fstat = of(ss / df / errorSs * errorDf, df, errorDf)
+
+        /** The p-values of a statistic [f] on [df] and [errorDf] degrees of freedom, with the rules of the other [of]. */
+        fun of(f: Double, df: Int, errorDf: Int): Fstat {
             if (!f.isFinite()) {
                 // TASSEL 5 turns a non-finite statistic into NaN for add and dom, and its p into NaN throughout;
                 // an infinite F with a positive error df is a perfect fit, which has p = 0.
@@ -587,7 +589,11 @@ internal class Fstat(val f: Double, val p: Double, val log10P: Double) {
                 }
                 return Fstat(f, Double.NaN, Double.NaN)
             }
-            val p = pValue(ss, df, errorSs, errorDf)
+            val p = try {
+                fTestPValue(f, df.toDouble(), errorDf.toDouble())
+            } catch (e: IllegalArgumentException) {
+                Double.NaN
+            }
             val log10P = try {
                 fTestLog10PValue(f, df.toDouble(), errorDf.toDouble())
             } catch (e: IllegalArgumentException) {
