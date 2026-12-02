@@ -6,7 +6,9 @@
 #   * mpmath log-survival grids for F, t, and chi-square, from tails.py;
 #   * R lm()/anova()/drop1() fixtures, from lm-fixtures.R (seed set; tassel-6#186 adds the model designs);
 #   * R fixtures for the GLM kernel (replicated taxa and the glm-synthetic departures), from glm-fixtures.R
-#     (tassel-6#191); it reads the hand-built inputs in testdata/association/.
+#     (tassel-6#191); it reads the hand-built inputs in testdata/association/;
+#   * an independent base-R REML fit of every MLM null model in the TASSEL 5 goldens, from mlm-fixtures.R
+#     (tassel-6#196); it reads the tutorial, replicate, and synthetic inputs under testdata/.
 # Output is deterministic: running the script twice gives byte-identical files. Nothing outside
 # testdata/oracle/ is modified. Run by people regenerating fixtures, never by CI or Gradle.
 #
@@ -97,7 +99,8 @@ run_python() {
 
 run_r() {
   docker run --rm --platform "$PLATFORM" --user "$(id -u):$(id -g)" \
-    -v "$SCRIPTS:/work/scripts:ro" -v "$ROOT/testdata/association:/work/association:ro" -v "$STAGE:/work/out" \
+    -v "$SCRIPTS:/work/scripts:ro" -v "$ROOT/testdata/association:/work/association:ro" \
+    -v "$ROOT/testdata:/work/testdata:ro" -v "$STAGE:/work/out" \
     "$R_IMAGE" "$@"
 }
 
@@ -107,6 +110,7 @@ run_python "python /work/scripts/nist.py /work/in /work/out/nist"
 run_python "python /work/scripts/tails.py /work/out/tails/log-sf.tsv"
 run_r Rscript /work/scripts/lm-fixtures.R /work/out/r
 run_r Rscript /work/scripts/glm-fixtures.R /work/out/models /work/association
+run_r Rscript /work/scripts/mlm-fixtures.R /work/out/models /work/testdata
 
 PYTHON_VERSION="$(run_python "python --version" | tr -d '\r')"
 MPMATH_INSTALLED="$(run_python "python -c 'import mpmath; print(mpmath.__version__)'" | tr -d '\r')"
@@ -123,6 +127,10 @@ NIST_FILIP_TOLERANCE="rel 1e-6"  # a degree-10 polynomial; double-precision QR r
 TAIL_TOLERANCE="rel 1e-10"       # on log_sf, natural log
 R_TOLERANCE="rel 1e-10"
 GLM_TOLERANCE="rel 1e-10"
+# MLM null models: optimize() polishes delta by function values only, so it lands within about sqrt(eps) of the
+# optimum in log10(delta); variance components then agree to about 1e-7, inside ADR-0029's MLM starting tolerance.
+MLM_TOLERANCE="rel 1e-6"
+MLM_PROFILE_TOLERANCE="rel 1e-10" # l(delta) at fixed delta: a function value, no optimizer
 
 : >"$MANIFEST"
 manifest \
@@ -207,7 +215,17 @@ manifest \
   "oracle/models/glm-replicates.tests.tsv = $GLM_TOLERANCE" \
   "oracle/models/glm-synthetic.tests.tsv = $GLM_TOLERANCE" \
   "oracle/models/glm-synthetic.effects.tsv = $GLM_TOLERANCE" \
-  "oracle/models/glm-collinear.tests.tsv = $GLM_TOLERANCE"
+  "oracle/models/glm-collinear.tests.tsv = $GLM_TOLERANCE" \
+  "" \
+  "[r-mlm]" \
+  "description = independent REML fits of the MLM null model (tassel-6#196): every null model of the mlm-p3d, mlm-replicates, and mlm-synthetic goldens, fitted in base R by Cholesky of Z K Z' + delta I at each delta, with no eigendecomposition and no TASSEL code" \
+  "inputs = testdata/tutorial/ (mdp_traits.txt, mdp_population_structure.txt without Q3, mdp_kinship.txt, mdp_genotype_chr9_10.hmp.txt taxa), testdata/golden/kinship/centered_ibs.txt, testdata/phenotype/earht_with_rep.txt, testdata/association/ (mlm_synthetic_traits.txt, mlm_synthetic_kinship*.txt, glm_synthetic.hmp.txt taxa); phenotype and kinship values rounded to 32-bit floats as TASSEL stores them" \
+  "likelihood = l(delta) = -(m log(2 pi s2) + log|H| + log|X' H^-1 X| - log|X' X| + m) / 2 with H = Z K Z' + delta I, m = n - q, s2 = y' P y / m; NA where H is not positive definite" \
+  "search = 1001 values of log10(delta) evenly spaced on [-5, 5], the best polished by optimize() between its neighbors; an end of the interval is reported as itself with boundary = low or high" \
+  "files = mlm-null.tsv holds one row per null model: observations, taxa, rank, delta, genetic and residual variance, heritability, REML log-likelihood, boundary; mlm-null-profile.tsv holds l(delta) for each model at delta = 1e-5, 1e-4, ..., 1e5" \
+  "command = Rscript /work/scripts/mlm-fixtures.R /work/out/models /work/testdata" \
+  "oracle/models/mlm-null.tsv = $MLM_TOLERANCE" \
+  "oracle/models/mlm-null-profile.tsv = $MLM_PROFILE_TOLERANCE"
 
 # --- Publish ------------------------------------------------------------------
 
