@@ -92,6 +92,28 @@ object KinshipValidation {
         progress: ProgressReporter = ProgressReporter.None,
         element: (row: Int, column: Int) -> Double,
     ): KinshipReport {
+        val entries = checkEntries(size, tolerance, element)
+        progress.report(0, 1, "Checking kinship matrix")
+
+        var eigenvalues: DoubleArray? = null
+        if (entries.problems.isEmpty() && size > 0) {
+            eigenvalues = SymmetricEigenDecomposition.of(size, { fraction ->
+                progress.report((fraction * PROGRESS_UNITS).toLong(), PROGRESS_UNITS, "Checking kinship matrix")
+            }, element).eigenvalues()
+        }
+        progress.report(1, 1, "Checking kinship matrix")
+        return report(size, tolerance, entries, eigenvalues)
+    }
+
+    /** The outcome of the cell-by-cell pass of [check]: the largest asymmetry and any non-finite or asymmetric cells. */
+    internal class EntryCheck(val maxAsymmetry: Double, val problems: List<KinshipProblem>)
+
+    /**
+     * The first pass of [check]: finiteness and symmetry, without the eigenvalues. A caller that decomposes the same
+     * matrix for its own purposes (the mixed model, ADR-0028) runs this, decomposes once, and finishes with [report],
+     * which gives exactly what [check] would have.
+     */
+    internal fun checkEntries(size: Int, tolerance: Double, element: (row: Int, column: Int) -> Double): EntryCheck {
         require(tolerance >= 0.0 && tolerance.isFinite()) {
             "tolerance must be finite and not negative, not $tolerance"
         }
@@ -121,26 +143,28 @@ object KinshipValidation {
         }
         firstNonFinite?.let { problems += it.copy(count = nonFiniteCount) }
         worstAsymmetry?.takeIf { maxAsymmetry > tolerance }?.let { problems += it }
-        progress.report(0, 1, "Checking kinship matrix")
+        return EntryCheck(maxAsymmetry, problems)
+    }
 
+    /**
+     * The report [check] gives for a matrix whose [entries] pass produced that result and whose eigenvalues are
+     * [eigenvalues] (null when the entries failed, so the matrix was not decomposed).
+     */
+    internal fun report(size: Int, tolerance: Double, entries: EntryCheck, eigenvalues: DoubleArray?): KinshipReport {
+        val problems = ArrayList(entries.problems)
         var minEigenvalue: Double? = null
         var maxEigenvalue: Double? = null
         var threshold: Double? = null
-        if (problems.isEmpty() && size > 0) {
-            val eigen = SymmetricEigenDecomposition.of(size, { fraction ->
-                progress.report((fraction * PROGRESS_UNITS).toLong(), PROGRESS_UNITS, "Checking kinship matrix")
-            }, element)
-            val values = eigen.eigenvalues()
-            val largest = values.max()
-            val smallest = values.min()
+        if (eigenvalues != null && eigenvalues.isNotEmpty()) {
+            val largest = eigenvalues.max()
+            val smallest = eigenvalues.min()
             maxEigenvalue = largest
             minEigenvalue = smallest
             // A matrix whose largest eigenvalue is not positive has no scale; only zero is semidefinite then.
             threshold = -tolerance * max(largest, 0.0)
             if (smallest < threshold) problems += KinshipProblem.NotPositiveSemidefinite(smallest, threshold)
         }
-        progress.report(1, 1, "Checking kinship matrix")
-        return KinshipReport(size, tolerance, maxAsymmetry, minEigenvalue, maxEigenvalue, threshold, problems)
+        return KinshipReport(size, tolerance, entries.maxAsymmetry, minEigenvalue, maxEigenvalue, threshold, problems)
     }
 
     private const val PROGRESS_UNITS = 1000L

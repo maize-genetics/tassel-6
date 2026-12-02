@@ -79,6 +79,13 @@ class SymmetricEigenDecomposition private constructor(
         return vectors[column * size + row]
     }
 
+    /**
+     * `V` as a `size x size` matrix whose column `j` belongs to `eigenvalue(j)`. It shares this decomposition's storage,
+     * so it costs nothing and must not be changed; callers inside the module use it to rotate by `V'` with
+     * [denseKernels] (the mixed-model rotation, ADR-0028).
+     */
+    internal fun vectorMatrix(): DenseMatrix = DenseMatrix(size, size, vectors)
+
     private fun requireIndex(index: Int) {
         require(index in 0 until size) { "index $index is outside 0 until $size" }
     }
