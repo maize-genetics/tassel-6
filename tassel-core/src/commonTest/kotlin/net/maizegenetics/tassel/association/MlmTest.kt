@@ -3,34 +3,51 @@ package net.maizegenetics.tassel.association
 import kotlinx.coroutines.test.runTest
 import net.maizegenetics.tassel.dataset.DataSet
 import net.maizegenetics.tassel.distance.DistanceMatrix
+import net.maizegenetics.tassel.distance.centeredIbs
 import net.maizegenetics.tassel.filter.SiteFilter
 import net.maizegenetics.tassel.filter.filterSites
 import net.maizegenetics.tassel.genotype.Allele
 import net.maizegenetics.tassel.genotype.Genotype
+import net.maizegenetics.tassel.genotype.InMemoryGenotypeTable
 import net.maizegenetics.tassel.genotype.Nucleotide
 import net.maizegenetics.tassel.math.Cholesky
 import net.maizegenetics.tassel.math.CholeskyResult
 import net.maizegenetics.tassel.math.DenseMatrix
 import net.maizegenetics.tassel.math.HouseholderQr
 import net.maizegenetics.tassel.math.Triangular
+import net.maizegenetics.tassel.phenotype.AttributeType
+import net.maizegenetics.tassel.phenotype.FactorAttribute
 import net.maizegenetics.tassel.phenotype.NumericAttribute
+import net.maizegenetics.tassel.phenotype.PhenotypeTable
+import net.maizegenetics.tassel.position.Chromosome
+import net.maizegenetics.tassel.position.Position
+import net.maizegenetics.tassel.position.PositionList
 import net.maizegenetics.tassel.stats.fTestPValue
+import net.maizegenetics.tassel.stats.mixed.KinshipIncidence
 import net.maizegenetics.tassel.stats.mixed.MixedModelInputs
+import net.maizegenetics.tassel.stats.mixed.NullMixedModel
+import net.maizegenetics.tassel.stats.mixed.NullModelFit
+import net.maizegenetics.tassel.stats.mixed.tassel5MinusTwoLogLikelihood
+import net.maizegenetics.tassel.taxa.TaxaList
 import net.maizegenetics.tassel.testing.goldenText
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * The MLM P3D kernel (tassel-6#197) against independent computations: each marker's GLS fit of its kept rows from a
- * Cholesky factor of their own covariance (no eigenbasis, no indicator columns, no FWL), failure without a GLM fallback,
- * observation and taxon counts with replicated taxa, TASSEL 5's `maxP` rule, the `errordf` departure, and the spec.
+ * The MLM kernel against independent computations: each marker's GLS fit of its kept rows from a Cholesky factor of
+ * their own covariance (no eigenbasis, no indicator columns, no FWL), with P3D's variance components (tassel-6#197) or,
+ * under EachMarker (#198), those of the kept rows' own null mixed model with the marker in `X` (its own
+ * eigendecomposition, no indicators); failure without a GLM fallback, observation and taxon counts with replicated taxa,
+ * TASSEL 5's `maxP` rule, the departures, results independent of the worker count, and the spec.
  */
 class MlmTest {
     private suspend fun synthetic(): AssociationData =
@@ -321,9 +338,10 @@ class MlmTest {
     }
 
     /**
-     * Departure M1 (`errordf`) by TASSEL 5's own numbers: every marker row's printed `p` is `F` on `df` and
+     * Departure M1 (`errordf`) by TASSEL 5's own numbers: under P3D every marker row's printed `p` is `F` on `df` and
      * `n - (q + df)` degrees of freedom, where `n` is the observation count TASSEL 5 prints as `errordf` and `q` counts
      * the base columns. That is the df this port prints; TASSEL 5's `None` row prints `n - (q - 1)`, this port `n - q`.
+     * Under EachMarker TASSEL 5 prints `n - (q + df - 1)` and computes `p` on one fewer ([eachMarkerErrordfIsOneAboveTheDfTassel5sPUses]).
      */
     @Test
     fun errordfIsTheDfTassel5sOwnPValueUses() = runTest {
@@ -353,6 +371,256 @@ class MlmTest {
                 checked++
             }
             assertTrue(checked > 0, label)
+        }
+    }
+
+    @Test
+    fun eachMarkerErrordfIsOneAboveTheDfTassel5sPUses() = runTest {
+        val files = listOf(
+            "mlm-each-marker/mdp_kinship.q",
+            "mlm-each-marker/centered_ibs.noq",
+            "mlm-replicates/each-marker",
+            "mlm-synthetic/kinship.each-marker",
+            "mlm-synthetic/kinship_singular.each-marker",
+        )
+        for (label in files) {
+            assertEquals(setOf("errordf"), MlmDepartures.columns("M1", "$label.stats.full.txt"))
+            val lines = goldenText("golden/$label.stats.full.txt").trim().lines().map { it.split('\t') }
+            val header = lines[0]
+            fun cell(row: List<String>, name: String) = row[header.indexOf(name)]
+            var checked = 0
+            for (row in lines.drop(1)) {
+                if (cell(row, "Marker") == "None") continue
+                val df = cell(row, "df").toInt()
+                val p = cell(row, "p").toDouble()
+                if (df == 0 || p.isNaN()) continue
+                val corrected = cell(row, "errordf").toDouble() - 1
+                assertClose(p, fTestPValue(cell(row, "F").toDouble(), df.toDouble(), corrected), label, 1e-9)
+                checked++
+            }
+            assertTrue(checked > 0, label)
+        }
+    }
+
+    /**
+     * Departure M2 by TASSEL 5's own numbers: every cell the rule sets aside is a marker with no column on its kept rows
+     * (df 0), where TASSEL 5 prints rounding noise as `MarkerR2`, and this port prints 0.
+     */
+    @Test
+    fun eachMarkerMarkerR2OfAMarkerWithNoColumnIsNoise() = runTest {
+        val rules = mapOf(
+            "mlm-replicates/each-marker" to "PZA02111.1",
+            "mlm-synthetic/kinship.each-marker" to "monomorphic",
+            "mlm-synthetic/kinship_singular.each-marker" to "monomorphic",
+        )
+        for ((label, marker) in rules) {
+            assertEquals(setOf("MarkerR2"), MlmDepartures.columns("M2", "$label.stats.full.txt"))
+            val lines = goldenText("golden/$label.stats.full.txt").trim().lines().map { it.split('\t') }
+            val header = lines[0]
+            val rows = lines.filter { it[header.indexOf("Marker")] == marker }
+            assertTrue(rows.isNotEmpty(), label)
+            for (row in rows) {
+                assertEquals("0", row[header.indexOf("df")], "$label $marker")
+                assertTrue(abs(row[header.indexOf("MarkerR2")].toDouble()) < 1e-26, "$label $marker")
+            }
+        }
+        val data = synthetic()
+        val options = MlmOptions(varianceEstimation = VarianceEstimation.EachMarker)
+        val table = mlmTable(data, MixedModelInputs.syntheticKinship(), GenotypeMarkerSource.of(data.data), options)
+        val monomorphic = table.records.filter { it.marker == "monomorphic" }.toList()
+        assertEquals(data.traits.size, monomorphic.size)
+        assertTrue(
+            monomorphic.all {
+                it.rSquared == 0.0 &&
+                    it.numeratorDf == 0.0 &&
+                    it.skipReason == SkipReason.Monomorphic
+            },
+        )
+    }
+
+    /**
+     * EachMarker against the kept rows' own null mixed model with the marker in `X`: [NullMixedModel.fit] on their
+     * response, intercept, covariate, and marker columns, with its own decomposition of their kinship, then the GLS
+     * fit by hand at its `delta` and `sigma_g^2`. Every trait (both `h^2` boundaries and an interior optimum), at markers
+     * with and without missing calls, the one that drops most of its rows, and a three-class site.
+     */
+    @Test
+    fun eachMarkerIsTheKeptRowsOwnRemlFitWithTheMarker() = runTest {
+        val data = synthetic()
+        val kinship = MixedModelInputs.syntheticKinship()
+        val options = MlmOptions(varianceEstimation = VarianceEstimation.EachMarker)
+        val table = mlmTable(data, kinship, GenotypeMarkerSource.of(data.data), options)
+        val phenotype = data.data.phenotype
+        val positions = data.data.genotypes.positions
+        val covariates = data.covariates.map { phenotype.attribute(it) as NumericAttribute }
+        for ((index, summary) in table.mixedModels.withIndex()) {
+            val response = phenotype.attribute(summary.trait) as NumericAttribute
+            for (name in listOf("common_biallelic", "missing_calls", "mostly_missing", "rare_het", "multiallelic")) {
+                val marker = (0 until positions.size).first { positions[it].name == name }
+                val record = table.records.first { it.trait == summary.trait && it.markerIndex == marker }
+                val effects = table.effects.filter { it.trait == summary.trait && it.markerIndex == marker }.toList()
+                val labels = effects.map { it.allele }
+                val width = labels.size - 1
+                val columns = { g: Byte ->
+                    val label = Nucleotide.iupac(g).toString()
+                    DoubleArray(width) { if (labels[it] == label) 1.0 else 0.0 }
+                }
+                val kept = data.observations(index).filter {
+                    val g = data.data.genotypes.genotype(data.data.genotypeRow(it), marker)
+                    Genotype.firstAllele(g) != Allele.UNKNOWN && Genotype.secondAllele(g) != Allele.UNKNOWN
+                }
+                val x = DenseMatrix(kept.size, 1 + covariates.size + width)
+                kept.forEachIndexed { i, observation ->
+                    x[i, 0] = 1.0
+                    covariates.forEachIndexed { c, attribute -> x[i, 1 + c] = attribute.value(observation) }
+                    val g = data.data.genotypes.genotype(data.data.genotypeRow(observation), marker)
+                    columns(g).forEachIndexed { j, v -> x[i, 1 + covariates.size + j] = v }
+                }
+                val y = DoubleArray(kept.size) { response.value(kept[it]) }
+                val incidence = KinshipIncidence.of(kinship, kept.map { phenotype.taxon(it) })
+                val own = (NullMixedModel.fit(y, x, incidence) as NullModelFit.Success).model
+                val what = "${summary.trait} $name"
+                assertEquals(VarianceEstimation.EachMarker, record.varianceEstimation, what)
+                assertClose(own.geneticVariance, record.geneticVariance, "$what genetic variance", 1e-7)
+                assertClose(own.residualVariance, record.residualVariance, "$what residual variance", 1e-7)
+                assertClose(own.heritability, record.heritability, "$what h2", 1e-7)
+                assertClose(own.logLikelihood, record.logLikelihood, "$what lnL", 1e-9)
+                assertEquals(own.flags.joinToString(",") { it.label }, record.flags, what)
+                val hand = handFit(data, kinship, summary.trait, marker, own.delta, own.geneticVariance, columns, width)
+                assertEquals(hand.df.toDouble(), record.numeratorDf, "$what df")
+                assertEquals(hand.errorDf.toDouble(), record.denominatorDf, "$what error df")
+                assertClose(hand.f, record.statistic, "$what F", 1e-7)
+                assertClose(fTestPValue(hand.f, hand.df.toDouble(), hand.errorDf.toDouble()), record.p, "$what p", 1e-6)
+                assertClose(hand.r2, record.rSquared, "$what MarkerR2", 1e-7)
+                hand.coefficients.forEachIndexed { cls, b -> assertClose(b, effects[cls].estimate, "$what $cls", 1e-6) }
+                // TASSEL 5's -2LnLikelihood of the marker's model, as the compatible report derives it.
+                assertClose(
+                    own.tassel5MinusTwoLogLikelihood,
+                    tassel5MinusTwoLogLikelihood(record.logLikelihood, record.denominatorDf.toInt()),
+                    "$what -2lnL",
+                    1e-9,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun eachMarkerUsesBothSearchPathsAndTheyAgree() = runTest {
+        val (data, kinship) = randomMlmDesign(31)
+        val options = MlmOptions(varianceEstimation = VarianceEstimation.EachMarker)
+        val stats = MlmStats()
+        val collector = AssociationCollector(traits = data.traits)
+        mlm(data, kinship, GenotypeMarkerSource.of(data.data), options, collector, stats = stats)
+        assertTrue(stats.reestimatedOnPattern > 0, "some searches run on a kept-row decomposition")
+        assertTrue(stats.reestimated > stats.reestimatedOnPattern, "some run with indicators")
+        val auto = collector.finish(AnalysisProvenance("mlm"))
+        assertTrue(
+            auto.records.any {
+                it.status == AssociationStatus.Ok && it.observations < data.observations(0).size
+            },
+        )
+        for (rows in listOf(MlmDroppedRows.Indicators, MlmDroppedRows.PatternDecomposition)) {
+            val tuning = MlmTuning(droppedRows = rows, patternCacheDoubles = 0)
+            val other = mlmTable(data, kinship, GenotypeMarkerSource.of(data.data), options, tuning = tuning)
+            assertEquals(auto.size, other.size)
+            for (i in 0 until auto.size) {
+                val a = auto[i]
+                val b = other[i]
+                val what = "$rows ${a.trait} ${a.marker}"
+                assertEquals(a.status, b.status, what)
+                assertEquals(a.denominatorDf, b.denominatorDf, what)
+                if (!a.statistic.isNaN()) assertClose(a.statistic, b.statistic, "$what F", 1e-7)
+                if (!a.geneticVariance.isNaN()) assertClose(a.geneticVariance, b.geneticVariance, "$what var", 1e-7)
+            }
+        }
+    }
+
+    /**
+     * A marker whose classes are a factor's levels has no column of its own: `NotEstimable` under both methods (TASSEL 5
+     * inverts a singular matrix under P3D and drops the marker without a row under EachMarker), and absent from the
+     * compatible report, as TASSEL 5's EachMarker leaves it.
+     */
+    @Test
+    fun aMarkerAliasedWithAFactorIsNotEstimable() = runTest {
+        val random = Random(5)
+        val taxa = 40
+        val names = (0 until taxa).map { "t$it" }
+        val levels = IntArray(taxa) { it % 2 }
+        val genotypes = InMemoryGenotypeTable.of(
+            TaxaList.of(names),
+            PositionList((0 until 2).map { Position(Chromosome.of(1), (it + 1) * 10, "s$it") }),
+        ) { taxon, site ->
+            Nucleotide.genotype(
+                if (site ==
+                    0
+                ) {
+                    listOf("AA", "CC")[levels[taxon]]
+                } else {
+                    listOf("GG", "GT", "TT").random(random)
+                },
+            )
+        }
+        val phenotype = PhenotypeTable(
+            listOf(
+                PhenotypeTable.taxa(names),
+                NumericAttribute(
+                    "y",
+                    AttributeType.data,
+                    FloatArray(taxa) {
+                        (levels[it] + random.nextGaussian()).toFloat()
+                    },
+                ),
+                FactorAttribute("f", levels, listOf("a", "b")),
+            ),
+        )
+        // randomGlmDesign names its taxa t0, t1, ... as here, so its genotypes give a kinship for these taxa.
+        val (_, kinship) = randomMlmDesign(6, taxa = taxa, markers = 60)
+        val data = AssociationData.of(DataSet.of(genotypes, phenotype))
+        for (method in listOf(VarianceEstimation.P3d, VarianceEstimation.EachMarker)) {
+            val table = mlmTable(
+                data,
+                kinship,
+                GenotypeMarkerSource.of(data.data),
+                MlmOptions(varianceEstimation = method),
+            )
+            val aliased = table.records.single { it.marker == "s0" }
+            assertEquals(SkipReason.NotEstimable, aliased.skipReason, "$method")
+            assertEquals(AssociationStatus.Ok, table.records.first { it.marker == "s1" }.status, "$method")
+            val report = buildString { table.writeMlmStatistics(this) }
+            assertFalse("\ts0\t" in report, "$method: TASSEL 5 prints no row for it")
+        }
+    }
+
+    @Test
+    fun anyNumberOfWorkersGivesTheSameBytes() = runTest {
+        val (data, kinship) = randomMlmDesign(17, taxa = 70, markers = 60)
+        for (method in listOf(VarianceEstimation.P3d, VarianceEstimation.EachMarker)) {
+            suspend fun run(workers: Int, blockSize: Int): List<String> {
+                val table = mlmTable(
+                    data,
+                    kinship,
+                    GenotypeMarkerSource.of(data.data),
+                    MlmOptions(varianceEstimation = method, blockSize = blockSize),
+                    tuning = MlmTuning(patternCacheDoubles = 2_000L * workers, rotationDoubles = 700L),
+                    workers = workers,
+                )
+                return table.records.map { it.toString() }.toList() + table.effects.map { it.toString() }
+            }
+            val one = run(1, 20)
+            for ((workers, blockSize) in listOf(2 to 20, 3 to 7, 8 to 1, 16 to 60)) {
+                assertEquals(one, run(workers, blockSize), "$method: workers $workers, block size $blockSize")
+            }
+        }
+    }
+
+    @Test
+    fun theAutoRuleForEachMarkerDependsOnTheDroppedRowsAlone() {
+        // A few dropped rows cost little as indicators; many cost more than decomposing the kept rows once.
+        for (n in listOf(40, 281, 1000, 5000)) {
+            assertFalse(eachMarkerPrefersPattern(n, 1, 3), "n = $n, one dropped row")
+            assertTrue(eachMarkerPrefersPattern(n, n / 2, 3), "n = $n, half dropped")
+            val switch = (1 until n).first { eachMarkerPrefersPattern(n, it, 3) }
+            assertTrue((switch until n).all { eachMarkerPrefersPattern(n, it, 3) }, "n = $n: one switch point")
         }
     }
 
@@ -387,6 +655,25 @@ class MlmTest {
         assertEquals("mlm", viaSpec.provenance.operation)
         assertEquals("0.5", viaSpec.provenance.parameters["maxP"])
         assertEquals(3, viaSpec.mixedModels.size)
+        val eachMarker = mlmOperation.run(
+            set,
+            mlmOperation.bind(mapOf("varianceEstimation" to MlmVarianceEstimation.EachMarker)),
+        )
+        val options = MlmOptions(varianceEstimation = VarianceEstimation.EachMarker)
+        val reestimated = mlmTable(data, kinship, GenotypeMarkerSource.of(data.data), options)
+        assertEquals(
+            reestimated.records.map {
+                it.toString()
+            }.toList(),
+            eachMarker.records.map { it.toString() }.toList(),
+        )
+        assertContains(eachMarker.provenance.model, "variance=eachmarker")
+        val modern = buildString { eachMarker.writeModernStatistics(this) }
+        val header = modern.lines().first { it.startsWith("trait\t") }.split('\t')
+        val rows = modern.lines().filter { it.startsWith("y_mid\t") }.map { it.split('\t') }
+        assertTrue(rows.all { it[header.indexOf("variance_estimation")] == "eachmarker" })
+        // Each marker carries its own estimates.
+        assertTrue(rows.map { it[header.indexOf("log_likelihood")] }.distinct().size > 1)
     }
 
     @Test
@@ -397,7 +684,6 @@ class MlmTest {
             assertFailsWith<IllegalArgumentException> {
                 mlmOperation.run(input, mlmOperation.bind(mapOf(*values)))
             }.message.orEmpty()
-        assertContains(message(values = arrayOf("varianceEstimation" to MlmVarianceEstimation.EachMarker)), "#198")
         assertContains(message(values = arrayOf("compression" to MlmCompressionLevel.Optimum)), "#199")
         assertContains(message(values = arrayOf("outputFile" to "out")), "#209")
         assertContains(message(values = arrayOf("encoding" to MarkerEncoding.dosage)), "dosage")
@@ -419,6 +705,7 @@ class MlmTest {
 
     @Test
     fun theOptionsCheckTheirArguments() {
+        assertFailsWith<IllegalArgumentException> { MlmOptions(varianceEstimation = VarianceEstimation.None) }
         assertFailsWith<IllegalArgumentException> { MlmOptions(maxP = 2.0) }
         assertFailsWith<IllegalArgumentException> {
             MlmOptions(marker = MarkerOptions(encoding = MarkerEncoding.dosage))
@@ -426,4 +713,16 @@ class MlmTest {
         assertFailsWith<IllegalArgumentException> { MlmTuning(rotationDoubles = 0) }
         assertEquals(ClassOrder.Mlm, MlmOptions().marker.classOrder)
     }
+}
+
+/** [randomGlmDesign] as association data, with a Centered IBS kinship of its own genotypes for MLM. */
+internal suspend fun randomMlmDesign(
+    seed: Int,
+    taxa: Int = 90,
+    markers: Int = 70,
+    missingRate: Double = 0.06,
+): Pair<AssociationData, DistanceMatrix> {
+    val input = randomGlmDesign(seed, taxa, markers, missingRate)
+    val data = AssociationData.of(input)
+    return data to centeredIbs(data.data.genotypes)
 }

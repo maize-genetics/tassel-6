@@ -7,16 +7,21 @@ import net.maizegenetics.tassel.math.Cholesky
 import net.maizegenetics.tassel.math.CholeskyResult
 import net.maizegenetics.tassel.math.DenseMatrix
 import net.maizegenetics.tassel.math.HouseholderQr
+import net.maizegenetics.tassel.math.SymmetricEigenDecomposition
 import net.maizegenetics.tassel.math.Triangular
 import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.ops.report
 import net.maizegenetics.tassel.position.Position
 import net.maizegenetics.tassel.stats.StudentTDistribution
 import net.maizegenetics.tassel.stats.mixed.KinshipIncidence
+import net.maizegenetics.tassel.stats.mixed.MixedModelFlag
+import net.maizegenetics.tassel.stats.mixed.MixedModelRotation
 import net.maizegenetics.tassel.stats.mixed.NullMixedModel
 import net.maizegenetics.tassel.stats.mixed.NullModelFailure
 import net.maizegenetics.tassel.stats.mixed.NullModelFit
 import net.maizegenetics.tassel.stats.mixed.NullModelOptions
+import net.maizegenetics.tassel.stats.mixed.RemlEstimate
+import net.maizegenetics.tassel.stats.mixed.RestrictedLikelihood
 import net.maizegenetics.tassel.stats.model.AliasAwareQr
 import net.maizegenetics.tassel.stats.model.DesignMatrix
 import kotlin.math.sqrt
@@ -32,12 +37,16 @@ internal const val MLM_RANK_TOLERANCE = GLM_RANK_TOLERANCE
  * Settings of an MLM run beyond the model. Genotype classes follow TASSEL 5's MLM order ([ClassOrder.Mlm]) unless
  * [marker] says otherwise.
  *
- * @property nullModel the REML search and the kinship tolerance (TASSEL 5's tutorial kinship needs about `1e-2`)
+ * @property nullModel the REML search and the kinship tolerance (TASSEL 5's tutorial kinship needs about `1e-2`); the
+ *   same search re-estimates the variance components at each marker under [VarianceEstimation.EachMarker]
+ * @property varianceEstimation TASSEL 5's `mlmVarCompEst`: [VarianceEstimation.P3d] (the null model's variance
+ *   components for every marker) or [VarianceEstimation.EachMarker] (REML again with each marker in the model)
  * @property maxP TASSEL 5's `mlmMaxP`: drop a marker iff `p > maxP`, so markers with no p are kept ([MaxPRule.Mlm])
  */
 internal data class MlmOptions(
     val marker: MarkerOptions = MarkerOptions(classOrder = ClassOrder.Mlm),
     val nullModel: NullModelOptions = NullModelOptions(),
+    val varianceEstimation: VarianceEstimation = VarianceEstimation.P3d,
     val maxP: Double = 1.0,
     val blockSize: Int = MarkerSource.DEFAULT_MARKER_BLOCK_SIZE,
 ) {
@@ -45,25 +54,37 @@ internal data class MlmOptions(
         require(maxP in 0.0..1.0) { "maxP must be between 0 and 1: $maxP" }
         require(blockSize > 0) { "blockSize must be positive: $blockSize" }
         require(marker.encoding != MarkerEncoding.dosage) { "mlm does not test dosages yet" }
+        require(varianceEstimation != VarianceEstimation.None) {
+            "mlm estimates variance components: P3d or EachMarker"
+        }
     }
 }
 
 /** How [mlm] fits a marker that drops observations of its trait (missing calls). Every choice gives the same results to rounding. */
 internal enum class MlmDroppedRows {
-    /** [Indicators], unless more rows are dropped than kept: then [PatternDecomposition]. */
+    /**
+     * [Indicators] or [PatternDecomposition] by expected cost, from the number of dropped rows alone. Under P3D the
+     * indicators win unless more rows are dropped than kept. Under EachMarker each REML evaluation pays for every
+     * indicator column, so a kept-row decomposition wins once its one-off `O(m^3)` is below the indicators' cost over
+     * the search ([eachMarkerPrefersPattern]).
+     */
     Auto,
 
     /** One rotated indicator column per dropped row on the trait's eigenbasis (ADR-0028). */
     Indicators,
 
-    /** A Cholesky factor of the kept rows' own `Z K Z' + delta I`, independent of the eigenbasis. */
+    /**
+     * The kept rows on their own: a Cholesky factor of their `Z K Z' + delta I` for a test at a known `delta`, and (for
+     * EachMarker's search) an eigendecomposition of their `Z K Z'`, cached by pattern.
+     */
     PatternDecomposition,
 }
 
 /**
  * Settings of [mlm] that change how it works, not what it computes.
  *
- * @property patternCacheDoubles doubles the bases of missingness patterns may hold, per trait
+ * @property patternCacheDoubles doubles each kind of missingness-pattern cache may hold, per trait, across all workers
+ *   (P3D bases, and the kept rows' eigendecompositions of EachMarker)
  * @property rotationDoubles doubles one batch of rotated marker columns may hold: a site block is rotated in batches
  */
 internal data class MlmTuning(
@@ -76,11 +97,26 @@ internal data class MlmTuning(
     }
 }
 
-/** How [mlm] fitted each tested (trait, marker), for tests: on the whole set, with indicators, or on a decomposition. */
+/**
+ * How [mlm] fitted each tested (trait, marker), for tests: on the whole set, with indicators, or on a decomposition;
+ * and, under EachMarker, how many REML searches ran on a kept-row eigendecomposition and how many decompositions that took.
+ */
 internal class MlmStats {
     var fullSet = 0L
     var indicators = 0L
     var patterns = 0L
+    var reestimated = 0L
+    var reestimatedOnPattern = 0L
+    var patternSpectra = 0L
+
+    fun add(other: MlmStats) {
+        fullSet += other.fullSet
+        indicators += other.indicators
+        patterns += other.patterns
+        reestimated += other.reestimated
+        reestimatedOnPattern += other.reestimatedOnPattern
+        patternSpectra += other.patternSpectra
+    }
 }
 
 /**
@@ -120,10 +156,10 @@ internal class MixedModelSummary(
 }
 
 /**
- * TASSEL 5's MLM with variance components from the null model (P3D), for every trait and marker (tassel-6#197): per
- * trait, the REML null model of [NullMixedModel] on the observations with a kinship row, then every marker of [source]
- * tested with the variance components fixed. Sends one chunk per (trait, site block) to [sink], trait by trait in
- * marker order, and returns each trait's [MixedModelSummary].
+ * TASSEL 5's MLM for every trait and marker (tassel-6#197, #198): per trait, the REML null model of [NullMixedModel] on
+ * the observations with a kinship row, then every marker of [source] tested with the variance components fixed at the
+ * null model's (P3D) or re-estimated with the marker in the model ([MlmOptions.varianceEstimation]). Sends one chunk per
+ * (trait, site block) to [sink], trait by trait in marker order, and returns each trait's [MixedModelSummary].
  *
  * The test is TASSEL 5's Wald F, `(M b)' (M (X' V^-1 X)^-1 M')^-1 (M b) / df` with `V = sigma_g^2 (Z K Z' + delta I)`
  * against `F(df, n - p)`, computed without an inverse (ADR-0025, ADR-0028): the response, the base design, and the
@@ -140,13 +176,29 @@ internal class MixedModelSummary(
  * 1-df Wald F. A monomorphic marker is reported with 0 df and `MarkerR2` 0, as TASSEL 5 reports it. Degrees of freedom
  * are ranks, not column counts, so an aliased marker column is left out and a marker with none left is `NotEstimable`.
  *
+ * Under EachMarker (TASSEL 5's `EMMAforDoubleMatrix` per marker, ADR-0028) the null model's eigenbasis is reused: the
+ * marker's kept columns and its dropped rows' indicators join `X` in the rotated REML function, so TASSEL 5's search
+ * ([net.maizegenetics.tassel.stats.mixed.RemlSearch]) runs on the likelihood of the marker's kept rows without a new
+ * decomposition (TASSEL 5 makes two per marker). The test is then the P3D test above at the marker's own `delta` and
+ * `sigma_g^2`, which is `EMMAforDoubleMatrix.getMarkerFp`: the Wald F over `sigma_g^2 df` against `F(df, n - q)`, the
+ * contrasts, and Buse's `MarkerR2` in that `H^-1`. Which columns are aliased is decided once, at the null model's
+ * `delta`, so P3D and EachMarker leave out the same columns; a marker whose columns are all aliased is `NotEstimable`
+ * (TASSEL 5 drops it without a row, which the compatible report also does). A monomorphic marker is re-estimated on
+ * its kept rows with no marker column. Records carry the marker's variance components, log-likelihood, and flags.
+ *
  * A trait whose null model fails (an invalid kinship, no residual degrees of freedom, no finite likelihood) gets a
  * `Failed` record with the reason for every marker. MLM never falls back to GLM (ADR-0028).
+ *
+ * Each site block is split into up to [workers] contiguous runs of markers, each encoded through its own loader,
+ * rotated, and fitted on a coroutine that inherits the caller's dispatcher, with a pattern cache of its own. A marker
+ * is fitted by one worker from inputs no other marker changes, by a path that depends on its missingness pattern alone,
+ * and results go back in table order, so any [workers] gives the same bytes (ADR-0020, ADR-0025).
  *
  * Progress is reported per site block, which is where an engine cancels; the eigendecomposition reports its own.
  *
  * @see net.maizegenetics.analysis.association.CompressedMLMusingDoubleMatrix
  * @see net.maizegenetics.analysis.association.MLMPlugin
+ * @see net.maizegenetics.stats.EMMA.EMMAforDoubleMatrix
  */
 internal suspend fun mlm(
     data: AssociationData,
@@ -157,7 +209,9 @@ internal suspend fun mlm(
     progress: ProgressReporter = ProgressReporter.None,
     tuning: MlmTuning = MlmTuning(),
     stats: MlmStats? = null,
+    workers: Int = associationWorkerCount(),
 ): List<MixedModelSummary> {
+    require(workers > 0) { "workers must be positive: $workers" }
     val phenotype = data.data.phenotype
     val total = data.traits.size.toLong() * source.numberOfMarkers
     var done = 0L
@@ -195,7 +249,7 @@ internal suspend fun mlm(
                             position = position.position,
                             model = AssociationModel.Mlm,
                             encoding = options.marker.encoding,
-                            varianceEstimation = VarianceEstimation.P3d,
+                            varianceEstimation = options.varianceEstimation,
                             status = AssociationStatus.Failed,
                             message = reason,
                         )
@@ -208,15 +262,23 @@ internal suspend fun mlm(
             is NullModelFit.Success -> {
                 val model = fit.model
                 summaries += summarize(name, notInKinship, model, design!!, observations.map { phenotype.taxon(it) })
-                val scan = P3dScan(name, design, incidence!!, model, options, tuning, stats)
+                val scan = MlmScan.of(name, design, incidence!!, model, options, tuning)
+                val states = Array(workers) { MlmWorker(scan, tuning.patternCacheDoubles / workers) }
                 for (block in source.scan(listOf(observations), options.marker, options.blockSize)) {
+                    val first = block.markers.first
+                    val count = block.markers.last - first + 1
+                    val positions = Array(count) { source.position(first + it) }
+                    runBands(block, count, states) { state, loader, band ->
+                        state.analyze(loader, IntArray(band.count()) { first + band.first + it }, positions, first)
+                    }
                     val records = ArrayList<AssociationRecord>()
                     val effects = ArrayList<AssociationEffect>()
-                    scan.analyze(block, source, records, effects)
+                    for (state in states) state.drainInto(records, effects)
                     sink.accept(AssociationChunk(sequence++, records, effects))
-                    done += block.markers.last - block.markers.first + 1
+                    done += count
                     progress.report(done, total, "mlm")
                 }
+                stats?.let { all -> states.forEach { all.add(it.stats) } }
             }
         }
     }
@@ -235,9 +297,10 @@ internal suspend fun mlmTable(
     parameters: Map<String, String> = emptyMap(),
     progress: ProgressReporter = ProgressReporter.None,
     tuning: MlmTuning = MlmTuning(),
+    workers: Int = associationWorkerCount(),
 ): AssociationTable {
     val collector = AssociationCollector(options.maxP, MaxPRule.Mlm, data.traits)
-    val summaries = mlm(data, kinship, source, options, collector, progress, tuning)
+    val summaries = mlm(data, kinship, source, options, collector, progress, tuning, workers = workers)
     val excluded = LinkedHashMap<String, Int>()
     data.traits.forEachIndexed { index, trait ->
         for ((reason, count) in data.excludedObservations[index]) excluded["$trait.$reason"] = count
@@ -262,7 +325,8 @@ internal suspend fun mlmTable(
             data.factors.forEach { append(" + factor(").append(it).append(')') }
             data.covariates.forEach { append(" + ").append(it) }
             append(" + marker[").append(options.marker.encoding.name).append("] + (1 | taxon, K)")
-            append("; variance=p3d; traits=").append(data.traits.joinToString(","))
+            append("; variance=").append(options.varianceEstimation.name.lowercase())
+            append("; traits=").append(data.traits.joinToString(","))
         },
         kinship = buildString {
             append("taxa=").append(kinship.numberOfTaxa)
@@ -314,19 +378,37 @@ private fun summarize(
     )
 }
 
+/** Under EachMarker, every REML search evaluates the likelihood about this many times (TASSEL 5's grid, then Newton). */
+private const val REML_EVALUATIONS_PER_SEARCH = 150
+
+/**
+ * [MlmDroppedRows.Auto] under EachMarker: whether a marker that drops [dropped] of [n] rows costs less on its kept rows'
+ * own eigendecomposition than with [dropped] indicator columns on the trait's eigenbasis, for a base of rank
+ * [baseRank] and a marker of two columns. A likelihood evaluation costs about `6 rows columns^2` and a decomposition of
+ * `m` rows about `10 m^3`. Only the pattern decides, so the choice cannot depend on a cache or the worker count.
+ */
+internal fun eachMarkerPrefersPattern(n: Int, dropped: Int, baseRank: Int): Boolean {
+    val kept = (n - dropped).toDouble()
+    val search = 6.0 * REML_EVALUATIONS_PER_SEARCH
+    val viaIndicators = search * n * (baseRank + dropped + 2.0).let { it * it }
+    val viaPattern = 10.0 * kept * kept * kept + search * kept * (baseRank + 2.0).let { it * it }
+    return viaPattern < viaIndicators
+}
+
 /**
  * The base a marker's columns are residualized against: the trait's whitened fixed effects over the marker's kept rows,
- * factored, with the whitened response's residual and Buse's denominator over the same rows.
+ * factored, with the whitened response's residual and Buse's denominator over the same rows, at one `delta`.
  *
  * In the eigenbasis ([lower] null) the system has [length] `= n` rows and the first `rank - baseRank` columns are the
  * dropped rows' indicators; on a pattern decomposition ([lower] the Cholesky factor of the kept rows' `H`) it has one
- * row per kept observation and no indicators.
+ * row per kept observation and no indicators. [baseKept] are the base columns that are not aliased on the kept rows.
  */
-private class P3dBasis(
+private class MlmBasis(
     val qr: HouseholderQr,
     val length: Int,
     val rank: Int,
     val baseRank: Int,
+    val baseKept: IntArray,
     val residual: DoubleArray,
     val denominator: Double,
     val lower: DenseMatrix?,
@@ -338,7 +420,12 @@ private class P3dBasis(
 }
 
 /** A cache entry: null when the kept rows have no usable base. */
-private class BasisHolder(val basis: P3dBasis?)
+private class BasisHolder(val basis: MlmBasis?)
+
+/** A cache entry: the eigenbasis of the kept rows' own `Z K Z'`, for EachMarker's search on a pattern. */
+private class SpectrumHolder(val rotation: MixedModelRotation) {
+    val doubles: Long get() = rotation.size.toLong() * (rotation.size + 1)
+}
 
 /** One marker's encoded columns, copied out of the loader's reused buffers. */
 private class EncodedMarker(
@@ -364,7 +451,7 @@ private class EncodedMarker(
 }
 
 /** A marker block's fit after the base: Wald sum of squares, ranks, and the estimates of its columns. */
-private class P3dBlockFit(
+private class MlmBlockFit(
     val ss: Double,
     val df: Int,
     val errorDf: Int,
@@ -376,162 +463,179 @@ private class P3dBlockFit(
     val unit: DoubleArray,
 )
 
-/** The P3D scan of one trait: its whitened base, response, pattern cache, and record building. */
-private class P3dScan(
+/** The variance components, log-likelihood, and flags a record carries: the null model's (P3D) or the marker's own. */
+private class MlmComponents(
+    val genetic: Double,
+    val residual: Double,
+    val heritability: Double,
+    val logLikelihood: Double,
+    val flags: String,
+) {
+    fun applyTo(record: AssociationRecord): AssociationRecord = record.copy(
+        geneticVariance = genetic,
+        residualVariance = residual,
+        heritability = heritability,
+        logLikelihood = logLikelihood,
+        flags = flags,
+    )
+
+    companion object {
+        fun of(model: NullMixedModel) = MlmComponents(
+            model.geneticVariance,
+            model.residualVariance,
+            model.heritability,
+            model.logLikelihood,
+            model.flags.joinToString(",") { it.label },
+        )
+
+        fun of(estimate: RemlEstimate) = MlmComponents(
+            estimate.geneticVariance,
+            estimate.residualVariance,
+            estimate.heritability,
+            estimate.logLikelihood,
+            estimate.flags.joinToString(",") { it.label },
+        )
+    }
+}
+
+/**
+ * What one trait's marker scan shares, read-only, across its workers: the null model and its eigenbasis, the response
+ * and base design rotated by `U'` once, and the whitening at the null model's `delta`.
+ */
+private class MlmScan private constructor(
     val trait: String,
-    val design: DesignMatrix,
     val incidence: KinshipIncidence,
     val model: NullMixedModel,
     val options: MlmOptions,
     val tuning: MlmTuning,
-    val stats: MlmStats?,
-) {
-    private val n = design.rows
-    private val encoding = options.marker.encoding
-    private val rotation = model.rotation
-    private val sigma2 = model.geneticVariance
-    private val sigma = sqrt(sigma2)
-    private val flags = model.flags.joinToString(",") { it.label }
-    private val scale = DoubleArray(n) { 1.0 / sqrt(rotation.eigenvalue(it) + model.delta) }
-    private val y = design.response
-
+    val y: DoubleArray,
     /** The null model's estimable fixed-effect columns, unwhitened. */
-    private val baseColumns: DenseMatrix = run {
-        val aliased = model.aliasedColumns.toSet()
-        val kept = (0 until design.columnCount).filter { it !in aliased }
-        DenseMatrix(n, kept.size).also { m ->
-            kept.forEachIndexed { target, source ->
-                design.matrix.data.copyInto(m.data, target * n, source * n, source * n + n)
-            }
-        }
-    }
-    private val whitenedBase: DenseMatrix = whiten(baseColumns)
-    private val whitenedY = whiten(y)
-    private val whitenedOne = whiten(DoubleArray(n) { 1.0 })
-    private val full: P3dBasis = eigenBasis(IntArray(0), IntArray(n) { it })!!
-    private val cache = PatternCache<BasisHolder>(tuning.patternCacheDoubles)
-    private val columns = MarkerColumns(n)
+    val baseColumns: DenseMatrix,
+    /** `U' X0`, `U' y`, and `U' 1`. */
+    val rotatedBase: DenseMatrix,
+    val rotatedY: DoubleArray,
+    val rotatedOne: DoubleArray,
+) {
+    val n = y.size
+    val encoding = options.marker.encoding
+    val reestimate = options.varianceEstimation == VarianceEstimation.EachMarker
+    val rotation = model.rotation
+    val lambda = rotation.eigenvalues()
+    val indefinite = MixedModelFlag.IndefiniteKinship in model.flags
 
-    private fun whiten(vector: DoubleArray): DoubleArray {
-        val rotated = rotation.rotate(vector)
-        for (i in 0 until n) rotated[i] *= scale[i]
-        return rotated
-    }
-
-    private fun whiten(matrix: DenseMatrix): DenseMatrix {
-        val result = DenseMatrix(n, matrix.columns)
-        for (j in 0 until matrix.columns) whiten(matrix.columnCopy(j)).copyInto(result.data, j * n)
-        return result
-    }
-
-    suspend fun analyze(
-        block: MarkerBlock,
-        source: MarkerSource,
-        records: MutableList<AssociationRecord>,
-        effects: MutableList<AssociationEffect>,
-    ) {
-        val encoded = block.markers.map { encode(it, source.position(it), block.load(it, 0, columns)) }
-        var start = 0
-        while (start < encoded.size) {
-            var end = start
-            var width = 0
-            while (end < encoded.size) {
-                val more = if (encoded[end].rotated) encoded[end].columns.size else 0
-                if (end > start && (width + more).toLong() * n > tuning.rotationDoubles) break
-                if (more > 0) encoded[end].offset = width
-                width += more
-                end++
-            }
-            val rotated = if (width == 0) null else rotateBatch(encoded, start, end, width)
-            for (i in start until end) fit(encoded[i], rotated, records, effects)
-            start = end
-        }
-    }
-
-    private fun encode(marker: Int, position: Position, loaded: Boolean): EncodedMarker {
-        val c = columns
-        val tested = loaded || (c.skip == SkipReason.Monomorphic && encoding == MarkerEncoding.genotype && c.size > 0)
-        val kept = if (tested) c.observation.copyOf(c.size) else IntArray(0)
-        val block = when {
-            !loaded -> emptyList()
-            else -> blockColumns(encoding, GlmBlock.Marker, c).map { it.copyOf(c.size) }
-        }
-        val rotated = block.isNotEmpty() && pathFor(n - kept.size) != MlmDroppedRows.PatternDecomposition
-        return EncodedMarker(
-            marker,
-            position,
-            if (tested) (if (loaded) null else SkipReason.Monomorphic) else c.skip,
-            kept,
-            c.minorObs,
-            c.classLabels,
-            c.classAlleleLabels,
-            c.classCounts.copyOf(),
-            block,
-            c.columnLabels,
-            c.comparisonAllele,
-            rotated,
-        )
-    }
+    /** P3D's whitening, and the one every marker's aliased columns are decided in. */
+    val nullWhitening = MlmWhitening(this, model.delta, model.geneticVariance)
+    val nullComponents = MlmComponents.of(model)
 
     /** Where a marker that drops [dropped] rows is fitted; [MlmDroppedRows.Auto] is never returned. */
-    private fun pathFor(dropped: Int): MlmDroppedRows = when {
+    fun pathFor(dropped: Int): MlmDroppedRows = when {
         dropped == 0 -> MlmDroppedRows.Indicators
         tuning.droppedRows != MlmDroppedRows.Auto -> tuning.droppedRows
+        reestimate ->
+            if (eachMarkerPrefersPattern(n, dropped, baseColumns.columns)) {
+                MlmDroppedRows.PatternDecomposition
+            } else {
+                MlmDroppedRows.Indicators
+            }
         2 * dropped > n -> MlmDroppedRows.PatternDecomposition
         else -> MlmDroppedRows.Indicators
     }
 
-    /** `U'` times the columns of markers [start] until [end] that are fitted in the eigenbasis, zero on dropped rows. */
-    private suspend fun rotateBatch(encoded: List<EncodedMarker>, start: Int, end: Int, width: Int): DenseMatrix {
-        val g = DenseMatrix(n, width)
-        for (i in start until end) {
-            val e = encoded[i]
-            if (!e.rotated) continue
-            e.columns.forEachIndexed { j, column ->
-                val offset = (e.offset + j) * n
-                for (a in e.kept.indices) g.data[offset + e.kept[a]] = column[a]
-            }
-        }
-        return rotation.rotate(g)
+    /** The arithmetic mean of the response over [kept], as TASSEL 5's `calculateRsquare` takes it. */
+    fun meanOf(kept: IntArray): Double {
+        var sum = 0.0
+        for (i in kept) sum += y[i]
+        return sum / kept.size
     }
 
-    // --- bases ------------------------------------------------------------------------------------------------------
-
-    private fun basisFor(e: EncodedMarker): P3dBasis? {
-        if (e.kept.size == n) {
-            stats?.let { it.fullSet++ }
-            return full
-        }
-        val dropped = IntArray(n - e.kept.size)
-        var next = 0
-        var d = 0
-        for (position in 0 until n) {
-            val isKept = next < e.kept.size && e.kept[next] == position
-            if (isKept) {
-                next++
-            } else {
-                dropped[d++] = position
+    /** Distinct taxa among the [kept] observations (replicates share one). */
+    fun taxa(kept: IntArray): Int {
+        if (!incidence.isReplicated) return kept.size
+        var count = 0
+        val seen = BooleanArray(incidence.taxa)
+        for (position in kept) {
+            val taxon = incidence.taxonOf(position)
+            if (!seen[taxon]) {
+                seen[taxon] = true
+                count++
             }
         }
-        val holder = cache.getOrPut(0, dropped, { it.basis?.doubles ?: 1L }) {
-            val indicators = pathFor(dropped.size) == MlmDroppedRows.Indicators
-            val viaIndicators = if (indicators) eigenBasis(dropped, e.kept) else null
-            BasisHolder(viaIndicators ?: patternBasis(e.kept))
+        return count
+    }
+
+    companion object {
+        suspend fun of(
+            trait: String,
+            design: DesignMatrix,
+            incidence: KinshipIncidence,
+            model: NullMixedModel,
+            options: MlmOptions,
+            tuning: MlmTuning,
+        ): MlmScan {
+            val n = design.rows
+            val aliased = model.aliasedColumns.toSet()
+            val kept = (0 until design.columnCount).filter { it !in aliased }
+            val base = DenseMatrix(n, kept.size)
+            kept.forEachIndexed { target, source ->
+                design.matrix.data.copyInto(base.data, target * n, source * n, source * n + n)
+            }
+            val rotation = model.rotation
+            return MlmScan(
+                trait,
+                incidence,
+                model,
+                options,
+                tuning,
+                design.response,
+                base,
+                rotation.rotate(base),
+                rotation.rotate(design.response),
+                rotation.rotate(DoubleArray(n) { 1.0 }),
+            )
         }
-        val basis = holder.basis ?: return null
-        stats?.let { if (basis.lower == null) it.indicators++ else it.patterns++ }
-        return basis
+    }
+}
+
+/**
+ * The whitened system at one `delta` with `sigma_g^2` [sigma2]: the rows scaled by `1 / sqrt(lambda + delta)` after the
+ * rotation by `U'`, so GLS is OLS. P3D uses one, at the null model's estimates; EachMarker makes one per marker, at the
+ * marker's own.
+ */
+private class MlmWhitening(private val scan: MlmScan, val delta: Double, val sigma2: Double) {
+    private val n = scan.n
+    private val sigma = sqrt(sigma2)
+    private val scale = DoubleArray(n) { 1.0 / sqrt(scan.lambda[it] + delta) }
+    private val whitenedBase = DenseMatrix(n, scan.rotatedBase.columns).also { m ->
+        for (j in 0 until m.columns) {
+            for (i in 0 until n) m.data[j * n + i] = scale[i] * scan.rotatedBase.data[j * n + i]
+        }
+    }
+    private val whitenedY = DoubleArray(n) { scale[it] * scan.rotatedY[it] }
+    private val whitenedOne = DoubleArray(n) { scale[it] * scan.rotatedOne[it] }
+
+    /** The base over every observation. */
+    val full: MlmBasis by lazy { checkNotNull(eigenBasis(IntArray(0), IntArray(n) { it })) }
+
+    /**
+     * The base over [kept], by the path [MlmScan.pathFor] gives the [dropped] rows: with indicators, unless one comes
+     * out aliased (then the kept rows need a decomposition of their own), or on the kept rows alone. Null when the kept
+     * rows' covariance is not positive definite.
+     */
+    fun basis(dropped: IntArray, kept: IntArray): MlmBasis? {
+        if (dropped.isEmpty()) return full
+        val indicators = scan.pathFor(dropped.size) == MlmDroppedRows.Indicators
+        return (if (indicators) eigenBasis(dropped, kept) else null) ?: patternBasis(kept)
     }
 
     /**
      * The base in the eigenbasis: `[W E | W X0]` for the [dropped] rows' indicators `E`, factored in that order, or null
-     * if an indicator came out aliased (then the kept rows need a decomposition of their own).
+     * if an indicator came out aliased.
      */
-    private fun eigenBasis(dropped: IntArray, kept: IntArray): P3dBasis? {
+    private fun eigenBasis(dropped: IntArray, kept: IntArray): MlmBasis? {
         val r = dropped.size
         val q = whitenedBase.columns
         val a = DenseMatrix(n, r + q)
-        val u = rotation.vectors.data
+        val u = scan.rotation.vectors.data
         for (j in 0 until r) {
             val row = dropped[j]
             // W e_row = diag(scale) U' e_row, and U' e_row is row `row` of U.
@@ -543,26 +647,28 @@ private class P3dScan(
         val qr = alias.qr ?: return null
         val z = whitenedY.copyOf()
         qr.applyQt(z)
-        val mean = meanOf(kept)
+        val mean = scan.meanOf(kept)
         val centered = DoubleArray(n) { whitenedY[it] - mean * whitenedOne[it] }
         qr.applyQt(centered)
         // The first r reflectors are the indicators', and the later ones mix only rows past r, so this is the squared
         // norm of the centered response with the indicators projected out: (y - mean)' H_kept^-1 (y - mean).
         var denominator = 0.0
         for (i in r until n) denominator += centered[i] * centered[i]
-        return P3dBasis(qr, n, alias.rank, alias.rank - r, z.copyOfRange(alias.rank, n), denominator, null)
+        val baseKept = IntArray(alias.rank - r) { alias.kept[r + it] - r }
+        return MlmBasis(qr, n, alias.rank, alias.rank - r, baseKept, z.copyOfRange(alias.rank, n), denominator, null)
     }
 
     /** The base on the [kept] rows alone, whitened by the Cholesky factor of their `Z K Z' + delta I`. */
-    private fun patternBasis(kept: IntArray): P3dBasis? {
+    private fun patternBasis(kept: IntArray): MlmBasis? {
         val m = kept.size
         val h = DenseMatrix(m, m)
         for (b in 0 until m) {
             for (a in b until m) {
-                h.data[b * m + a] = incidence.covariance(kept[a], kept[b]) + if (a == b) model.delta else 0.0
+                h.data[b * m + a] = scan.incidence.covariance(kept[a], kept[b]) + if (a == b) delta else 0.0
             }
         }
         val lower = (Cholesky.of(h) as? CholeskyResult.Success)?.factor?.lower() ?: return null
+        val baseColumns = scan.baseColumns
         val base = DenseMatrix(m, baseColumns.columns)
         for (j in 0 until baseColumns.columns) {
             val column = DoubleArray(m) { baseColumns[kept[it], j] }
@@ -571,28 +677,19 @@ private class P3dScan(
         }
         val alias = AliasAwareQr.of(base, MLM_RANK_TOLERANCE)
         val qr = alias.qr ?: return null
-        val z = DoubleArray(m) { y[kept[it]] }
+        val z = DoubleArray(m) { scan.y[kept[it]] }
         Triangular.solveLower(lower, m, z)
         qr.applyQt(z)
-        val mean = meanOf(kept)
-        val centered = DoubleArray(m) { y[kept[it]] - mean }
+        val mean = scan.meanOf(kept)
+        val centered = DoubleArray(m) { scan.y[kept[it]] - mean }
         Triangular.solveLower(lower, m, centered)
         var denominator = 0.0
         for (v in centered) denominator += v * v
-        return P3dBasis(qr, m, alias.rank, alias.rank, z.copyOfRange(alias.rank, m), denominator, lower)
+        return MlmBasis(qr, m, alias.rank, alias.rank, alias.kept, z.copyOfRange(alias.rank, m), denominator, lower)
     }
-
-    /** The arithmetic mean of the response over [kept], as TASSEL 5's `calculateRsquare` takes it. */
-    private fun meanOf(kept: IntArray): Double {
-        var sum = 0.0
-        for (i in kept) sum += y[i]
-        return sum / kept.size
-    }
-
-    // --- fits -------------------------------------------------------------------------------------------------------
 
     /** The block's columns whitened in [basis]'s system, before the base is projected out. */
-    private fun whitened(e: EncodedMarker, basis: P3dBasis, rotated: DenseMatrix?): DenseMatrix {
+    fun whitened(e: EncodedMarker, basis: MlmBasis, rotated: DenseMatrix?): DenseMatrix {
         val k = e.columns.size
         val result = DenseMatrix(basis.length, k)
         val lower = basis.lower
@@ -616,7 +713,7 @@ private class P3dScan(
      * Fits the block columns [subset] of [whitened] after [basis]: each column scaled to unit length, the base projected
      * out, aliased columns left out in order. Null when none is left or no error degree of freedom remains.
      */
-    private fun fitBlock(basis: P3dBasis, whitened: DenseMatrix, subset: IntArray): P3dBlockFit? {
+    fun fitBlock(basis: MlmBasis, whitened: DenseMatrix, subset: IntArray): MlmBlockFit? {
         val length = basis.length
         val unit = DoubleArray(whitened.columns)
         val candidates = ArrayList<Int>()
@@ -656,11 +753,11 @@ private class P3dScan(
             coefficients[j] = solved[index] * unit[j]
             standardErrors[j] = sigma * norms[index] * unit[j]
         }
-        return P3dBlockFit(ss, df, errorDf, coefficients, standardErrors, kept, qr.r(), unit)
+        return MlmBlockFit(ss, df, errorDf, coefficients, standardErrors, kept, qr.r(), unit)
     }
 
     /** A linear combination `c' b` of a fit's coefficients and its variance, from `sigma_g^2 c' (R'R)^-1 c`. */
-    private fun contrast(fit: P3dBlockFit, c: DoubleArray): Pair<Double, Double> {
+    fun contrast(fit: MlmBlockFit, c: DoubleArray): Pair<Double, Double> {
         var estimate = 0.0
         val w = DoubleArray(fit.kept.size)
         fit.kept.forEachIndexed { index, j ->
@@ -672,15 +769,128 @@ private class P3dScan(
         for (v in w) sum += v * v
         return estimate to sigma2 * sum
     }
+}
 
-    private fun fit(
-        e: EncodedMarker,
-        rotated: DenseMatrix?,
-        records: MutableList<AssociationRecord>,
-        effects: MutableList<AssociationEffect>,
-    ) {
-        val record = AssociationRecord(
-            trait = trait,
+/**
+ * One worker of a trait's scan: its loader buffer, its pattern caches, and the records of the run of markers it fitted,
+ * drained in worker order ([drainInto]). Caches hold values that depend on the pattern alone, so a hit and a miss give
+ * the same bits.
+ */
+private class MlmWorker(private val scan: MlmScan, cacheDoubles: Long) {
+    private val n = scan.n
+    private val encoding = scan.encoding
+    private val columns = MarkerColumns(n)
+    private val bases = PatternCache<BasisHolder>(cacheDoubles)
+    private val spectra = PatternCache<SpectrumHolder>(cacheDoubles)
+    private val records = ArrayList<AssociationRecord>()
+    private val effects = ArrayList<AssociationEffect>()
+    val stats = MlmStats()
+
+    fun drainInto(records: MutableList<AssociationRecord>, effects: MutableList<AssociationEffect>) {
+        records += this.records
+        effects += this.effects
+        this.records.clear()
+        this.effects.clear()
+    }
+
+    /** Fits [markers] (consecutive, in order) of [block]; [positions] hold the block's positions from marker [first]. */
+    suspend fun analyze(block: MarkerBlock, markers: IntArray, positions: Array<Position>, first: Int) {
+        val encoded = markers.map { encode(it, positions[it - first], block.load(it, 0, columns)) }
+        var start = 0
+        while (start < encoded.size) {
+            var end = start
+            var width = 0
+            while (end < encoded.size) {
+                val more = if (encoded[end].rotated) encoded[end].columns.size else 0
+                if (end > start && (width + more).toLong() * n > scan.tuning.rotationDoubles) break
+                if (more > 0) encoded[end].offset = width
+                width += more
+                end++
+            }
+            val rotated = if (width == 0) null else rotateBatch(encoded, start, end, width)
+            for (i in start until end) fit(encoded[i], rotated)
+            start = end
+        }
+    }
+
+    private fun encode(marker: Int, position: Position, loaded: Boolean): EncodedMarker {
+        val c = columns
+        val tested = loaded || (c.skip == SkipReason.Monomorphic && encoding == MarkerEncoding.genotype && c.size > 0)
+        val kept = if (tested) c.observation.copyOf(c.size) else IntArray(0)
+        val block = when {
+            !loaded -> emptyList()
+            else -> blockColumns(encoding, GlmBlock.Marker, c).map { it.copyOf(c.size) }
+        }
+        val rotated = block.isNotEmpty() && scan.pathFor(n - kept.size) != MlmDroppedRows.PatternDecomposition
+        return EncodedMarker(
+            marker,
+            position,
+            if (tested) (if (loaded) null else SkipReason.Monomorphic) else c.skip,
+            kept,
+            c.minorObs,
+            c.classLabels,
+            c.classAlleleLabels,
+            c.classCounts.copyOf(),
+            block,
+            c.columnLabels,
+            c.comparisonAllele,
+            rotated,
+        )
+    }
+
+    /** `U'` times the columns of markers [start] until [end] that are fitted in the eigenbasis, zero on dropped rows. */
+    private suspend fun rotateBatch(encoded: List<EncodedMarker>, start: Int, end: Int, width: Int): DenseMatrix {
+        val g = DenseMatrix(n, width)
+        for (i in start until end) {
+            val e = encoded[i]
+            if (!e.rotated) continue
+            e.columns.forEachIndexed { j, column ->
+                val offset = (e.offset + j) * n
+                for (a in e.kept.indices) g.data[offset + e.kept[a]] = column[a]
+            }
+        }
+        return scan.rotation.rotate(g)
+    }
+
+    /** The trait's observations that [kept] leaves out, in order. */
+    private fun droppedRows(kept: IntArray): IntArray {
+        val dropped = IntArray(n - kept.size)
+        var next = 0
+        var d = 0
+        for (position in 0 until n) {
+            if (next < kept.size && kept[next] == position) next++ else dropped[d++] = position
+        }
+        return dropped
+    }
+
+    /** The base at the null model's `delta` over [e]'s kept rows, cached by pattern. */
+    private fun basisFor(e: EncodedMarker, dropped: IntArray): MlmBasis? {
+        val whitening = scan.nullWhitening
+        if (dropped.isEmpty()) {
+            stats.fullSet++
+            return whitening.full
+        }
+        val holder = bases.getOrPut(0, dropped, { it.basis?.doubles ?: 1L }) {
+            BasisHolder(whitening.basis(dropped, e.kept))
+        }
+        val basis = holder.basis ?: return null
+        if (basis.lower == null) stats.indicators++ else stats.patterns++
+        return basis
+    }
+
+    /** The eigenbasis of the kept rows' own `Z K Z'`, cached by pattern. */
+    private fun spectrumFor(dropped: IntArray, kept: IntArray): MixedModelRotation =
+        spectra.getOrPut(0, dropped, { it.doubles }) {
+            stats.patternSpectra++
+            val eigen = SymmetricEigenDecomposition.of(kept.size) { a, b ->
+                scan.incidence.covariance(kept[a], kept[b])
+            }
+            SpectrumHolder(MixedModelRotation(eigen))
+        }.rotation
+
+    private fun fit(e: EncodedMarker, rotated: DenseMatrix?) {
+        val unestimated = AssociationRecord(
+            trait = scan.trait,
             markerIndex = e.marker,
             marker = e.position.name,
             chromosome = e.position.chromosome.name,
@@ -688,26 +898,140 @@ private class P3dScan(
             model = AssociationModel.Mlm,
             encoding = encoding,
             minorObs = e.minorObs,
-            geneticVariance = model.geneticVariance,
-            residualVariance = model.residualVariance,
-            heritability = model.heritability,
-            varianceEstimation = VarianceEstimation.P3d,
-            logLikelihood = model.logLikelihood,
-            flags = flags,
+            varianceEstimation = scan.options.varianceEstimation,
         )
+        // P3D's variance components hold for every marker; EachMarker's exist only once the marker's REML has run.
+        val record = if (scan.reestimate) unestimated else scan.nullComponents.applyTo(unestimated)
         if (e.skip != null && e.skip != SkipReason.Monomorphic) {
             records += record.copy(status = AssociationStatus.Skipped, skipReason = e.skip)
             return
         }
-        val basis = basisFor(e)
+        val dropped = droppedRows(e.kept)
+        val basis = basisFor(e, dropped)
         if (basis == null) {
-            records += record.copy(
+            records +=
+                record.copy(status = AssociationStatus.Failed, message = notPositiveDefinite(e, scan.model.delta))
+            return
+        }
+        val counted = record.copy(observations = e.kept.size, taxa = scan.taxa(e.kept))
+        if (scan.reestimate) {
+            reestimate(e, dropped, basis, rotated, counted)
+        } else {
+            test(e, scan.nullWhitening, basis, rotated, counted, null)
+        }
+    }
+
+    private fun notPositiveDefinite(e: EncodedMarker, delta: Double) =
+        "the covariance of the ${e.kept.size} observations with a call is not positive definite at delta = $delta"
+
+    /**
+     * EachMarker: REML with the marker's columns that are not aliased at the null model's `delta` in `X`, then the test
+     * at the `delta` and `sigma_g^2` it found, with exactly those columns (TASSEL 5's `testMarkerUsingEMMA`).
+     */
+    private fun reestimate(
+        e: EncodedMarker,
+        dropped: IntArray,
+        basis: MlmBasis,
+        rotated: DenseMatrix?,
+        counted: AssociationRecord,
+    ) {
+        val notEstimable = counted.copy(status = AssociationStatus.Skipped, skipReason = SkipReason.NotEstimable)
+        val monomorphic = e.skip == SkipReason.Monomorphic
+        val kept = if (monomorphic) {
+            IntArray(0)
+        } else {
+            val whitening = scan.nullWhitening
+            val all = IntArray(e.columns.size) { it }
+            whitening.fitBlock(basis, whitening.whitened(e, basis, rotated), all)?.kept
+        }
+        if (kept == null || basis.dimension - kept.size < 1) {
+            records += notEstimable
+            return
+        }
+        val estimate = reml(e, dropped, basis, kept, rotated)
+        if (!estimate.logLikelihood.isFinite()) {
+            records += counted.copy(
                 status = AssociationStatus.Failed,
-                message = "the covariance of the ${e.kept.size} observations with a call is not positive definite",
+                message = "the REML likelihood of the marker's model is not finite anywhere in the search interval " +
+                    "(search ended at delta = ${estimate.delta})",
             )
             return
         }
-        val counted = record.copy(observations = e.kept.size, taxa = taxa(e.kept))
+        val estimated = MlmComponents.of(estimate).applyTo(counted)
+        if (monomorphic) {
+            test(e, scan.nullWhitening, basis, rotated, estimated, kept)
+            return
+        }
+        val whitening = MlmWhitening(scan, estimate.delta, estimate.geneticVariance)
+        val at = whitening.basis(dropped, e.kept)
+        if (at == null) {
+            records +=
+                estimated.copy(status = AssociationStatus.Failed, message = notPositiveDefinite(e, estimate.delta))
+            return
+        }
+        if (at.rank != basis.rank || !at.baseKept.contentEquals(basis.baseKept)) {
+            records += notEstimable
+            return
+        }
+        test(e, whitening, at, rotated, estimated, kept)
+    }
+
+    /**
+     * The REML estimate of [e]'s model: the base columns not aliased on its kept rows, then its [kept] columns, in the
+     * trait's eigenbasis with one indicator column per [dropped] row, or on the kept rows' own eigenbasis when [basis] is
+     * a pattern decomposition.
+     */
+    private fun reml(
+        e: EncodedMarker,
+        dropped: IntArray,
+        basis: MlmBasis,
+        kept: IntArray,
+        rotated: DenseMatrix?,
+    ): RemlEstimate {
+        stats.reestimated++
+        val baseKept = basis.baseKept
+        val q = baseKept.size
+        val likelihood = if (basis.lower == null) {
+            val r = dropped.size
+            val x = DenseMatrix(n, q + r + kept.size)
+            baseKept.forEachIndexed { t, j -> scan.rotatedBase.data.copyInto(x.data, t * n, j * n, (j + 1) * n) }
+            val u = scan.rotation.vectors.data
+            for (t in 0 until r) {
+                val row = dropped[t]
+                val offset = (q + t) * n
+                for (i in 0 until n) x.data[offset + i] = u[i * n + row]
+            }
+            kept.forEachIndexed { t, j ->
+                val from = (e.offset + j) * n
+                checkNotNull(rotated).data.copyInto(x.data, (q + r + t) * n, from, from + n)
+            }
+            RestrictedLikelihood(scan.lambda, scan.rotatedY, x)
+        } else {
+            stats.reestimatedOnPattern++
+            val spectrum = spectrumFor(dropped, e.kept)
+            val m = e.kept.size
+            val x = DenseMatrix(m, q + kept.size)
+            baseKept.forEachIndexed { t, j ->
+                spectrum.rotate(DoubleArray(m) { scan.baseColumns[e.kept[it], j] }).copyInto(x.data, t * m)
+            }
+            kept.forEachIndexed { t, j -> spectrum.rotate(e.columns[j]).copyInto(x.data, (q + t) * m) }
+            RestrictedLikelihood(spectrum.eigenvalues(), spectrum.rotate(DoubleArray(m) { scan.y[e.kept[it]] }), x)
+        }
+        return RemlEstimate.of(likelihood, scan.options.nullModel.search, scan.indefinite)
+    }
+
+    /**
+     * The test of [e] in [whitening] against [basis]. With [columns], exactly those block columns are fitted, and a
+     * marker for which fewer come out estimable is `NotEstimable`.
+     */
+    private fun test(
+        e: EncodedMarker,
+        whitening: MlmWhitening,
+        basis: MlmBasis,
+        rotated: DenseMatrix?,
+        counted: AssociationRecord,
+        columns: IntArray?,
+    ) {
         if (e.skip == SkipReason.Monomorphic) {
             // TASSEL 5 reports a monomorphic marker with 0 df, F and p NaN, and MarkerR2 0.
             records += counted.copy(
@@ -719,31 +1043,35 @@ private class P3dScan(
             )
             return
         }
-        val whitened = whitened(e, basis, rotated)
-        val all = IntArray(e.columns.size) { it }
-        val full = fitBlock(basis, whitened, all)
-        if (full == null) {
+        val whitened = whitening.whitened(e, basis, rotated)
+        val full = whitening.fitBlock(basis, whitened, columns ?: IntArray(e.columns.size) { it })
+        if (full == null || (columns != null && full.df != columns.size)) {
             records += counted.copy(status = AssociationStatus.Skipped, skipReason = SkipReason.NotEstimable)
             return
         }
         val additiveOnly = encoding == MarkerEncoding.additive
         val kind = if (additiveOnly) AssociationTestKind.Additive else AssociationTestKind.Genotype
-        val main = counted.copy(test = kind).withTest(full.ss, full.df, full.errorDf)
+        val main = counted.copy(test = kind).withTest(whitening, full.ss, full.df, full.errorDf)
             .copy(rSquared = full.ss / basis.denominator)
         when (encoding) {
-            MarkerEncoding.genotype -> genotype(e, full, main, records, effects)
-            MarkerEncoding.additive -> additive(e, full, main, records, effects)
+            MarkerEncoding.genotype -> genotype(e, whitening, full, main)
+            MarkerEncoding.additive -> additive(e, full, main)
             MarkerEncoding.additiveDominance -> {
-                val additive = fitBlock(basis, whitened, intArrayOf(0))
-                additiveDominance(e, full, additive, main, records, effects)
+                val additive = whitening.fitBlock(basis, whitened, intArrayOf(0))
+                additiveDominance(e, full, additive, main, whitening)
             }
             MarkerEncoding.dosage -> error("mlm does not test dosages")
         }
     }
 
-    /** [ss] on [df] and [errorDf] as TASSEL 5's P3D Wald F, `ss / (df sigma_g^2)`. */
-    private fun AssociationRecord.withTest(ss: Double, df: Int, errorDf: Int): AssociationRecord {
-        val test = Fstat.of(ss / (df * sigma2), df, errorDf)
+    /** [ss] on [df] and [errorDf] as TASSEL 5's Wald F, `ss / (df sigma_g^2)`, at [whitening]'s `sigma_g^2`. */
+    private fun AssociationRecord.withTest(
+        whitening: MlmWhitening,
+        ss: Double,
+        df: Int,
+        errorDf: Int,
+    ): AssociationRecord {
+        val test = Fstat.of(ss / (df * whitening.sigma2), df, errorDf)
         return copy(
             statistic = test.f,
             numeratorDf = df.toDouble(),
@@ -778,13 +1106,7 @@ private class P3dScan(
         )
     }
 
-    private fun genotype(
-        e: EncodedMarker,
-        full: P3dBlockFit,
-        main: AssociationRecord,
-        records: MutableList<AssociationRecord>,
-        effects: MutableList<AssociationEffect>,
-    ) {
+    private fun genotype(e: EncodedMarker, whitening: MlmWhitening, full: MlmBlockFit, main: AssociationRecord) {
         records += main
         val k = e.classLabels.size
         // TASSEL 5 tests additive and dominance contrasts only when the classes are exactly hom, hom, het.
@@ -793,8 +1115,8 @@ private class P3dScan(
             !heterozygous(e.classAlleleLabels[1]) &&
             heterozygous(e.classAlleleLabels[2])
         if (homHomHet && full.df == 2) {
-            val (add, addVariance) = contrast(full, doubleArrayOf(0.5, -0.5))
-            val (dom, domVariance) = contrast(full, doubleArrayOf(-0.5, -0.5))
+            val (add, addVariance) = whitening.contrast(full, doubleArrayOf(0.5, -0.5))
+            val (dom, domVariance) = whitening.contrast(full, doubleArrayOf(-0.5, -0.5))
             records += main.withEstimate(AssociationTestKind.Additive, add, addVariance, full.errorDf)
             records += main.withEstimate(AssociationTestKind.Dominance, dom, domVariance, full.errorDf)
         }
@@ -807,13 +1129,7 @@ private class P3dScan(
         }
     }
 
-    private fun additive(
-        e: EncodedMarker,
-        full: P3dBlockFit,
-        main: AssociationRecord,
-        records: MutableList<AssociationRecord>,
-        effects: MutableList<AssociationEffect>,
-    ) {
+    private fun additive(e: EncodedMarker, full: MlmBlockFit, main: AssociationRecord) {
         val single = e.columnLabels.size == 1
         var record = main.withAlleles(e, e.columnLabels.joinToString(","), single)
         if (single) {
@@ -831,26 +1147,26 @@ private class P3dScan(
 
     private fun additiveDominance(
         e: EncodedMarker,
-        full: P3dBlockFit,
-        additive: P3dBlockFit?,
+        full: MlmBlockFit,
+        additive: MlmBlockFit?,
         main: AssociationRecord,
-        records: MutableList<AssociationRecord>,
-        effects: MutableList<AssociationEffect>,
+        whitening: MlmWhitening,
     ) {
         val labels = e.columnLabels
         records += main.withAlleles(e, labels.joinToString(","), true)
         if (additive != null) {
             // As GLM: add from the model with the additive column alone, dom as what the dominance column adds after
             // it; effects are the full model's coefficients.
-            records += main.withAlleles(e, labels[0], true).withTest(additive.ss, additive.df, additive.errorDf).copy(
-                test = AssociationTestKind.Additive,
-                effect = full.coefficients[0],
-                standardError = full.standardErrors[0],
-                rSquared = Double.NaN,
-            ).withInterval(full.errorDf)
+            records += main.withAlleles(e, labels[0], true)
+                .withTest(whitening, additive.ss, additive.df, additive.errorDf).copy(
+                    test = AssociationTestKind.Additive,
+                    effect = full.coefficients[0],
+                    standardError = full.standardErrors[0],
+                    rSquared = Double.NaN,
+                ).withInterval(full.errorDf)
             if (full.df > additive.df) {
                 records += main.withAlleles(e, labels[1], true)
-                    .withTest(full.ss - additive.ss, full.df - additive.df, full.errorDf).copy(
+                    .withTest(whitening, full.ss - additive.ss, full.df - additive.df, full.errorDf).copy(
                         test = AssociationTestKind.Dominance,
                         comparisonAllele = "",
                         effect = full.coefficients[1],
@@ -892,7 +1208,7 @@ private class P3dScan(
     }
 
     private fun effect(e: EncodedMarker, allele: String, observations: Int) = AssociationEffect(
-        trait = trait,
+        trait = scan.trait,
         markerIndex = e.marker,
         marker = e.position.name,
         chromosome = e.position.chromosome.name,
@@ -901,21 +1217,6 @@ private class P3dScan(
         observations = observations,
         estimate = Double.NaN,
     )
-
-    /** Distinct taxa among the [kept] observations (replicates share one). */
-    private fun taxa(kept: IntArray): Int {
-        if (!incidence.isReplicated) return kept.size
-        var count = 0
-        val seen = BooleanArray(incidence.taxa)
-        for (position in kept) {
-            val taxon = incidence.taxonOf(position)
-            if (!seen[taxon]) {
-                seen[taxon] = true
-                count++
-            }
-        }
-        return count
-    }
 
     /** A class's allele string, such as `A:G`, is a heterozygote when its two alleles differ (`isHeterozygous`). */
     private fun heterozygous(alleles: String): Boolean {

@@ -15,12 +15,15 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * `mlm` against TASSEL 5's P3D MLM goldens (#195): `mlm-p3d`, `mlm-replicates`, and `mlm-synthetic`, through the
- * TASSEL 5-compatible writers. Rounded reports are compared in format, full-precision twins and residuals at the
- * MANIFEST tolerance (`rel 1e-6`). The one departure, `errordf` (M1), is excluded cell by cell by [MlmDepartures].
+ * `mlm` against TASSEL 5's MLM goldens (#195): P3D in `mlm-p3d`, EachMarker in `mlm-each-marker`, and both in
+ * `mlm-replicates` and `mlm-synthetic`, through the TASSEL 5-compatible writers. Rounded reports are compared in format,
+ * full-precision twins and residuals at the MANIFEST tolerance (`rel 1e-6`). The departures, `errordf` (M1) and
+ * EachMarker's `MarkerR2` of a marker with no column (M2), are excluded cell by cell by [MlmDepartures].
  *
- * Every run is repeated with the dropped-row strategy forced each way ([MlmDroppedRows]), so the indicator columns
- * and the per-pattern decomposition are each held to TASSEL 5's fits of the kept rows.
+ * Every P3D run, and every EachMarker run but the two tutorial ones, is repeated with the dropped-row strategy forced
+ * each way ([MlmDroppedRows]), so the indicator columns and the per-pattern decompositions are each held to TASSEL 5's
+ * fits of the kept rows. The tutorial EachMarker runs use [MlmDroppedRows.Auto] alone, which fits most markers with
+ * indicators and the rest on their kept rows' own decomposition (`MlmTest` checks that both are used).
  */
 class MlmGoldenTest {
     private companion object {
@@ -28,6 +31,11 @@ class MlmGoldenTest {
         val HEAVY = 10.minutes
 
         val chr9and10Maf = SuspendLazy { filterSites(MixedModelInputs.chr9and10(), SiteFilter(minMaf = 0.05)) }
+
+        /** The EachMarker goldens' sites: `-siteMinAlleleFreq 0.1 -siteMinCount 100`. */
+        val chr9and10EachMarker = SuspendLazy {
+            filterSites(MixedModelInputs.chr9and10(), SiteFilter(minCount = 100, minMaf = 0.1))
+        }
     }
 
     private suspend fun check(
@@ -36,15 +44,17 @@ class MlmGoldenTest {
         kinship: DistanceMatrix,
         spec: AssociationSpec = AssociationSpec(),
         kinshipTolerance: Double? = null,
+        varianceEstimation: VarianceEstimation = VarianceEstimation.P3d,
+        strategies: List<MlmDroppedRows> = MlmDroppedRows.entries,
     ) {
         val data = AssociationData.of(input, spec)
         val nullModel = kinshipTolerance?.let { NullModelOptions(kinshipTolerance = it) } ?: NullModelOptions()
-        val options = MlmOptions(nullModel = nullModel)
-        val tables = MlmDroppedRows.entries.map { rows ->
+        val options = MlmOptions(nullModel = nullModel, varianceEstimation = varianceEstimation)
+        val tables = strategies.map { rows ->
             mlmTable(data, kinship, GenotypeMarkerSource.of(data.data), options, tuning = MlmTuning(droppedRows = rows))
         }
         for ((index, table) in tables.withIndex()) {
-            val what = "$label (${MlmDroppedRows.entries[index]})"
+            val what = "$label (${strategies[index]})"
             assertEquals(0L, table.summary.failed, "$what: failed records")
             fun stats(form: NumberForm) = buildString { table.writeMlmStatistics(this, form) }
             fun effects(form: NumberForm) = buildString { table.writeMlmEffects(this, form) }
@@ -128,6 +138,65 @@ class MlmGoldenTest {
             "mlm-synthetic/kinship_singular.p3d",
             DataSet.of(inputs.synthetic(), inputs.syntheticTraits()),
             inputs.syntheticSingular(),
+        )
+    }
+
+    @Test
+    fun eachMarkerTutorialKinshipWithPopulationStructure() = runTest(timeout = HEAVY) {
+        val inputs = MixedModelInputs
+        check(
+            "mlm-each-marker/mdp_kinship.q",
+            DataSet.of(chr9and10EachMarker(), inputs.traits(), inputs.structure()),
+            inputs.tutorialKinship(),
+            inputs.tutorialSpec,
+            MixedModelInputs.TUTORIAL_KINSHIP_TOLERANCE,
+            VarianceEstimation.EachMarker,
+            listOf(MlmDroppedRows.Auto),
+        )
+    }
+
+    @Test
+    fun eachMarkerCenteredIbsWithoutPopulationStructure() = runTest(timeout = HEAVY) {
+        val inputs = MixedModelInputs
+        check(
+            "mlm-each-marker/centered_ibs.noq",
+            DataSet.of(chr9and10EachMarker(), inputs.traits()),
+            inputs.centeredIbs(),
+            varianceEstimation = VarianceEstimation.EachMarker,
+            strategies = listOf(MlmDroppedRows.Auto),
+        )
+    }
+
+    @Test
+    fun eachMarkerReplicatedTaxa() = runTest(timeout = HEAVY) {
+        val inputs = MixedModelInputs
+        check(
+            "mlm-replicates/each-marker",
+            DataSet.of(chr9and10EachMarker(), inputs.replicates()),
+            inputs.tutorialKinship(),
+            varianceEstimation = VarianceEstimation.EachMarker,
+        )
+    }
+
+    @Test
+    fun eachMarkerSyntheticFullRankKinship() = runTest {
+        val inputs = MixedModelInputs
+        check(
+            "mlm-synthetic/kinship.each-marker",
+            DataSet.of(inputs.synthetic(), inputs.syntheticTraits()),
+            inputs.syntheticKinship(),
+            varianceEstimation = VarianceEstimation.EachMarker,
+        )
+    }
+
+    @Test
+    fun eachMarkerSyntheticSingularKinship() = runTest {
+        val inputs = MixedModelInputs
+        check(
+            "mlm-synthetic/kinship_singular.each-marker",
+            DataSet.of(inputs.synthetic(), inputs.syntheticTraits()),
+            inputs.syntheticSingular(),
+            varianceEstimation = VarianceEstimation.EachMarker,
         )
     }
 }

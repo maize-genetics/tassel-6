@@ -296,20 +296,18 @@ class NullMixedModel internal constructor(
                 return failure(NullModelFailure.ZeroResidualVariance(likelihood.olsResidualNorm, responseNorm))
             }
 
-            val (delta, diagnostics) = RemlSearcher(likelihood, options.search).run()
-            val point = likelihood.evaluate(delta, coefficients = true)
-            val logLikelihood = likelihood.logLikelihood(point)
-            if (!logLikelihood.isFinite()) return failure(NullModelFailure.NonFiniteLikelihood(delta))
-            progress.report(1, 1, "Estimating variance components")
-
-            val geneticVariance = point.a / likelihood.residualDf
-            val fixed = DoubleArray(fixedEffects.columns) { Double.NaN }
-            alias.kept.forEachIndexed { k, column -> fixed[column] = point.coefficients!![k] }
-
-            val minEigenvalue = lambda.min()
             val validated = report
             val indefinite = validated.minEigenvalue!! <
                 -KinshipValidation.DEFAULT_TOLERANCE * max(validated.maxEigenvalue!!, 0.0)
+            val estimate = RemlEstimate.of(likelihood, options.search, indefinite)
+            val delta = estimate.delta
+            if (!estimate.logLikelihood.isFinite()) return failure(NullModelFailure.NonFiniteLikelihood(delta))
+            progress.report(1, 1, "Estimating variance components")
+
+            val fixed = DoubleArray(fixedEffects.columns) { Double.NaN }
+            alias.kept.forEachIndexed { k, column -> fixed[column] = estimate.coefficients[k] }
+
+            val minEigenvalue = lambda.min()
             val kinshipDiagnostics = KinshipDiagnostics(
                 report = validated,
                 minEigenvalue = minEigenvalue,
@@ -321,16 +319,6 @@ class NullMixedModel internal constructor(
                 indefinite = indefinite,
             )
 
-            val grid = diagnostics.grid
-            val flags = LinkedHashSet<MixedModelFlag>()
-            val atLow = delta == grid.first().delta
-            val atHigh = delta == grid.last().delta
-            if (atLow) flags += MixedModelFlag.BoundaryLow
-            if (atHigh) flags += MixedModelFlag.BoundaryHigh
-            if (!atLow && !atHigh && !diagnostics.converged) flags += MixedModelFlag.NotConverged
-            if (diagnostics.flat) flags += MixedModelFlag.FlatLikelihood
-            if (indefinite) flags += MixedModelFlag.IndefiniteKinship
-
             return NullModelFit.Success(
                 NullMixedModel(
                     observations = n,
@@ -338,13 +326,13 @@ class NullMixedModel internal constructor(
                     rank = alias.rank,
                     aliasedColumns = alias.aliased,
                     delta = delta,
-                    geneticVariance = geneticVariance,
-                    residualVariance = delta * geneticVariance,
-                    logLikelihood = logLikelihood,
-                    tassel5MinusTwoLogLikelihood = -2.0 * likelihood.tassel5LogLikelihood(point),
+                    geneticVariance = estimate.geneticVariance,
+                    residualVariance = estimate.residualVariance,
+                    logLikelihood = estimate.logLikelihood,
+                    tassel5MinusTwoLogLikelihood = estimate.tassel5MinusTwoLogLikelihood,
                     fixedEffects = fixed,
-                    flags = flags,
-                    search = diagnostics,
+                    flags = estimate.flags,
+                    search = estimate.search,
                     kinship = kinshipDiagnostics,
                     rotation = rotation,
                     likelihood = likelihood,

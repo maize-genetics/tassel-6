@@ -4,6 +4,7 @@ import net.maizegenetics.tassel.phenotype.AttributeType
 import net.maizegenetics.tassel.phenotype.NumericAttribute
 import net.maizegenetics.tassel.phenotype.PhenotypeTable
 import net.maizegenetics.tassel.phenotype.TaxaAttribute
+import net.maizegenetics.tassel.stats.mixed.tassel5MinusTwoLogLikelihood
 
 private val MLM_STATISTICS_HEADER = listOf(
     "Trait", "Marker", "Chr", "Pos", "df", "F", "p", "add_effect", "add_F", "add_p", "dom_effect", "dom_F", "dom_p",
@@ -21,6 +22,10 @@ private val MLM_EFFECTS_HEADER = listOf("Trait", "Marker", "Locus", "Site", "All
  * it prints a marker's observation count, and the `None` row prints `n - (q - 1)`. Here a marker row has the error df
  * its `p` is computed on (`n - p`, the kept observations less the ranks of the base and the marker), and the `None` row
  * the null model's `n - q`. A trait whose null model failed has no rows; its failed records are in the modern report.
+ *
+ * With variance components re-estimated at every marker (`EachMarker`), a marker row's `Genetic Var`, `Residual Var`, and
+ * `-2LnLikelihood` are its own model's, as TASSEL 5 prints them; `-2LnLikelihood` takes TASSEL 5's constant on the
+ * marker model's `n - q` error contrasts, which is the row's `errordf`.
  *
  * @see net.maizegenetics.analysis.association.CompressedMLMusingDoubleMatrix
  */
@@ -81,7 +86,13 @@ internal fun AssociationTable.writeMlmStatistics(out: Appendable, form: NumberFo
                     form.format(main.rSquared),
                     form.format(main.geneticVariance),
                     form.format(main.residualVariance),
-                    form.format(model?.tassel5MinusTwoLogLikelihood ?: Double.NaN),
+                    form.format(
+                        if (main.varianceEstimation == VarianceEstimation.EachMarker) {
+                            tassel5MinusTwoLogLikelihood(main.logLikelihood, main.denominatorDf.toInt())
+                        } else {
+                            model?.tassel5MinusTwoLogLikelihood ?: Double.NaN
+                        },
+                    ),
                 ),
                 '\t',
             )
