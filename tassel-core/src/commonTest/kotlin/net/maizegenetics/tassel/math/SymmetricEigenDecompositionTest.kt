@@ -11,6 +11,74 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class SymmetricEigenDecompositionTest {
+    /**
+     * A zero leading block coupled by subnormal elements, as Householder reduction leaves for a matrix of repeated rows
+     * (a compressed MLM kinship, tassel-6#199). JAMA's running deflation threshold is zero there, so it rotates by the
+     * subnormals (`c = 0.75`, `s = -0.75`) and `V' V` is off by 0.11; the whole matrix's norm deflates them.
+     */
+    @Test
+    fun subnormalCouplingsOfAZeroBlockKeepTheVectorsOrthonormal() {
+        for (k in 2..5) {
+            val n = k + 2
+            val a = Array(n) { DoubleArray(n) }
+            a[n - 1][n - 1] = 4.0
+            a[n - 2][n - 2] = 1.0
+            a[n - 1][n - 2] = 0.5
+            a[n - 2][n - 1] = 0.5
+            val tiny = doubleArrayOf(1e-323, -1.5e-323, 1e-323, 2e-323, 5e-324)
+            for (i in 0 until k) {
+                a[i][i + 1] = tiny[i % tiny.size]
+                a[i + 1][i] = tiny[i % tiny.size]
+            }
+            val eigen = SymmetricEigenDecomposition.of(a)
+            for (i in 0 until n) {
+                for (j in 0 until n) {
+                    var dot = 0.0
+                    for (r in 0 until n) dot += eigen[r, i] * eigen[r, j]
+                    assertEquals(if (i == j) 1.0 else 0.0, dot, 1e-14, "n = $n: column $i . column $j")
+                }
+            }
+            // The 2 x 2 block's eigenvalues (5 +- sqrt(10)) / 2, and zeros.
+            assertEquals((5.0 + sqrt(10.0)) / 2.0, eigen.eigenvalue(0), 1e-14)
+            assertEquals((5.0 - sqrt(10.0)) / 2.0, eigen.eigenvalue(1), 1e-14)
+            for (i in 2 until n) assertEquals(0.0, eigen.eigenvalue(i), 1e-14)
+        }
+    }
+
+    /**
+     * A block-constant matrix of rank 4 over 262 rows, `Z K Z'` of a compressed kinship: every eigenpair holds and the
+     * vectors stay orthonormal in its 258-dimensional null space.
+     */
+    @Test
+    fun aBlockConstantMatrixHasOrthonormalVectors() {
+        val random = Random(199)
+        val groups = 4
+        val n = 262
+        val group = IntArray(n) { if (it < 40) it % 2 else random.nextInt(groups) }
+        val b = Array(groups) { DoubleArray(groups) { random.nextDouble() } }
+        val k = Array(groups) { r -> DoubleArray(groups) { c -> (0 until groups).sumOf { b[r][it] * b[c][it] } } }
+        k[0][3] = 0.0
+        k[3][0] = 0.0
+        val a = Array(n) { r -> DoubleArray(n) { c -> k[group[r]][group[c]] } }
+        val eigen = SymmetricEigenDecomposition.of(a)
+        var orthogonality = 0.0
+        var residual = 0.0
+        for (i in 0 until n) {
+            for (j in i until n) {
+                var dot = 0.0
+                for (r in 0 until n) dot += eigen[r, i] * eigen[r, j]
+                orthogonality = maxOf(orthogonality, abs(dot - if (i == j) 1.0 else 0.0))
+            }
+            for (r in 0 until n) {
+                var av = 0.0
+                for (c in 0 until n) av += a[r][c] * eigen[c, i]
+                residual = maxOf(residual, abs(av - eigen.eigenvalue(i) * eigen[r, i]))
+            }
+        }
+        assertTrue(orthogonality < 1e-13, "V' V - I: $orthogonality")
+        assertTrue(residual < 1e-12, "A V - V L: $residual")
+    }
+
     @Test
     fun oneByOneIsTheElementItself() {
         val eigen = SymmetricEigenDecomposition.of(arrayOf(doubleArrayOf(-3.5)))
