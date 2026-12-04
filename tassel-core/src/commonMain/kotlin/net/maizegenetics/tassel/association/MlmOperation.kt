@@ -10,7 +10,10 @@ import net.maizegenetics.tassel.stats.mixed.NullModelOptions
 /** TASSEL 5's `-mlmVarCompEst`: variance components from the null model once (P3D) or at every marker. */
 internal enum class MlmVarianceEstimation { P3D, EachMarker }
 
-/** TASSEL 5's `-mlmCompressionLevel`. TASSEL 5's code default, and TASSEL 6's, is `None` (plan decision Q5). */
+/**
+ * TASSEL 5's `-mlmCompressionLevel`. TASSEL 5's code default, and TASSEL 6's, is `None` (plan decision Q5); its GUI and
+ * manual use `Optimum`.
+ */
 internal enum class MlmCompressionLevel { None, Optimum, Custom }
 
 /**
@@ -19,7 +22,7 @@ internal enum class MlmCompressionLevel { None, Optimum, Custom }
  * Declared here with its kernel ([mlm]) and registered by tassel-6#200. TASSEL 5's MLM options are pipeline flags, not
  * plugin parameters, so their legacy names are the flags without the dash (`mlmVarCompEst`, `mlmCompressionLevel`,
  * `mlmCustomCompression`, `mlmMaxP`, `mlmOutputFile`). Options a later task adds are declared and refused with that
- * task: compression (#199) and streamed output files (#209). The input is the genotypes,
+ * task: streamed output files (#209). Compression is #199's ([compressedNullModel]). The input is the genotypes,
  * the phenotypes, and exactly one kinship `DistanceMatrix`.
  *
  * @see net.maizegenetics.analysis.association.MLMPlugin
@@ -63,13 +66,16 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
     val compression by enum(
         MlmCompressionLevel.None,
         legacy = "mlmCompressionLevel",
-        help = "Kinship compression: None, Optimum, or Custom (Optimum and Custom are not ported yet, tassel-6#199)",
+        help = "Kinship compression: None fits the random effect over the taxa; Optimum clusters the taxa on the " +
+            "kinship (UPGMA) and keeps the number of groups whose null model has the best likelihood, trying up to " +
+            "a few hundred (slower); Custom uses customCompression taxa per group",
     )
     val customCompression by double(
         default = 1.0,
         range = 1.0..Double.MAX_VALUE,
         legacy = "mlmCustomCompression",
-        help = "The compression level when compression is Custom: taxa per group (tassel-6#199)",
+        help = "Taxa per group when compression is Custom: the taxa are clustered into round(taxa / " +
+            "customCompression) groups, which must be at least 2; 1 is no compression",
     )
     val maxP by double(
         default = 1.0,
@@ -95,9 +101,6 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
     )
 
     run { input, progress ->
-        require(compression() == MlmCompressionLevel.None) {
-            "mlm: compression = ${compression()} is not ported yet (tassel-6#199)"
-        }
         require(outputFile() == null) { "mlm: streamed output files are not ported yet (tassel-6#209)" }
         require(encoding() != MarkerEncoding.dosage) { "mlm: encoding = dosage is not available for mlm yet" }
         val kinships = input.distanceMatrices()
@@ -120,6 +123,11 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
             varianceEstimation = when (varianceEstimation()) {
                 MlmVarianceEstimation.P3D -> VarianceEstimation.P3d
                 MlmVarianceEstimation.EachMarker -> VarianceEstimation.EachMarker
+            },
+            compression = when (compression()) {
+                MlmCompressionLevel.None -> MlmCompression.None
+                MlmCompressionLevel.Optimum -> MlmCompression.Optimum
+                MlmCompressionLevel.Custom -> MlmCompression.Custom(customCompression())
             },
             maxP = maxP(),
         )

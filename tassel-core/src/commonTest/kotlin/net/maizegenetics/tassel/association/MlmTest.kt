@@ -353,6 +353,9 @@ class MlmTest {
             "mlm-replicates/p3d" to 2,
             "mlm-synthetic/kinship.p3d" to 2,
             "mlm-synthetic/kinship_singular.p3d" to 2,
+            "mlm-compressed/mdp_kinship.q.optimum" to 3,
+            "mlm-compressed/centered_ibs.q.optimum" to 3,
+            "mlm-compressed/mdp_kinship.q.custom3" to 3,
         )
         for ((label, q) in files) {
             assertEquals(setOf("errordf"), MlmDepartures.columns("M1", "$label.stats.full.txt"))
@@ -684,7 +687,6 @@ class MlmTest {
             assertFailsWith<IllegalArgumentException> {
                 mlmOperation.run(input, mlmOperation.bind(mapOf(*values)))
             }.message.orEmpty()
-        assertContains(message(values = arrayOf("compression" to MlmCompressionLevel.Optimum)), "#199")
         assertContains(message(values = arrayOf("outputFile" to "out")), "#209")
         assertContains(message(values = arrayOf("encoding" to MarkerEncoding.dosage)), "dosage")
         val noKinship = DataSet.of(MixedModelInputs.synthetic(), MixedModelInputs.syntheticTraits())

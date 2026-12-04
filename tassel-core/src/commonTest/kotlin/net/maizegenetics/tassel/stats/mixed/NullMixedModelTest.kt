@@ -374,7 +374,7 @@ class NullMixedModelTest {
         )
     }
 
-    private companion object {
+    internal companion object {
         /** An eigenvector of `S K S` (`S` removes the mean) that is orthogonal to the intercept, largest or smallest. */
         fun projectedEigenvector(k: Array<DoubleArray>, largest: Boolean): DoubleArray {
             val n = k.size
