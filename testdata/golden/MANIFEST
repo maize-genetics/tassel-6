@@ -430,6 +430,42 @@ golden/mlm-synthetic/kinship_singular.each-marker.effects.txt = format
 golden/mlm-synthetic/kinship_singular.each-marker.effects.full.txt = rel 1e-6
 golden/mlm-synthetic/README.md = exact
 
+[mlm-compressed]
+description = MLM, P3D, with compression: Optimum on the tutorial kinship and on Centered IBS, Custom at 3 taxa per group on the tutorial kinship (chr 9 and 10 HapMap, MAF 0.05, Q, three traits)
+command = tassel5 -fork1 -h tutorial/mdp_genotype_chr9_10.hmp.txt -FilterSiteBuilderPlugin -siteMinAlleleFreq 0.05 -endPlugin -fork2 -t tutorial/mdp_traits.txt -fork3 -q tutorial/mdp_population_structure.txt -excludeLastTrait -fork4 -k tutorial/mdp_kinship.txt -combine5 -input1 -input2 -input3 -intersect -combine6 -input5 -input4 -mlm -mlmCompressionLevel Optimum -mlmVarCompEst P3D -export golden/mlm-compressed/mdp_kinship.q.optimum.residuals.EarDia,golden/mlm-compressed/mdp_kinship.q.optimum.residuals.dpoll,golden/mlm-compressed/mdp_kinship.q.optimum.residuals.EarHT,golden/mlm-compressed/mdp_kinship.q.optimum.stats,golden/mlm-compressed/mdp_kinship.q.optimum.effects,golden/mlm-compressed/mdp_kinship.q.optimum.compression -runfork1 -runfork2 -runfork3 -runfork4
+command = tassel5-full -fork1 -h tutorial/mdp_genotype_chr9_10.hmp.txt -FilterSiteBuilderPlugin -siteMinAlleleFreq 0.05 -endPlugin -fork2 -t tutorial/mdp_traits.txt -fork3 -q tutorial/mdp_population_structure.txt -excludeLastTrait -fork4 -k tutorial/mdp_kinship.txt -combine5 -input1 -input2 -input3 -intersect -combine6 -input5 -input4 -mlm -mlmCompressionLevel Optimum -mlmVarCompEst P3D -export golden/mlm-compressed/mdp_kinship.q.optimum.residuals.EarDia.full,golden/mlm-compressed/mdp_kinship.q.optimum.residuals.dpoll.full,golden/mlm-compressed/mdp_kinship.q.optimum.residuals.EarHT.full,golden/mlm-compressed/mdp_kinship.q.optimum.stats.full,golden/mlm-compressed/mdp_kinship.q.optimum.effects.full,golden/mlm-compressed/mdp_kinship.q.optimum.compression.full -runfork1 -runfork2 -runfork3 -runfork4
+golden/mlm-compressed/mdp_kinship.q.optimum.residuals.EarHT.txt = phenotype rel 1e-6 rows-unordered
+golden/mlm-compressed/mdp_kinship.q.optimum.residuals.dpoll.txt = phenotype rel 1e-6 rows-unordered
+golden/mlm-compressed/mdp_kinship.q.optimum.residuals.EarDia.txt = phenotype rel 1e-6 rows-unordered
+golden/mlm-compressed/mdp_kinship.q.optimum.stats.txt = format
+golden/mlm-compressed/mdp_kinship.q.optimum.stats.full.txt = rel 1e-6
+golden/mlm-compressed/mdp_kinship.q.optimum.effects.txt = format
+golden/mlm-compressed/mdp_kinship.q.optimum.effects.full.txt = rel 1e-6
+golden/mlm-compressed/mdp_kinship.q.optimum.compression.txt = format
+golden/mlm-compressed/mdp_kinship.q.optimum.compression.full.txt = rel 1e-6
+command = tassel5 -fork1 -h tutorial/mdp_genotype_chr9_10.hmp.txt -FilterSiteBuilderPlugin -siteMinAlleleFreq 0.05 -endPlugin -fork2 -t tutorial/mdp_traits.txt -fork3 -q tutorial/mdp_population_structure.txt -excludeLastTrait -fork4 -k golden/kinship/centered_ibs.txt -combine5 -input1 -input2 -input3 -intersect -combine6 -input5 -input4 -mlm -mlmCompressionLevel Optimum -mlmVarCompEst P3D -export golden/mlm-compressed/centered_ibs.q.optimum.residuals.EarDia,golden/mlm-compressed/centered_ibs.q.optimum.residuals.dpoll,golden/mlm-compressed/centered_ibs.q.optimum.residuals.EarHT,golden/mlm-compressed/centered_ibs.q.optimum.stats,golden/mlm-compressed/centered_ibs.q.optimum.effects,golden/mlm-compressed/centered_ibs.q.optimum.compression -runfork1 -runfork2 -runfork3 -runfork4
+command = tassel5-full -fork1 -h tutorial/mdp_genotype_chr9_10.hmp.txt -FilterSiteBuilderPlugin -siteMinAlleleFreq 0.05 -endPlugin -fork2 -t tutorial/mdp_traits.txt -fork3 -q tutorial/mdp_population_structure.txt -excludeLastTrait -fork4 -k golden/kinship/centered_ibs.txt -combine5 -input1 -input2 -input3 -intersect -combine6 -input5 -input4 -mlm -mlmCompressionLevel Optimum -mlmVarCompEst P3D -export golden/mlm-compressed/centered_ibs.q.optimum.residuals.EarDia.full,golden/mlm-compressed/centered_ibs.q.optimum.residuals.dpoll.full,golden/mlm-compressed/centered_ibs.q.optimum.residuals.EarHT.full,golden/mlm-compressed/centered_ibs.q.optimum.stats.full,golden/mlm-compressed/centered_ibs.q.optimum.effects.full,golden/mlm-compressed/centered_ibs.q.optimum.compression.full -runfork1 -runfork2 -runfork3 -runfork4
+golden/mlm-compressed/centered_ibs.q.optimum.residuals.EarHT.txt = phenotype rel 1e-6 rows-unordered
+golden/mlm-compressed/centered_ibs.q.optimum.residuals.dpoll.txt = phenotype rel 1e-6 rows-unordered
+golden/mlm-compressed/centered_ibs.q.optimum.residuals.EarDia.txt = phenotype rel 1e-6 rows-unordered
+golden/mlm-compressed/centered_ibs.q.optimum.stats.txt = format
+golden/mlm-compressed/centered_ibs.q.optimum.stats.full.txt = rel 1e-6
+golden/mlm-compressed/centered_ibs.q.optimum.effects.txt = format
+golden/mlm-compressed/centered_ibs.q.optimum.effects.full.txt = rel 1e-6
+golden/mlm-compressed/centered_ibs.q.optimum.compression.txt = format
+golden/mlm-compressed/centered_ibs.q.optimum.compression.full.txt = rel 1e-6
+command = tassel5 -fork1 -h tutorial/mdp_genotype_chr9_10.hmp.txt -FilterSiteBuilderPlugin -siteMinAlleleFreq 0.05 -endPlugin -fork2 -t tutorial/mdp_traits.txt -fork3 -q tutorial/mdp_population_structure.txt -excludeLastTrait -fork4 -k tutorial/mdp_kinship.txt -combine5 -input1 -input2 -input3 -intersect -combine6 -input5 -input4 -mlm -mlmCompressionLevel Custom -mlmCustomCompression 3 -mlmVarCompEst P3D -export golden/mlm-compressed/mdp_kinship.q.custom3.residuals.EarDia,golden/mlm-compressed/mdp_kinship.q.custom3.residuals.dpoll,golden/mlm-compressed/mdp_kinship.q.custom3.residuals.EarHT,golden/mlm-compressed/mdp_kinship.q.custom3.stats,golden/mlm-compressed/mdp_kinship.q.custom3.effects,golden/mlm-compressed/mdp_kinship.q.custom3.compression -runfork1 -runfork2 -runfork3 -runfork4
+command = tassel5-full -fork1 -h tutorial/mdp_genotype_chr9_10.hmp.txt -FilterSiteBuilderPlugin -siteMinAlleleFreq 0.05 -endPlugin -fork2 -t tutorial/mdp_traits.txt -fork3 -q tutorial/mdp_population_structure.txt -excludeLastTrait -fork4 -k tutorial/mdp_kinship.txt -combine5 -input1 -input2 -input3 -intersect -combine6 -input5 -input4 -mlm -mlmCompressionLevel Custom -mlmCustomCompression 3 -mlmVarCompEst P3D -export golden/mlm-compressed/mdp_kinship.q.custom3.residuals.EarDia.full,golden/mlm-compressed/mdp_kinship.q.custom3.residuals.dpoll.full,golden/mlm-compressed/mdp_kinship.q.custom3.residuals.EarHT.full,golden/mlm-compressed/mdp_kinship.q.custom3.stats.full,golden/mlm-compressed/mdp_kinship.q.custom3.effects.full,golden/mlm-compressed/mdp_kinship.q.custom3.compression.full -runfork1 -runfork2 -runfork3 -runfork4
+golden/mlm-compressed/mdp_kinship.q.custom3.residuals.EarHT.txt = phenotype rel 1e-6 rows-unordered
+golden/mlm-compressed/mdp_kinship.q.custom3.residuals.dpoll.txt = phenotype rel 1e-6 rows-unordered
+golden/mlm-compressed/mdp_kinship.q.custom3.residuals.EarDia.txt = phenotype rel 1e-6 rows-unordered
+golden/mlm-compressed/mdp_kinship.q.custom3.stats.txt = format
+golden/mlm-compressed/mdp_kinship.q.custom3.stats.full.txt = rel 1e-6
+golden/mlm-compressed/mdp_kinship.q.custom3.effects.txt = format
+golden/mlm-compressed/mdp_kinship.q.custom3.effects.full.txt = rel 1e-6
+golden/mlm-compressed/mdp_kinship.q.custom3.compression.txt = format
+golden/mlm-compressed/mdp_kinship.q.custom3.compression.full.txt = rel 1e-6
+
 [mlm-t5-expected]
 description = TASSEL 5's ExpectedResults/MLM_*_nocomp_nop3d.txt (EarHT, EachMarker, no compression) and the inputs that reproduce them
 source = dataFiles/ExpectedResults/MLM_{statistics,effects,residuals}_nocomp_nop3d.txt in the inputs artifact
@@ -488,14 +524,16 @@ bound.cancellation_eps_multiple = 4
 bound.estimate_absolute = 1e-9
 
 [mlm-departures]
-description = Departures of the TASSEL 6 MLM from TASSEL 5 (ADR-0029, tassel-6#197, #198): cells MlmGoldenTest sets aside
-# Departures of the TASSEL 6 MLM from TASSEL 5 in the MLM goldens (ADR-0029, tassel-6#197, #198).
+description = Departures of the TASSEL 6 MLM from TASSEL 5 (ADR-0029, tassel-6#197, #198, #199): cells and rows MlmGoldenTest sets aside
+# Departures of the TASSEL 6 MLM from TASSEL 5 in the MLM goldens (ADR-0029, tassel-6#197, #198, #199).
 #
 # The golden comparison in MlmGoldenTest excludes exactly the cells named here, never by loosening a tolerance: every
 # other cell of every golden is compared at the MANIFEST tolerance. A 'skip' rule names one full-precision golden file,
 # the rows it applies to ('marker=<name>' or '*'), and the columns; a rule that excludes no differing cell is stale and
-# fails the test. Each id is a row of the departure table in the pull request, and MlmDepartureTest checks each TASSEL 6
-# value against TASSEL 5's own numbers.
+# fails the test. An 'omit' rule names compression levels TASSEL 6
+# reports and TASSEL 5 has no row for; each must be in TASSEL 6's report and absent from the golden. Each id is a row of
+# the departure table in the pull request, and MlmTest and MlmCompressionTest check each TASSEL 6 value against TASSEL
+# 5's own numbers.
 #
 # Fields are separated by '|'.
 #
@@ -509,8 +547,19 @@ description = Departures of the TASSEL 6 MLM from TASSEL 5 (ADR-0029, tassel-6#1
 #     calculateRsquare refits the model without the marker, which is the same model, and prints the rounding noise of
 #     the difference of the two fitted vectors (below 1e-27 in these goldens). TASSEL 6 prints 0, as TASSEL 5's P3D test
 #     does for the same marker.
+# M3  Compression levels TASSEL 5 could not fit. Optimum's null model at each level runs EMMA, whose first EJML
+#     eigendecomposition of the compressed Z K Z' throws "EJML Eigenvalue decomposition failed" for some small
+#     numbers of groups (many tied eigenvalues); TASSEL 5 prints "Compression failed for g = N" and leaves the level
+#     out of the compression report. TASSEL 6 fits these levels and reports them; each is the REML fit of its groups
+#     by a dense likelihood that no eigendecomposition enters. None is near the optimum, so the chosen level, and every
+#     other report, is unchanged.
+# M4  Cancellation in add_effect and add_F. add_effect is half the difference of the two homozygous class effects; where
+#     they agree to three or four digits, the rounding both sides carry in the class effects (which agree to about 1e-9)
+#     is amplified past the file's tolerance. Each side's add_effect is exactly half the difference of its own class
+#     effects, and the cells differ by no more than the class effects' differences explain.
 #
-# A 'skip.N' value is: id | full-precision golden file (relative to golden/) | rows ('marker=<name>' or '*') | columns.
+# A 'skip.N' value is: id | full-precision golden file (relative to golden/) | rows | columns.
+# An 'omit.N' value is: id | full-precision compression report (relative to golden/) | trait | groups,...
 # The file is not a golden and is never edited to make a test pass.
 skip.1 = M1 | mlm-p3d/mdp_kinship.q.stats.full.txt | * | errordf
 skip.2 = M1 | mlm-p3d/mdp_kinship.noq.stats.full.txt | * | errordf
@@ -527,3 +576,13 @@ skip.12 = M1 | mlm-synthetic/kinship_singular.each-marker.stats.full.txt | * | e
 skip.13 = M2 | mlm-replicates/each-marker.stats.full.txt | marker=PZA02111.1 | MarkerR2
 skip.14 = M2 | mlm-synthetic/kinship.each-marker.stats.full.txt | marker=monomorphic | MarkerR2
 skip.15 = M2 | mlm-synthetic/kinship_singular.each-marker.stats.full.txt | marker=monomorphic | MarkerR2
+skip.16 = M1 | mlm-compressed/mdp_kinship.q.optimum.stats.full.txt | * | errordf
+skip.17 = M1 | mlm-compressed/centered_ibs.q.optimum.stats.full.txt | * | errordf
+skip.18 = M1 | mlm-compressed/mdp_kinship.q.custom3.stats.full.txt | * | errordf
+skip.19 = M4 | mlm-compressed/centered_ibs.q.optimum.stats.full.txt | marker=PZA03097.7 | add_effect,add_F
+omit.1 = M3 | mlm-compressed/mdp_kinship.q.optimum.compression.full.txt | EarHT | 17,13,12,10,9,8,7,6,5,4
+omit.2 = M3 | mlm-compressed/mdp_kinship.q.optimum.compression.full.txt | dpoll | 15,14,12,11,10,9,8,7,5,4
+omit.3 = M3 | mlm-compressed/mdp_kinship.q.optimum.compression.full.txt | EarDia | 11,10,7,6,5,4
+omit.4 = M3 | mlm-compressed/centered_ibs.q.optimum.compression.full.txt | EarHT | 18,17,12,10,9,8,7,6,5
+omit.5 = M3 | mlm-compressed/centered_ibs.q.optimum.compression.full.txt | dpoll | 15,14,13,12,10,9,8,6,5,4
+omit.6 = M3 | mlm-compressed/centered_ibs.q.optimum.compression.full.txt | EarDia | 13,10,8,7,5,4

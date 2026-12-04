@@ -574,35 +574,42 @@ rmdir "$GOLDEN/glm-replicates" 2>/dev/null || true
 # Every run writes the marker statistics and the effect estimates, each rounded as -export writes them (compared with
 # `format`) and at full Double.toString precision through the DoubleFormat shadow (compared with rel 1e-6, the
 # ADR-0029 starting value for MLM), plus one residuals phenotype per trait. Residuals are floats in TASSEL 5 itself, so
-# the plain and full-precision runs must agree byte for byte and one copy is kept. All runs use -mlmCompressionLevel
-# None (the code default, plan decision Q5); compression goldens are #199.
+# the plain and full-precision runs must agree byte for byte and one copy is kept. Runs use -mlmCompressionLevel None
+# (the code default, plan decision Q5) unless MLM_COMPRESSION says otherwise; compressed runs (#199) also write
+# TASSEL 5's compression report.
 MLM_REL="rel 1e-6"
+MLM_COMPRESSION=(-mlmCompressionLevel None)
 KIN_MDP="tutorial/mdp_kinship.txt"
 KIN_IBS="golden/kinship/centered_ibs.txt"
 MLM_MAF=(-FilterSiteBuilderPlugin -siteMinAlleleFreq 0.05 -endPlugin)
 MLM_SMALL=(-FilterSiteBuilderPlugin -siteMinAlleleFreq 0.1 -siteMinCount 100 -endPlugin)
 
-# mlm_run NAME [PLUGIN-ARGS...]: uses MLM_PRE and MLM_POST (the forks, the joins, and the -runfork flags), MLM_DIR, and
-# MLM_TRAITS (trait names in column order). Writes golden/<section>/NAME.{stats,effects}[.full].txt and
-# NAME.residuals.<trait>.txt.
+# mlm_run NAME [PLUGIN-ARGS...]: uses MLM_PRE and MLM_POST (the forks, the joins, and the -runfork flags), MLM_DIR,
+# MLM_TRAITS (trait names in column order), and MLM_COMPRESSION. Writes golden/<section>/NAME.{stats,effects}[.full].txt,
+# NAME.residuals.<trait>.txt, and with compression NAME.compression[.full].txt.
 mlm_run() {
-  local name="$1" dir="$MLM_DIR" t out outfull
+  local name="$1" dir="$MLM_DIR" t out outfull reports=(stats effects)
   shift
   out="$dir/$name.stats,$dir/$name.effects"
   outfull="$dir/$name.stats.full,$dir/$name.effects.full"
+  if [[ "${MLM_COMPRESSION[1]}" != None ]]; then
+    out="$out,$dir/$name.compression"
+    outfull="$outfull,$dir/$name.compression.full"
+    reports+=(compression)
+  fi
   for t in "${MLM_TRAITS[@]}"; do
     out="$dir/$name.residuals.$t,$out"
     outfull="$dir/$name.residuals.$t.full,$outfull"
   done
-  tassel5 "${MLM_PRE[@]}" -mlm -mlmCompressionLevel None "$@" -export "$out" "${MLM_POST[@]}"
-  tassel5_full "${MLM_PRE[@]}" -mlm -mlmCompressionLevel None "$@" -export "$outfull" "${MLM_POST[@]}"
+  tassel5 "${MLM_PRE[@]}" -mlm "${MLM_COMPRESSION[@]}" "$@" -export "$out" "${MLM_POST[@]}"
+  tassel5_full "${MLM_PRE[@]}" -mlm "${MLM_COMPRESSION[@]}" "$@" -export "$outfull" "${MLM_POST[@]}"
   for t in "${MLM_TRAITS[@]}"; do
     cmp -s "$TESTDATA/$dir/$name.residuals.$t.txt" "$TESTDATA/$dir/$name.residuals.$t.full.txt" ||
       die "$name residuals for $t differ between the plain and full-precision runs"
     rm -f "$TESTDATA/$dir/$name.residuals.$t.full.txt"
     output "$dir/$name.residuals.$t.txt" "phenotype rel 1e-6 rows-unordered"
   done
-  for r in stats effects; do
+  for r in "${reports[@]}"; do
     output "$dir/$name.$r.txt" format
     output "$dir/$name.$r.full.txt" "$MLM_REL"
   done
@@ -664,6 +671,21 @@ done
 cp "$ROOT/scripts/golden/mlm-synthetic-README.md" "$GOLDEN/mlm-synthetic/README.md"
 output golden/mlm-synthetic/README.md exact
 
+# Compression (#199): Optimum (TASSEL 5's GUI and manual setting) on the tutorial kinship and on Centered IBS, and one
+# Custom level, with the mlm-p3d inputs (Q, P3D). The compression report lists every level Optimum fit; TASSEL 5 prints
+# "Compression failed for g = N" for a level whose EJML eigendecomposition does not converge and leaves it out, which
+# [mlm-departures] records. Custom fits one level and writes the report's header alone.
+MLM_DIR=golden/mlm-compressed
+section mlm-compressed "MLM, P3D, with compression: Optimum on the tutorial kinship and on Centered IBS, Custom at 3 taxa per group on the tutorial kinship (chr 9 and 10 HapMap, MAF 0.05, Q, three traits)"
+MLM_GENO=("${MLM_MAF[@]}")
+MLM_TRAITS=(EarHT dpoll EarDia)
+MLM_COMPRESSION=(-mlmCompressionLevel Optimum)
+mlm_tutorial_pre "$KIN_MDP" q;  mlm_run mdp_kinship.q.optimum -mlmVarCompEst P3D
+mlm_tutorial_pre "$KIN_IBS" q;  mlm_run centered_ibs.q.optimum -mlmVarCompEst P3D
+MLM_COMPRESSION=(-mlmCompressionLevel Custom -mlmCustomCompression 3)
+mlm_tutorial_pre "$KIN_MDP" q;  mlm_run mdp_kinship.q.custom3 -mlmVarCompEst P3D
+MLM_COMPRESSION=(-mlmCompressionLevel None)
+
 # TASSEL 5's own expected files for MLMTest.testNoCompressionNoP3D, compared at abs 0.01 as its test does. The test
 # builds its kinship (Centered IBS of the whole chr 9 and 10 table) and its inputs in code, so the pipeline below
 # rebuilds them: sites 0..50, then 100 calls and MAF 0.1, and EarHT alone. The script checks that the pipeline
@@ -704,6 +726,9 @@ output "$E/kinship_chr9_10.txt" "abs 1e-6"
 # The cells of the GLM goldens where TASSEL 6 departs from TASSEL 5 on purpose (ADR-0029, #191), as a reviewed list of
 # rules; GlmGoldenTest sets exactly these cells aside. Appended as it is so regeneration keeps it.
 { echo; cat "$ROOT/scripts/golden/glm-departures.manifest"; } >>"$MANIFEST"
+
+# The same for the MLM goldens (#197, #198, #199); MlmGoldenTest sets aside exactly these cells and rows.
+{ echo; cat "$ROOT/scripts/golden/mlm-departures.manifest"; } >>"$MANIFEST"
 
 leftover="$(cd "$TESTDATA" && find golden -type f ! -name MANIFEST | sort |
   while read -r f; do grep -qF "$f = " golden/MANIFEST || echo "$f"; done)"
