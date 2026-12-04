@@ -57,10 +57,11 @@ enum class MixedModelFlag(val label: String) {
 /**
  * The kinship a mixed model was fit with: its validation, scale, and spectrum (ADR-0026, ADR-0028).
  *
- * @property report the validation of `K` over the observed taxa
+ * @property report the validation of `K` over the random effect's levels: the observed taxa, or their groups when the
+ *   kinship is compressed
  * @property minEigenvalue the smallest eigenvalue of `Z K Z'`
  * @property maxEigenvalue the largest eigenvalue of `Z K Z'`
- * @property meanDiagonal `trace(K) / taxa`; `sigma_g^2` and `h^2` are relative to the kinship's scale, never rescaled
+ * @property meanDiagonal `trace(K) / levels`; `sigma_g^2` and `h^2` are relative to the kinship's scale, never rescaled
  * @property observationMeanDiagonal `trace(Z K Z') / observations`
  * @property tassel5Bend what TASSEL 5's EMMA adds to the diagonal when [minEigenvalue] is below 0.01
  *   (`0.5 - minEigenvalue`, else 0). EMMA adds it before decomposing `S (Z K Z' + bend I) S` and subtracts it from every
@@ -221,10 +222,10 @@ class NullMixedModel internal constructor(
          * Fits the null model of [response] with fixed effects [fixedEffects] (`n x p`, one row per observation) and the
          * random effect [kinship], whose observations are the same rows in the same order.
          *
-         * The kinship is validated first (ADR-0026) and `Z K Z'` is decomposed once, which is the `O(n^3)` step and
-         * reports [progress]; a [ProgressReporter] that throws a cancellation exception stops it. Without replicated
-         * taxa `Z K Z'` is `K`, so the validation reuses that decomposition. Everything after it is `O(n p^2)` per
-         * likelihood evaluation.
+         * The kinship over the random effect's levels (the taxa, or the groups of a compressed [kinship]) is validated
+         * first (ADR-0026) and `Z K Z'` is decomposed once, which is the `O(n^3)` step and reports [progress]; a
+         * [ProgressReporter] that throws a cancellation exception stops it. When `Z` is the identity `Z K Z'` is `K`, so
+         * the validation reuses that decomposition. Everything after it is `O(n p^2)` per likelihood evaluation.
          *
          * Failures (non-finite data, an invalid kinship, no residual degrees of freedom, no residual variance, no finite
          * likelihood) come back as [NullModelFit.Failure], never as an exception.
@@ -258,9 +259,9 @@ class NullMixedModel internal constructor(
             val alias = AliasAwareQr.of(fixedEffects, options.rankTolerance)
             if (n - alias.rank < 1) return failure(NullModelFailure.NoResidualDegreesOfFreedom(n, alias.rank))
 
-            // Validate K, decomposing Z K Z' only once when Z = I.
-            val size = kinship.taxa
-            val element = { row: Int, column: Int -> kinship.kinship.distance(row, column).toDouble() }
+            // Validate K over the levels (taxa, or groups when compressed), decomposing Z K Z' only once when Z = I.
+            val size = kinship.levels
+            val element = { row: Int, column: Int -> kinship.level(row, column) }
             val entries = KinshipValidation.checkEntries(size, options.kinshipTolerance, element)
             progress.report(0, 1, "Checking kinship matrix")
             if (entries.problems.isNotEmpty()) {
@@ -271,8 +272,8 @@ class NullMixedModel internal constructor(
                 )
             }
             var report: KinshipReport? = null
-            if (kinship.isReplicated) {
-                report = KinshipValidation.check(kinship.kinship, options.kinshipTolerance, progress)
+            if (!kinship.isIdentity) {
+                report = KinshipValidation.check(size, options.kinshipTolerance, progress, element)
                 if (!report.isValid) return failure(NullModelFailure.InvalidKinship(report))
             }
             val eigen = SymmetricEigenDecomposition.of(n, { fraction ->

@@ -24,6 +24,10 @@ import kotlin.time.Duration.Companion.minutes
  * each way ([MlmDroppedRows]), so the indicator columns and the per-pattern decompositions are each held to TASSEL 5's
  * fits of the kept rows. The tutorial EachMarker runs use [MlmDroppedRows.Auto] alone, which fits most markers with
  * indicators and the rest on their kept rows' own decomposition (`MlmTest` checks that both are used).
+ *
+ * The compressed runs (`mlm-compressed`, #199) also compare TASSEL 5's compression report, every level of it, after
+ * leaving out the levels TASSEL 5 could not fit (M3), which TASSEL 6 reports. The `Optimum` runs try about 120 levels
+ * per trait, so they use [MlmDroppedRows.Auto] alone; the `Custom` run tries every strategy on a compressed kinship.
  */
 class MlmGoldenTest {
     private companion object {
@@ -46,10 +50,12 @@ class MlmGoldenTest {
         kinshipTolerance: Double? = null,
         varianceEstimation: VarianceEstimation = VarianceEstimation.P3d,
         strategies: List<MlmDroppedRows> = MlmDroppedRows.entries,
+        compression: MlmCompression = MlmCompression.None,
     ) {
         val data = AssociationData.of(input, spec)
         val nullModel = kinshipTolerance?.let { NullModelOptions(kinshipTolerance = it) } ?: NullModelOptions()
-        val options = MlmOptions(nullModel = nullModel, varianceEstimation = varianceEstimation)
+        val options =
+            MlmOptions(nullModel = nullModel, varianceEstimation = varianceEstimation, compression = compression)
         val tables = strategies.map { rows ->
             mlmTable(data, kinship, GenotypeMarkerSource.of(data.data), options, tuning = MlmTuning(droppedRows = rows))
         }
@@ -62,6 +68,17 @@ class MlmGoldenTest {
             assertMatchesGolden("golden/$label.effects.txt", effects(NumberForm.Tassel))
             MlmDepartures.assertFullMatches(label, "stats", stats(NumberForm.Full))
             assertMatchesGolden("golden/$label.effects.full.txt", effects(NumberForm.Full))
+            if (compression != MlmCompression.None) {
+                fun report(form: NumberForm) = buildString { table.writeMlmCompression(this, form) }
+                val full = "$label.compression.full.txt"
+                val rounded = "golden/$label.compression.txt"
+                assertMatchesGolden(rounded, MlmDepartures.withoutOmitted(full, rounded, report(NumberForm.Tassel)))
+                MlmDepartures.assertFullMatches(
+                    label,
+                    "compression",
+                    MlmDepartures.withoutOmitted(full, "golden/$full", report(NumberForm.Full)),
+                )
+            }
             val residuals = table.mlmResiduals()
             assertEquals(data.traits, residuals.map { it.attributes[1].name }, "$what: residual traits")
             for (table in residuals) {
@@ -138,6 +155,57 @@ class MlmGoldenTest {
             "mlm-synthetic/kinship_singular.p3d",
             DataSet.of(inputs.synthetic(), inputs.syntheticTraits()),
             inputs.syntheticSingular(),
+        )
+    }
+
+    private suspend fun compressed(
+        label: String,
+        kinship: DistanceMatrix,
+        tolerance: Double?,
+        compression: MlmCompression,
+    ) {
+        val inputs = MixedModelInputs
+        check(
+            "mlm-compressed/$label",
+            DataSet.of(chr9and10Maf(), inputs.traits(), inputs.structure()),
+            kinship,
+            inputs.tutorialSpec,
+            tolerance,
+            strategies = if (compression ==
+                MlmCompression.Optimum
+            ) {
+                listOf(MlmDroppedRows.Auto)
+            } else {
+                MlmDroppedRows.entries
+            },
+            compression = compression,
+        )
+    }
+
+    @Test
+    fun compressedOptimumTutorialKinship() = runTest(timeout = HEAVY) {
+        val inputs = MixedModelInputs
+        compressed(
+            "mdp_kinship.q.optimum",
+            inputs.tutorialKinship(),
+            inputs.TUTORIAL_KINSHIP_TOLERANCE,
+            MlmCompression.Optimum,
+        )
+    }
+
+    @Test
+    fun compressedOptimumCenteredIbs() = runTest(timeout = HEAVY) {
+        compressed("centered_ibs.q.optimum", MixedModelInputs.centeredIbs(), null, MlmCompression.Optimum)
+    }
+
+    @Test
+    fun compressedCustomTutorialKinship() = runTest(timeout = HEAVY) {
+        val inputs = MixedModelInputs
+        compressed(
+            "mdp_kinship.q.custom3",
+            inputs.tutorialKinship(),
+            inputs.TUTORIAL_KINSHIP_TOLERANCE,
+            MlmCompression.Custom(3.0),
         )
     }
 

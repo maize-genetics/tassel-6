@@ -17,6 +17,12 @@ import kotlin.math.sqrt
  * (NIST/MathWorks, JAMA 1.0.3), which is the same algorithm TASSEL 5 runs through its Colt-derived
  * `SymmetricEigenvalueDecomposition`. No part of JAMA or EJML is linked; the algorithm is reimplemented.
  *
+ * One change from JAMA: the QL iteration deflates a sub-diagonal element below `eps` times the largest `|d| + |e|` of
+ * the whole tridiagonal matrix, where JAMA uses the largest over the rows reached so far. With leading rows that are
+ * zero, as Householder reduction leaves for a matrix of repeated rows (the block-constant kinship of compressed MLM,
+ * tassel-6#199), JAMA's threshold is near zero, subnormal sub-diagonal elements are never deflated, and the rotations
+ * built from them are not orthogonal. `eps` times the matrix's norm is the usual backward-stable criterion.
+ *
  * ## Output contract
  *
  * - [eigenvalues] are sorted descending. Ties keep the order the QL iteration produced; the result is a
@@ -297,7 +303,8 @@ class SymmetricEigenDecomposition private constructor(
 
         /**
          * Implicit QL iteration with shifts on the tridiagonal matrix in [d] and [e], rotating [v] as it goes.
-         * JAMA's `tql2`, without its ascending sort (see [sortDescending]).
+         * JAMA's `tql2`, without its ascending sort (see [sortDescending]), and deflating against the norm of the whole
+         * tridiagonal matrix (see the class description).
          */
         private suspend fun diagonalize(
             v: DoubleArray,
@@ -311,9 +318,9 @@ class SymmetricEigenDecomposition private constructor(
 
             var f = 0.0
             var tst1 = 0.0
+            for (i in 0 until n) tst1 = max(tst1, abs(d[i]) + abs(e[i]))
             for (l in 0 until n) {
                 // Find a small sub-diagonal element.
-                tst1 = max(tst1, abs(d[l]) + abs(e[l]))
                 var m = l
                 while (m < n) {
                     if (abs(e[m]) <= EPSILON * tst1) break

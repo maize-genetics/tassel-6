@@ -41,12 +41,15 @@ internal const val MLM_RANK_TOLERANCE = GLM_RANK_TOLERANCE
  *   same search re-estimates the variance components at each marker under [VarianceEstimation.EachMarker]
  * @property varianceEstimation TASSEL 5's `mlmVarCompEst`: [VarianceEstimation.P3d] (the null model's variance
  *   components for every marker) or [VarianceEstimation.EachMarker] (REML again with each marker in the model)
+ * @property compression TASSEL 5's `mlmCompressionLevel` and `mlmCustomCompression`: the random effect over the taxa
+ *   ([MlmCompression.None], the default), or over groups of taxa clustered on the kinship ([compressedNullModel])
  * @property maxP TASSEL 5's `mlmMaxP`: drop a marker iff `p > maxP`, so markers with no p are kept ([MaxPRule.Mlm])
  */
 internal data class MlmOptions(
     val marker: MarkerOptions = MarkerOptions(classOrder = ClassOrder.Mlm),
     val nullModel: NullModelOptions = NullModelOptions(),
     val varianceEstimation: VarianceEstimation = VarianceEstimation.P3d,
+    val compression: MlmCompression = MlmCompression.None,
     val maxP: Double = 1.0,
     val blockSize: Int = MarkerSource.DEFAULT_MARKER_BLOCK_SIZE,
 ) {
@@ -86,11 +89,15 @@ internal enum class MlmDroppedRows {
  * @property patternCacheDoubles doubles each kind of missingness-pattern cache may hold, per trait, across all workers
  *   (P3D bases, and the kept rows' eigendecompositions of EachMarker)
  * @property rotationDoubles doubles one batch of rotated marker columns may hold: a site block is rotated in batches
+ * @property clusterOrder for parity tests of compression: the order a trait's taxa (named in its kinship order) are
+ *   clustered in, which decides UPGMA ties. Null, the default, keeps the kinship order. TASSEL 5 clusters in a
+ *   `HashSet`'s order, which a test reproduces to compare every compression level with TASSEL 5's
  */
 internal data class MlmTuning(
     val droppedRows: MlmDroppedRows = MlmDroppedRows.Auto,
     val patternCacheDoubles: Long = 4_000_000L,
     val rotationDoubles: Long = 4_000_000L,
+    val clusterOrder: ((List<String>) -> List<String>)? = null,
 ) {
     init {
         require(patternCacheDoubles >= 0 && rotationDoubles > 0) { "budgets must be positive" }
@@ -129,6 +136,9 @@ internal class MlmStats {
  * @property failure why the fit failed, or null
  * @property residualTaxa the taxon of each residual, in observation order
  * @property residuals `y - X b - Z u` at the REML estimates (TASSEL 5's residuals report), or empty
+ * @property groups the groups of taxa the random effect is over when the kinship was compressed, else 0
+ * @property compressionLevels the levels [MlmCompression.Optimum] tried, in order (TASSEL 5's compression report)
+ * @property failedCompressionLevels levels [MlmCompression.Optimum] could not fit, which have no row
  */
 internal class MixedModelSummary(
     val trait: String,
@@ -146,6 +156,9 @@ internal class MixedModelSummary(
     val failure: String? = null,
     val residualTaxa: List<String> = emptyList(),
     val residuals: DoubleArray = DoubleArray(0),
+    val groups: Int = 0,
+    val compressionLevels: List<CompressionLevel> = emptyList(),
+    val failedCompressionLevels: Int = 0,
 ) {
     /** `n - q`, the residual degrees of freedom of the null model. */
     val residualDf: Int get() = if (rank < 0) -1 else observations - rank
@@ -185,6 +198,10 @@ internal class MixedModelSummary(
  * `delta`, so P3D and EachMarker leave out the same columns; a marker whose columns are all aliased is `NotEstimable`
  * (TASSEL 5 drops it without a row, which the compatible report also does). A monomorphic marker is re-estimated on
  * its kept rows with no marker column. Records carry the marker's variance components, log-likelihood, and flags.
+ *
+ * With [MlmOptions.compression] the random effect is over groups of taxa clustered on the kinship, at the level
+ * [compressedNullModel] picks, and everything after the null model (the residuals, every marker test, the variance
+ * components and likelihood records carry) uses that compressed model, as TASSEL 5 does.
  *
  * A trait whose null model fails (an invalid kinship, no residual degrees of freedom, no finite likelihood) gets a
  * `Failed` record with the reason for every marker. MLM never falls back to GLM (ADR-0028).
@@ -227,12 +244,11 @@ internal suspend fun mlm(
         } else {
             DesignMatrix.build(data.baseSpec(trait), phenotype, observations, MLM_RANK_TOLERANCE)
         }
-        val incidence = design?.let { KinshipIncidence.of(kinship, observations.map { phenotype.taxon(it) }) }
-        val fit = if (design == null || incidence == null) {
-            NullModelFit.Failure(NullModelFailure.NoResidualDegreesOfFreedom(0, 0), 0, 0)
-        } else {
-            NullMixedModel.fit(design, incidence, options.nullModel, progress)
+        val compressed = design?.let {
+            val incidence = KinshipIncidence.of(kinship, observations.map { phenotype.taxon(it) })
+            compressedNullModel(it, incidence, options.compression, options.nullModel, progress, tuning.clusterOrder)
         }
+        val fit = compressed?.fit ?: NullModelFit.Failure(NullModelFailure.NoResidualDegreesOfFreedom(0, 0), 0, 0)
         when (fit) {
             is NullModelFit.Failure -> {
                 val reason = "null model failed: " + fit.reason.message
@@ -261,8 +277,10 @@ internal suspend fun mlm(
             }
             is NullModelFit.Success -> {
                 val model = fit.model
-                summaries += summarize(name, notInKinship, model, design!!, observations.map { phenotype.taxon(it) })
-                val scan = MlmScan.of(name, design, incidence!!, model, options, tuning)
+                val incidence = compressed!!.incidence
+                summaries +=
+                    summarize(name, notInKinship, model, design!!, observations.map { phenotype.taxon(it) }, compressed)
+                val scan = MlmScan.of(name, design, incidence, model, options, tuning)
                 val states = Array(workers) { MlmWorker(scan, tuning.patternCacheDoubles / workers) }
                 for (block in source.scan(listOf(observations), options.marker, options.blockSize)) {
                     val first = block.markers.first
@@ -326,6 +344,11 @@ internal suspend fun mlmTable(
             data.covariates.forEach { append(" + ").append(it) }
             append(" + marker[").append(options.marker.encoding.name).append("] + (1 | taxon, K)")
             append("; variance=").append(options.varianceEstimation.name.lowercase())
+            when (val compression = options.compression) {
+                MlmCompression.None -> {}
+                MlmCompression.Optimum -> append("; compression=optimum")
+                is MlmCompression.Custom -> append("; compression=custom:").append(compression.taxaPerGroup)
+            }
             append("; traits=").append(data.traits.joinToString(","))
         },
         kinship = buildString {
@@ -335,6 +358,7 @@ internal suspend fun mlmTable(
                 if (summary.kinshipMeanDiagonal.isNaN()) continue
                 append("; ").append(summary.trait)
                 append(" observed_mean_diagonal=").append(summary.kinshipMeanDiagonal)
+                if (summary.groups > 0) append(" groups=").append(summary.groups)
             }
         },
         excludedObservations = excluded,
@@ -342,13 +366,17 @@ internal suspend fun mlmTable(
     return collector.finish(provenance, summaries)
 }
 
-/** The summary of a fitted null model, with TASSEL 5's residuals `delta H^-1 (y - X b)`, which equal `y - X b - Z u`. */
+/**
+ * The summary of a fitted null model, with TASSEL 5's residuals `delta H^-1 (y - X b)`, which equal `y - X b - Z u`,
+ * and the groups and levels of its [compression].
+ */
 private fun summarize(
     trait: String,
     notInKinship: Int,
     model: NullMixedModel,
     design: DesignMatrix,
     taxa: List<String>,
+    compression: CompressedNullModel,
 ): MixedModelSummary {
     val n = design.rows
     val residual = design.response.copyOf()
@@ -375,6 +403,9 @@ private fun summarize(
         kinshipMeanDiagonal = model.kinship.meanDiagonal,
         residualTaxa = taxa,
         residuals = DoubleArray(n) { model.delta * solved[it] },
+        groups = if (compression.incidence.isCompressed) compression.incidence.groups else 0,
+        compressionLevels = compression.levels,
+        failedCompressionLevels = compression.failedLevels,
     )
 }
 

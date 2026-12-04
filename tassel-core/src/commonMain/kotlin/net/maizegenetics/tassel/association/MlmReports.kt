@@ -13,6 +13,8 @@ private val MLM_STATISTICS_HEADER = listOf(
 
 private val MLM_EFFECTS_HEADER = listOf("Trait", "Marker", "Locus", "Site", "Allele", "Effect", "Obs")
 
+private val MLM_COMPRESSION_HEADER = listOf("Trait", "# groups", "Compression", "-2LnLk", "Var_genetic", "Var_error")
+
 /**
  * Writes TASSEL 5's MLM statistics report: a header, then per trait a `None` row for the null model and one row per
  * marker in table order, with `\n` line endings. `df` and the `None` row's `errordf` are integers, as TASSEL 5 writes
@@ -122,6 +124,33 @@ internal fun AssociationTable.writeMlmEffects(out: Appendable, form: NumberForm 
             ),
             '\t',
         )
+    }
+}
+
+/**
+ * Writes TASSEL 5's MLM compression report: a header, then per trait every level [MlmCompression.Optimum] tried, in the
+ * order tried: `Trait, # groups, Compression, -2LnLk, Var_genetic, Var_error`, with `# groups` the groups asked for
+ * and `Compression` the taxa per group. A level whose null model could not be fit has no row, as in TASSEL 5; under
+ * [MlmCompression.Custom] the report is the header alone, as TASSEL 5 writes it.
+ *
+ * @see net.maizegenetics.analysis.association.CompressedMLMusingDoubleMatrix.computeZKZ
+ */
+internal fun AssociationTable.writeMlmCompression(out: Appendable, form: NumberForm = NumberForm.Tassel) {
+    out.appendLine(MLM_COMPRESSION_HEADER, '\t')
+    for (model in mixedModels) {
+        for (level in model.compressionLevels) {
+            out.appendLine(
+                listOf(
+                    model.trait,
+                    level.groups.toString(),
+                    form.format(level.compression),
+                    form.format(level.tassel5MinusTwoLogLikelihood),
+                    form.format(level.geneticVariance),
+                    form.format(level.residualVariance),
+                ),
+                '\t',
+            )
+        }
     }
 }
 
