@@ -3,6 +3,7 @@ package net.maizegenetics.tassel.stats.mixed
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 
 /**
@@ -15,8 +16,15 @@ import kotlin.math.pow
  * [maxIterations] steps; a step that leaves the bracket rescans the bracket with the same grid, at most [maxRescans]
  * times in a row. The best of the grid maximum and the refined optima wins.
  *
+ * One step is not TASSEL 5's: when the grid is flat (see [flatTolerance]) no bracket is refined and the grid maximum
+ * wins. A flat likelihood's derivative is round-off, so its sign changes are noise, and where it is round-off at both
+ * orders (a kinship whose column space lies inside the fixed effects', such as an all-zero kinship) Newton steps leave
+ * their brackets and the rescans recurse through every nested bracket, for minutes. TASSEL 5 refines them; on a
+ * likelihood that is not flat the search is TASSEL 5's step for step.
+ *
  * @property flatTolerance the likelihood counts as flat when every finite grid value lies within
- *   `flatTolerance * max(1, |max|)` of the largest; then the data cannot separate `sigma_g^2` from `sigma_e^2`.
+ *   `flatTolerance * max(1, |max|)` of the largest; then the data cannot separate `sigma_g^2` from `sigma_e^2`, and
+ *   the search keeps the grid maximum without refining any bracket.
  * @see net.maizegenetics.stats.EMMA.EMMAforDoubleMatrix
  */
 data class RemlSearch(
@@ -69,12 +77,12 @@ data class RemlRefinement(
  *
  * @property grid the top-level grid, in `delta` order
  * @property gridMaximum index in [grid] of the best finite log-likelihood, or -1 when none is finite
- * @property refinements the top-level brackets in grid order, each with its refinement
+ * @property refinements the top-level brackets in grid order, each with its refinement; empty when [flat]
  * @property fromRefinement the chosen `delta` came from a refinement rather than the grid
  * @property evaluations likelihood evaluations, every nested scan and Newton step included
  * @property derivative the derivative of the log-likelihood at the chosen `delta`
  * @property converged `|2 * derivative| <` [RemlSearch.tolerance] at the chosen `delta`, TASSEL 5's stopping rule
- * @property flat the grid's finite log-likelihoods agree within [RemlSearch.flatTolerance]
+ * @property flat the grid's finite log-likelihoods agree within [RemlSearch.flatTolerance], so no bracket was refined
  */
 class RemlDiagnostics internal constructor(
     val grid: List<ProfilePoint>,
@@ -89,7 +97,8 @@ class RemlDiagnostics internal constructor(
 
 /**
  * TASSEL 5's search over [likelihood] with [settings], step for step: `findDeltaInInterval`, `scanlnlk`,
- * `findSignChanges`, and `findMaximum`, including the rescan counter that nested searches share and reset.
+ * `findSignChanges`, and `findMaximum`, including the rescan counter that nested searches share and reset. The one
+ * exception is a flat top-level grid, whose brackets are not refined ([RemlSearch]).
  */
 internal class RemlSearcher(private val likelihood: RestrictedLikelihood, private val settings: RemlSearch) {
     private var evaluations = 0
@@ -100,6 +109,7 @@ internal class RemlSearcher(private val likelihood: RestrictedLikelihood, privat
     private class TopLevel {
         var grid: List<ScanPoint> = emptyList()
         var gridMaximum = -1
+        var flat = false
         val refinements = ArrayList<RemlRefinement>()
         var fromRefinement = false
     }
@@ -110,12 +120,6 @@ internal class RemlSearcher(private val likelihood: RestrictedLikelihood, privat
         val delta = findDeltaInInterval(settings.lowerDelta, settings.upperDelta, top)
         val end = likelihood.evaluate(delta)
         val d1 = likelihood.d1(end)
-        val finite = top.grid.map { it.logLikelihood }.filter { it.isFinite() }
-        val flat = finite.size >= 2 &&
-            run {
-                val largest = finite.max()
-                largest - finite.min() <= settings.flatTolerance * max(1.0, abs(largest))
-            }
         val diagnostics = RemlDiagnostics(
             grid = top.grid.map { ProfilePoint(it.delta, it.logLikelihood) },
             gridMaximum = top.gridMaximum,
@@ -124,9 +128,24 @@ internal class RemlSearcher(private val likelihood: RestrictedLikelihood, privat
             evaluations = evaluations,
             derivative = d1 / 2.0,
             converged = abs(d1) < settings.tolerance,
-            flat = flat,
+            flat = top.flat,
         )
         return delta to diagnostics
+    }
+
+    /** Every finite log-likelihood of [grid], at least two, lies within [RemlSearch.flatTolerance] of the largest. */
+    private fun isFlat(grid: List<ScanPoint>): Boolean {
+        var finite = 0
+        var largest = Double.NEGATIVE_INFINITY
+        var smallest = Double.POSITIVE_INFINITY
+        for (point in grid) {
+            val value = point.logLikelihood
+            if (!value.isFinite()) continue
+            finite++
+            largest = max(largest, value)
+            smallest = min(smallest, value)
+        }
+        return finite >= 2 && largest - smallest <= settings.flatTolerance * max(1.0, abs(largest))
     }
 
     private fun logLikelihood(delta: Double): Double {
@@ -146,7 +165,10 @@ internal class RemlSearcher(private val likelihood: RestrictedLikelihood, privat
         }
     }
 
-    /** `findDeltaInInterval`: scan, keep the best grid point, refine each bracket, keep the best. */
+    /**
+     * `findDeltaInInterval`: scan, keep the best grid point, refine each bracket, keep the best. At the top level a flat
+     * grid ends the search at its best point ([RemlSearch]); nested scans are TASSEL 5's.
+     */
     private fun findDeltaInInterval(lower: Double, upper: Double, top: TopLevel? = null): Double {
         val grid = scan(lower, upper)
         var best = grid[0]
@@ -165,6 +187,8 @@ internal class RemlSearcher(private val likelihood: RestrictedLikelihood, privat
         if (top != null) {
             top.grid = grid
             top.gridMaximum = if (best.logLikelihood.isNaN()) -1 else bestIndex
+            top.flat = isFlat(grid)
+            if (top.flat) return bestDelta
         }
         for (i in 0 until grid.size - 1) {
             if (grid[i].d1 > 0.0 && grid[i + 1].d1 <= 0.0 && !grid[i].logLikelihood.isNaN()) {
