@@ -17,7 +17,7 @@ import net.maizegenetics.tassel.distance.pairBands
  * accumulated is fixed by the arguments alone, and workers only decide which elements a thread computes. Different
  * backends may of course round differently from each other.
  *
- * This is an `interface` rather than the `fun interface` of the kinship hook because it has five operations; a
+ * This is an `interface` rather than the `fun interface` of the kinship hook because it has several operations; a
  * `fun interface` allows exactly one abstract member.
  *
  * Conventions follow BLAS: `beta = 0` overwrites the destination without reading it, so a `NaN` or garbage left in a
@@ -30,6 +30,28 @@ internal interface DenseKernels {
 
     /** `y[yOffset + i] += alpha * x[xOffset + i]` for `i` in `0 until n`. */
     fun axpy(n: Int, alpha: Double, x: DoubleArray, xOffset: Int, y: DoubleArray, yOffset: Int)
+
+    /**
+     * Applies the Householder reflector `H = I - tau u u'` from the left to [count] columns of [c], as LAPACK `dlarf`
+     * does: `u` is an implied `1` followed by the [length] `- 1` values of [v] from [vOffset], and column `j` is the
+     * [length] values of [c] from `cOffset + j * stride`. Each column `x` becomes `x - w u`, where
+     * `w = tau * (x[0] + dot(length - 1, v, vOffset, x, 1))`: `x[0] -= w`, then the rest of `x` is updated as [axpy]
+     * with `alpha = -w` would update it (so not at all when `w` is zero). A `tau` of zero leaves [c] alone.
+     *
+     * Columns do not interact, so a column's bits do not depend on [count] or on which columns are reflected together.
+     * [v] may be the same array as [c] if the reflector does not overlap the columns. This is the trailing update of
+     * [HouseholderQr] and its `Q'` and `Q` products.
+     */
+    fun reflect(
+        length: Int,
+        tau: Double,
+        v: DoubleArray,
+        vOffset: Int,
+        c: DoubleArray,
+        cOffset: Int,
+        stride: Int,
+        count: Int,
+    )
 
     /**
      * `y = alpha * op(a) * x + beta * y`, where `op(a)` is `a'` when [transpose] is true. [x] has `op(a).columns`
@@ -67,7 +89,8 @@ internal var denseKernels: DenseKernels = PureKotlinDenseKernels()
  * column is computed by one coroutine in a fixed order, so the bits do not depend on the split. The coroutines
  * inherit the caller's dispatcher: the JVM and native engines run them on `Dispatchers.Default`, a test dispatcher
  * and the browser's single thread run them one after another. [gemm] with `transposeA` computes several output
- * columns per pass over `a`, each element still summed exactly as one [dot] would sum it.
+ * columns per pass over `a`, and [reflect] reflects several columns per pass over the reflector, each element still
+ * summed exactly as one [dot] would sum it.
  */
 internal class PureKotlinDenseKernels(private val workers: () -> Int = ::kinshipWorkerCount) : DenseKernels {
     override fun dot(n: Int, x: DoubleArray, xOffset: Int, y: DoubleArray, yOffset: Int): Double {
@@ -79,6 +102,138 @@ internal class PureKotlinDenseKernels(private val workers: () -> Int = ::kinship
     override fun axpy(n: Int, alpha: Double, x: DoubleArray, xOffset: Int, y: DoubleArray, yOffset: Int) {
         if (alpha == 0.0) return
         for (i in 0 until n) y[yOffset + i] += alpha * x[xOffset + i]
+    }
+
+    /**
+     * Reflects four columns per pass over [v] while that many are left, then two, then one. Each column's
+     * dot product has an accumulator of its own that starts at zero and adds its products from the top, as [dot] sums
+     * them, and each update is [axpy]'s; so the bits are those of one [dot] and one [axpy] per column, and blocking
+     * only decides which columns are in flight together. Independent sums hide the add latency that bounds a single
+     * [dot], and `v` is read once per pass rather than once per column.
+     */
+    override fun reflect(
+        length: Int,
+        tau: Double,
+        v: DoubleArray,
+        vOffset: Int,
+        c: DoubleArray,
+        cOffset: Int,
+        stride: Int,
+        count: Int,
+    ) {
+        require(length >= 1) { "length must be positive, got $length" }
+        require(count >= 0) { "count must not be negative, got $count" }
+        require(count <= 1 || stride >= length) { "stride $stride is shorter than the columns ($length)" }
+        if (tau == 0.0) return
+        val tail = length - 1
+        var offset = cOffset
+        var left = count
+        while (left >= 4) {
+            reflect4(tail, tau, v, vOffset, c, offset, stride)
+            offset += 4 * stride
+            left -= 4
+        }
+        if (left >= 2) {
+            reflect2(tail, tau, v, vOffset, c, offset, stride)
+            offset += 2 * stride
+            left -= 2
+        }
+        if (left == 1) {
+            val w = tau * (c[offset] + dot(tail, v, vOffset, c, offset + 1))
+            c[offset] -= w
+            axpy(tail, -w, v, vOffset, c, offset + 1)
+        }
+    }
+
+    /** [reflect] on the four columns from [offset], [stride] apart, each [tail] `+ 1` values long. */
+    private fun reflect4(
+        tail: Int,
+        tau: Double,
+        v: DoubleArray,
+        vOffset: Int,
+        c: DoubleArray,
+        offset: Int,
+        stride: Int,
+    ) {
+        val x0 = offset + 1
+        val x1 = x0 + stride
+        val x2 = x1 + stride
+        val x3 = x2 + stride
+        var s0 = 0.0
+        var s1 = 0.0
+        var s2 = 0.0
+        var s3 = 0.0
+        for (i in 0 until tail) {
+            val u = v[vOffset + i]
+            s0 += u * c[x0 + i]
+            s1 += u * c[x1 + i]
+            s2 += u * c[x2 + i]
+            s3 += u * c[x3 + i]
+        }
+        val w0 = tau * (c[x0 - 1] + s0)
+        val w1 = tau * (c[x1 - 1] + s1)
+        val w2 = tau * (c[x2 - 1] + s2)
+        val w3 = tau * (c[x3 - 1] + s3)
+        c[x0 - 1] -= w0
+        c[x1 - 1] -= w1
+        c[x2 - 1] -= w2
+        c[x3 - 1] -= w3
+        if (w0 != 0.0 && w1 != 0.0 && w2 != 0.0 && w3 != 0.0) {
+            val a0 = -w0
+            val a1 = -w1
+            val a2 = -w2
+            val a3 = -w3
+            for (i in 0 until tail) {
+                val u = v[vOffset + i]
+                c[x0 + i] += a0 * u
+                c[x1 + i] += a1 * u
+                c[x2 + i] += a2 * u
+                c[x3 + i] += a3 * u
+            }
+        } else {
+            // A zero w leaves its column alone, as axpy does; adding (-0.0 * u) would turn a -0.0 into 0.0.
+            axpy(tail, -w0, v, vOffset, c, x0)
+            axpy(tail, -w1, v, vOffset, c, x1)
+            axpy(tail, -w2, v, vOffset, c, x2)
+            axpy(tail, -w3, v, vOffset, c, x3)
+        }
+    }
+
+    /** [reflect] on the two columns from [offset], [stride] apart, each [tail] `+ 1` values long. */
+    private fun reflect2(
+        tail: Int,
+        tau: Double,
+        v: DoubleArray,
+        vOffset: Int,
+        c: DoubleArray,
+        offset: Int,
+        stride: Int,
+    ) {
+        val x0 = offset + 1
+        val x1 = x0 + stride
+        var s0 = 0.0
+        var s1 = 0.0
+        for (i in 0 until tail) {
+            val u = v[vOffset + i]
+            s0 += u * c[x0 + i]
+            s1 += u * c[x1 + i]
+        }
+        val w0 = tau * (c[x0 - 1] + s0)
+        val w1 = tau * (c[x1 - 1] + s1)
+        c[x0 - 1] -= w0
+        c[x1 - 1] -= w1
+        if (w0 != 0.0 && w1 != 0.0) {
+            val a0 = -w0
+            val a1 = -w1
+            for (i in 0 until tail) {
+                val u = v[vOffset + i]
+                c[x0 + i] += a0 * u
+                c[x1 + i] += a1 * u
+            }
+        } else {
+            axpy(tail, -w0, v, vOffset, c, x0)
+            axpy(tail, -w1, v, vOffset, c, x1)
+        }
     }
 
     override fun gemv(transpose: Boolean, a: DenseMatrix, alpha: Double, x: DoubleArray, beta: Double, y: DoubleArray) {
