@@ -147,6 +147,33 @@ class NullMixedModelTest {
     }
 
     @Test
+    fun aKinshipInsideTheFixedEffectsGivesAFlatLikelihoodWhoseRoundOffIsNotSearched() = runTest {
+        // An all-zero kinship and a constant one both lie in the intercept's column space, so P Z K Z' P = 0: the
+        // likelihood does not depend on delta and its derivatives are round-off. TASSEL 5's search refines every sign
+        // change of that round-off; with the zero kinship (H = delta I exactly, so d1 and d2 are both round-off) its
+        // Newton steps leave every bracket and the nested rescans ran for minutes before the flat grid ended the search.
+        val n = 40
+        val covariate = fixtures.gaussians(n, seed = 5)
+        val noise = fixtures.gaussians(n, seed = 6)
+        val y = DoubleArray(n) { 3.0 + 2.0 * covariate[it] + noise[it] }
+        val x = fixtures.design(n, covariate)
+        val ols = LinearModelFit.of(rawDesign(x, y))
+        for (value in listOf(0.0, 0.5)) {
+            val what = "kinship of $value"
+            val model = model(y, x, fixtures.kinship(Array(n) { DoubleArray(n) { value } }))
+            assertContains(model.flags, MixedModelFlag.FlatLikelihood, what)
+            assertTrue(model.search.flat, what)
+            // The grid alone decides: no bracket is refined, and the grid's best point is the answer.
+            assertEquals(emptyList(), model.search.refinements, what)
+            assertFalse(model.search.fromRefinement, what)
+            assertEquals(RemlSearch().gridPoints, model.search.evaluations, what)
+            assertEquals(model.search.grid[model.search.gridMaximum].delta, model.delta, what)
+            // P = M / sigma_e^2 for the OLS residual projection M: sigma_e^2 is determined, sigma_g^2 is not.
+            assertClose(ols.residualVariance, model.residualVariance, 1e-8, what)
+        }
+    }
+
+    @Test
     fun aSingularSemidefiniteKinshipFitsAndRecordsTassel5sBend() = runTest {
         // Rank 8 of 30: TASSEL 5 bends it (its smallest eigenvalue is zero), the default validation accepts it.
         val values = fixtures.markerKinship(30, 8, seed = 7)
