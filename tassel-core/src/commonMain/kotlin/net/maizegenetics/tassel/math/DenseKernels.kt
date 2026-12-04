@@ -66,7 +66,8 @@ internal var denseKernels: DenseKernels = PureKotlinDenseKernels()
  * Plain Kotlin kernels. [gemm] and [syrk] split the columns of the result across up to `workers()` coroutines; each
  * column is computed by one coroutine in a fixed order, so the bits do not depend on the split. The coroutines
  * inherit the caller's dispatcher: the JVM and native engines run them on `Dispatchers.Default`, a test dispatcher
- * and the browser's single thread run them one after another.
+ * and the browser's single thread run them one after another. [gemm] with `transposeA` computes several output
+ * columns per pass over `a`, each element still summed exactly as one [dot] would sum it.
  */
 internal class PureKotlinDenseKernels(private val workers: () -> Int = ::kinshipWorkerCount) : DenseKernels {
     override fun dot(n: Int, x: DoubleArray, xOffset: Int, y: DoubleArray, yOffset: Int): Double {
@@ -109,25 +110,126 @@ internal class PureKotlinDenseKernels(private val workers: () -> Int = ::kinship
         require(k == kb) { "inner dimensions differ: op(a) has $k columns, op(b) has $kb rows" }
         require(c.rows == m && c.columns == n) { "c is ${c.rows} x ${c.columns}, expected $m x $n" }
         val bands = evenBands(n, workers())
+        if (transposeA) {
+            runBands(bands) { columns -> transposedProduct(transposeB, alpha, a, b, beta, c, columns) }
+            return
+        }
         runBands(bands) { columns ->
-            val gathered = if (transposeA) DoubleArray(k) else DoubleArray(0)
             for (j in columns) {
                 val out = j * m
                 scale(c.data, out, m, beta)
-                if (transposeA) {
-                    // c[i, j] += alpha * a[:, i] . op(b)[:, j]; gather op(b)[:, j] so it is contiguous.
-                    for (l in 0 until k) {
-                        gathered[l] =
-                            if (transposeB) b.data[l * b.rows + j] else b.data[j * b.rows + l]
-                    }
-                    for (i in 0 until m) c.data[out + i] += alpha * dot(k, a.data, i * a.rows, gathered, 0)
-                } else {
-                    for (l in 0 until k) {
-                        val scalar = alpha * (if (transposeB) b.data[l * b.rows + j] else b.data[j * b.rows + l])
-                        axpy(m, scalar, a.data, l * a.rows, c.data, out)
-                    }
+                for (l in 0 until k) {
+                    val scalar = alpha * (if (transposeB) b.data[l * b.rows + j] else b.data[j * b.rows + l])
+                    axpy(m, scalar, a.data, l * a.rows, c.data, out)
                 }
             }
+        }
+    }
+
+    /**
+     * Columns [columns] of `c = alpha * a' * op(b) + beta * c`, the product that rotates marker columns by `U'`.
+     *
+     * Each element is `c[i, j]` after [scale] by `beta`, plus `alpha * s`, where `s` is the dot product of `a[:, i]`
+     * and `op(b)[:, j]` summed in one accumulator from `l = 0` up, exactly as [dot] sums it; so the bits are those of
+     * an element-by-element product, and blocking only decides which elements are in flight together. [PANEL] columns of
+     * `op(b)` are copied side by side into a panel, and [panelDots] walks two columns of `a` down it at once: eight
+     * independent sums hide the add latency that bounds a single [dot], and `a` is read once per panel rather than
+     * once per output column. A last panel narrower than [PANEL] is padded with zeros whose sums are thrown away.
+     */
+    private fun transposedProduct(
+        transposeB: Boolean,
+        alpha: Double,
+        a: DenseMatrix,
+        b: DenseMatrix,
+        beta: Double,
+        c: DenseMatrix,
+        columns: IntRange,
+    ) {
+        val m = a.columns
+        val k = a.rows
+        val panel = DoubleArray(k * PANEL)
+        var first = columns.first
+        while (first <= columns.last) {
+            val width = minOf(PANEL, columns.last + 1 - first)
+            for (r in 0 until PANEL) {
+                val j = first + r
+                if (r < width) {
+                    scale(c.data, j * m, m, beta)
+                    if (transposeB) {
+                        for (l in 0 until k) panel[l * PANEL + r] = b.data[l * b.rows + j]
+                    } else {
+                        for (l in 0 until k) panel[l * PANEL + r] = b.data[j * b.rows + l]
+                    }
+                } else {
+                    for (l in 0 until k) panel[l * PANEL + r] = 0.0
+                }
+            }
+            // An odd last column of a is paired with itself and written once.
+            for (i in 0 until m step 2) {
+                panelDots(k, a.data, i, if (i + 1 < m) i + 1 else i, panel, alpha, c.data, first * m, m, width)
+            }
+            first += width
+        }
+    }
+
+    /**
+     * Adds `alpha * (a[:, i0] . panel[:, r])` to `c[i0, j + r]`, and the same for [i1], for `r` in `0 until width`,
+     * where [out] is the offset of column `j` in [c] (columns of [m] values) and `a` has [k] rows. Each of the eight
+     * sums starts at zero and adds its products in order of `l`, as [dot] does.
+     */
+    private fun panelDots(
+        k: Int,
+        a: DoubleArray,
+        i0: Int,
+        i1: Int,
+        panel: DoubleArray,
+        alpha: Double,
+        c: DoubleArray,
+        out: Int,
+        m: Int,
+        width: Int,
+    ) {
+        val x0Offset = i0 * k
+        val x1Offset = i1 * k
+        var s00 = 0.0
+        var s01 = 0.0
+        var s02 = 0.0
+        var s03 = 0.0
+        var s10 = 0.0
+        var s11 = 0.0
+        var s12 = 0.0
+        var s13 = 0.0
+        for (l in 0 until k) {
+            val x0 = a[x0Offset + l]
+            val x1 = a[x1Offset + l]
+            val p = l * PANEL
+            val y0 = panel[p]
+            val y1 = panel[p + 1]
+            val y2 = panel[p + 2]
+            val y3 = panel[p + 3]
+            s00 += x0 * y0
+            s01 += x0 * y1
+            s02 += x0 * y2
+            s03 += x0 * y3
+            s10 += x1 * y0
+            s11 += x1 * y1
+            s12 += x1 * y2
+            s13 += x1 * y3
+        }
+        val pair = i1 != i0
+        c[out + i0] += alpha * s00
+        if (pair) c[out + i1] += alpha * s10
+        if (width > 1) {
+            c[out + m + i0] += alpha * s01
+            if (pair) c[out + m + i1] += alpha * s11
+        }
+        if (width > 2) {
+            c[out + 2 * m + i0] += alpha * s02
+            if (pair) c[out + 2 * m + i1] += alpha * s12
+        }
+        if (width > 3) {
+            c[out + 3 * m + i0] += alpha * s03
+            if (pair) c[out + 3 * m + i1] += alpha * s13
         }
     }
 
@@ -167,6 +269,9 @@ internal class PureKotlinDenseKernels(private val workers: () -> Int = ::kinship
         coroutineScope { bands.map { band -> async { body(band) } }.awaitAll() }
     }
 }
+
+/** Columns of `op(b)` that [PureKotlinDenseKernels.gemm] with `transposeA` carries through one pass over `a`. */
+private const val PANEL: Int = 4
 
 /** Splits `0 until count` into at most [workers] contiguous bands of nearly equal size, in order. */
 internal fun evenBands(count: Int, workers: Int): List<IntRange> {

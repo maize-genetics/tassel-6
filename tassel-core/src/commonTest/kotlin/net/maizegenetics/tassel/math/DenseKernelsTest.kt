@@ -1,7 +1,11 @@
 package net.maizegenetics.tassel.math
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.runTest
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -124,6 +128,41 @@ class DenseKernelsTest {
     }
 
     @Test
+    fun transposedGemmIsBitIdenticalToOneDotPerElement() = runTest {
+        val random = Random(185)
+        val fixed = listOf(Triple(0, 3, 5), Triple(3, 0, 5), Triple(1, 1, 1), Triple(1, 9, 3), Triple(2, 5, 4))
+        val shapes = fixed + List(40) { Triple(random.nextInt(1, 40), random.nextInt(1, 200), random.nextInt(1, 30)) }
+        val scalars = listOf(1.0 to 0.0, -1.5 to 0.5, 0.75 to 1.0, -2.0 to -0.0)
+        var orderMatters = false
+        for ((index, shape) in shapes.withIndex()) {
+            val (m, k, n) = shape
+            val transposeB = index % 2 == 1
+            val (alpha, beta) = scalars[index % scalars.size]
+            val a = spread(k, m, random)
+            val b = if (transposeB) spread(n, k, random) else spread(k, n, random)
+            // beta = 0 must overwrite without reading, so start from garbage there.
+            val start = if (beta == 0.0) DenseMatrix(m, n, DoubleArray(m * n) { Double.NaN }) else spread(m, n, random)
+            val expected = start.copy().also { dotByDotTransposedGemm(transposeB, alpha, a, b, beta, it) }
+            for (workers in listOf(1, 2, 5, 64)) {
+                val actual = start.copy()
+                PureKotlinDenseKernels { workers }.gemm(true, transposeB, alpha, a, b, beta, actual)
+                assertContentEquals(
+                    expected.data.map { it.toRawBits() },
+                    actual.data.map { it.toRawBits() },
+                    "m=$m k=$k n=$n B'=$transposeB alpha=$alpha beta=$beta workers=$workers",
+                )
+            }
+            // The data must be able to tell summation orders apart, or bit equality would prove little.
+            if (!transposeB && m > 0 && n > 0) {
+                var reversed = 0.0
+                for (l in k - 1 downTo 0) reversed += a[l, 0] * b[l, 0]
+                if (reversed != kernels.dot(k, a.data, 0, b.data, 0)) orderMatters = true
+            }
+        }
+        assertTrue(orderMatters, "no shape's sums depend on their order")
+    }
+
+    @Test
     fun evenBandsCoverEveryIndexOnceInOrder() {
         for (count in listOf(0, 1, 5, 10, 101)) {
             for (workers in listOf(1, 2, 3, 8, 200)) {
@@ -149,6 +188,19 @@ class DenseKernelsTest {
         assertTrue(denseKernels is PureKotlinDenseKernels)
     }
 
+    /** Values over forty binary orders of magnitude, a fifth of them signed zeros, so rounding depends on order. */
+    private fun spread(rows: Int, columns: Int, random: Random): DenseMatrix = DenseMatrix(
+        rows,
+        columns,
+        DoubleArray(rows * columns) {
+            when (random.nextInt(10)) {
+                0 -> 0.0
+                1 -> -0.0
+                else -> random.nextDouble(-1.0, 1.0) * 2.0.pow(random.nextInt(-20, 21))
+            }
+        },
+    )
+
     private fun random(rows: Int, columns: Int, seed: Int): DenseMatrix {
         val random = Random(seed)
         return DenseMatrix(rows, columns, DoubleArray(rows * columns) { random.nextDouble(-1.0, 1.0) })
@@ -159,5 +211,44 @@ class DenseKernelsTest {
             abs(expected - actual) <= 1e-12 * maxOf(1.0, abs(expected)),
             "$message expected $expected got $actual",
         )
+    }
+}
+
+/**
+ * [PureKotlinDenseKernels.gemm] with `transposeA` as it was before its panels: every element of
+ * `c = alpha * a' * op(b) + beta * c` is one [PureKotlinDenseKernels.dot] of `a[:, i]` and the gathered
+ * `op(b)[:, j]`, added to `c[i, j]` after `c`'s column is scaled, with the columns split across [workers] the same
+ * way. The bit-identity oracle for the panels, and the "before" of `DenseKernelsBenchmarkTest`.
+ */
+internal suspend fun dotByDotTransposedGemm(
+    transposeB: Boolean,
+    alpha: Double,
+    a: DenseMatrix,
+    b: DenseMatrix,
+    beta: Double,
+    c: DenseMatrix,
+    workers: Int = 1,
+) {
+    val m = a.columns
+    val k = a.rows
+    val dots = PureKotlinDenseKernels { 1 }
+    coroutineScope {
+        evenBands(c.columns, workers).map { columns ->
+            async {
+                val gathered = DoubleArray(k)
+                for (j in columns) {
+                    val out = j * m
+                    if (beta == 0.0) {
+                        c.data.fill(0.0, out, out + m)
+                    } else if (beta != 1.0) {
+                        for (i in out until out + m) c.data[i] *= beta
+                    }
+                    for (l in 0 until k) {
+                        gathered[l] = if (transposeB) b.data[l * b.rows + j] else b.data[j * b.rows + l]
+                    }
+                    for (i in 0 until m) c.data[out + i] += alpha * dots.dot(k, a.data, i * a.rows, gathered, 0)
+                }
+            }
+        }.awaitAll()
     }
 }
