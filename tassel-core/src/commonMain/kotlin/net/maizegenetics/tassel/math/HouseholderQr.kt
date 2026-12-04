@@ -53,6 +53,12 @@ class HouseholderQr private constructor(
     /** `permutation[k]` is the original index of the column in position `k` of `R`. A copy. */
     fun permutation(): IntArray = permutation.copyOf()
 
+    /** The factor as stored, `R` on and above the diagonal and the reflectors below it. A copy, for tests. */
+    internal fun rawFactor(): DoubleArray = factor.data.copyOf()
+
+    /** The reflectors' `tau`, one per reflector. A copy, for tests. */
+    internal fun rawTau(): DoubleArray = tau.copyOf()
+
     /** The diagonal of `R`, `min(rows, columns)` values; their magnitudes fall off with the pivoted rank. A copy. */
     val rDiagonal: DoubleArray
         get() = DoubleArray(reflectors) { factor.data[it * rows + it] }
@@ -83,10 +89,15 @@ class HouseholderQr private constructor(
         applyQt(b, 0)
     }
 
-    /** Replaces every column of [b], which has [rows] rows, with `Q'` times it. */
+    /**
+     * Replaces every column of [b], which has [rows] rows, with `Q'` times it. Columns are rotated [RHS_PANEL] at a
+     * time, each reflector applied to all of them before the next, with the same bits as one column at a time.
+     */
     fun applyQt(b: DenseMatrix) {
         require(b.rows == rows) { "b has ${b.rows} rows, expected $rows" }
-        for (c in 0 until b.columns) applyQt(b.data, c * rows)
+        for (first in 0 until b.columns step RHS_PANEL) {
+            applyQt(b.data, first * rows, min(RHS_PANEL, b.columns - first))
+        }
     }
 
     /** Replaces [b], a vector of [rows] values, with `Q b`. */
@@ -95,10 +106,12 @@ class HouseholderQr private constructor(
         applyQ(b, 0)
     }
 
-    /** Replaces every column of [b], which has [rows] rows, with `Q` times it. */
+    /** Replaces every column of [b], which has [rows] rows, with `Q` times it, [RHS_PANEL] columns at a time. */
     fun applyQ(b: DenseMatrix) {
         require(b.rows == rows) { "b has ${b.rows} rows, expected $rows" }
-        for (c in 0 until b.columns) applyQ(b.data, c * rows)
+        for (first in 0 until b.columns step RHS_PANEL) {
+            applyQ(b.data, first * rows, min(RHS_PANEL, b.columns - first))
+        }
     }
 
     /**
@@ -310,23 +323,21 @@ class HouseholderQr private constructor(
         return norms
     }
 
-    private fun applyQt(b: DoubleArray, offset: Int) {
-        for (k in 0 until reflectors) reflect(k, b, offset)
-    }
-
-    private fun applyQ(b: DoubleArray, offset: Int) {
-        for (k in reflectors - 1 downTo 0) reflect(k, b, offset)
-    }
-
-    /** `b = H_k b` for the `k`-th reflector, on the vector starting at [offset] in [b]. */
-    private fun reflect(k: Int, b: DoubleArray, offset: Int) {
-        val t = tau[k]
-        if (t == 0.0) return
-        val tail = rows - k - 1
+    /** `Q'` times the [count] columns of [rows] values starting at [offset] in [b]. */
+    private fun applyQt(b: DoubleArray, offset: Int, count: Int = 1) {
         val kernels = denseKernels
-        val w = t * (b[offset + k] + kernels.dot(tail, factor.data, k * rows + k + 1, b, offset + k + 1))
-        b[offset + k] -= w
-        kernels.axpy(tail, -w, factor.data, k * rows + k + 1, b, offset + k + 1)
+        for (k in 0 until reflectors) reflect(kernels, k, b, offset, count)
+    }
+
+    /** `Q` times the [count] columns of [rows] values starting at [offset] in [b]. */
+    private fun applyQ(b: DoubleArray, offset: Int, count: Int = 1) {
+        val kernels = denseKernels
+        for (k in reflectors - 1 downTo 0) reflect(kernels, k, b, offset, count)
+    }
+
+    /** `b = H_k b` for the `k`-th reflector, on the [count] columns of [rows] values starting at [offset] in [b]. */
+    private fun reflect(kernels: DenseKernels, k: Int, b: DoubleArray, offset: Int, count: Int) {
+        kernels.reflect(rows - k, tau[k], factor.data, k * rows + k + 1, b, offset + k, rows, count)
     }
 
     companion object {
@@ -338,6 +349,10 @@ class HouseholderQr private constructor(
 
         // sqrt(EPSILON): below this a downdated column norm has lost about half its digits and is recomputed.
         private const val RECOMPUTE_THRESHOLD = 1.4901161193847656E-8
+
+        // Right-hand-side columns applyQt and applyQ carry through the reflectors together: enough for the kernel's
+        // blocks, few enough (64 KB at 1,000 rows) to stay in cache while every reflector passes over them.
+        private const val RHS_PANEL = 8
 
         /**
          * Factors [matrix], leaving it untouched. With [pivot] true (the default) columns are pivoted by remaining
@@ -397,15 +412,12 @@ class HouseholderQr private constructor(
                     data[k * m + k] = beta
                 }
 
-                // Apply it to the trailing columns and downdate their norms.
-                for (j in k + 1 until n) {
-                    val t = tau[k]
-                    if (t != 0.0) {
-                        val w = t * (data[j * m + k] + kernels.dot(tail, data, k * m + k + 1, data, j * m + k + 1))
-                        data[j * m + k] -= w
-                        kernels.axpy(tail, -w, data, k * m + k + 1, data, j * m + k + 1)
-                    }
-                    if (pivot && current[j] != 0.0) {
+                // Apply it to the trailing columns, several per pass (each column's bits are those of one at a time),
+                // then downdate their norms in column order.
+                kernels.reflect(m - k, tau[k], data, k * m + k + 1, data, (k + 1) * m + k, m, n - k - 1)
+                if (pivot) {
+                    for (j in k + 1 until n) {
+                        if (current[j] == 0.0) continue
                         val ratio = abs(data[j * m + k]) / current[j]
                         val remaining = max(0.0, 1.0 - ratio * ratio)
                         val drift = current[j] / original[j]
