@@ -83,6 +83,10 @@ internal class CompressedNullModel(
  * eigendecomposition does not converge on and has no row for it either. Under [MlmCompression.Custom] a failed fit is
  * the trait's failure.
  *
+ * A compressed fit costs `O(g^3)` for `g` groups, not the `O(n^3)` of a decomposition of `Z K Z'`
+ * ([net.maizegenetics.tassel.stats.mixed.GroupedSpectrum]), and only the kept model's `n x n` eigenbasis, which the
+ * marker tests use, is formed, with [progress].
+ *
  * @throws IllegalArgumentException when [MlmCompression.Custom] leaves fewer than 2 groups of [incidence]'s taxa
  *
  * Taxa are clustered in [clusterOrder]'s order of their names when given (UPGMA ties depend on it), else in the order
@@ -112,12 +116,9 @@ internal suspend fun compressedNullModel(
                 "confounded with the mean, so at most ${taxa / 1.5} taxa per group are usable"
         }
         val compressed = incidence.compress(tree.groups(count))
-        return CompressedNullModel(
-            compressed,
-            NullMixedModel.fit(design, compressed, options, progress),
-            emptyList(),
-            0,
-        )
+        val fit = NullMixedModel.fit(design, compressed, options, progress)
+        if (fit is NullModelFit.Success) fit.model.prepareRotation(progress)
+        return CompressedNullModel(compressed, fit, emptyList(), 0)
     }
 
     var best: NullModelFit.Success = uncompressed
@@ -153,6 +154,7 @@ internal suspend fun compressedNullModel(
         }
     }
     progress.report(counts.size, counts.size, "Compressing kinship")
+    best.model.prepareRotation(progress)
     return CompressedNullModel(bestIncidence, best, levels, failed)
 }
 
