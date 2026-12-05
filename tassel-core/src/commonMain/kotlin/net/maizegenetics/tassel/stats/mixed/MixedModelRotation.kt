@@ -14,20 +14,34 @@ import kotlin.math.sqrt
  * ([whitener]). One decomposition serves the null model, every P3D marker test, and per-marker re-estimation.
  *
  * Eigenvalues are largest first and may include round-off below zero (or, for a kinship accepted with a loosened
- * tolerance, genuinely negative values); the covariance is positive definite only for `delta > -min(lambda)`.
+ * tolerance, genuinely negative values); the covariance is positive definite only for `delta > -min(lambda)`. A
+ * compressed kinship's basis comes from its groups ([GroupedSpectrum]), with the zero eigenvalues exact.
  */
-class MixedModelRotation internal constructor(private val eigen: SymmetricEigenDecomposition) {
+class MixedModelRotation internal constructor(
+    private val values: DoubleArray,
     /** `U`, the eigenvectors as columns (no copy): row `i` of `U` is `U' e_i`, the rotated indicator of observation `i`. */
-    internal val vectors: DenseMatrix = eigen.vectorMatrix()
+    internal val vectors: DenseMatrix,
+) {
+    init {
+        require(vectors.rows == values.size && vectors.columns == values.size) {
+            "${values.size} eigenvalues for ${vectors.rows} x ${vectors.columns} eigenvectors"
+        }
+    }
+
+    /** The eigenbasis [eigen] found, sharing its storage. */
+    internal constructor(eigen: SymmetricEigenDecomposition) : this(eigen.eigenvalues(), eigen.vectorMatrix())
 
     /** Number of observations. */
-    val size: Int get() = eigen.size
+    val size: Int get() = values.size
 
     /** Eigenvalue [index] of `Z K Z'`, counting from the largest. */
-    fun eigenvalue(index: Int): Double = eigen.eigenvalue(index)
+    fun eigenvalue(index: Int): Double {
+        require(index in values.indices) { "index $index is outside 0 until $size" }
+        return values[index]
+    }
 
     /** A copy of the eigenvalues of `Z K Z'`, largest first. */
-    fun eigenvalues(): DoubleArray = eigen.eigenvalues()
+    fun eigenvalues(): DoubleArray = values.copyOf()
 
     /** `U' vector`, as a new array. [vector] holds one value per observation. */
     fun rotate(vector: DoubleArray): DoubleArray {

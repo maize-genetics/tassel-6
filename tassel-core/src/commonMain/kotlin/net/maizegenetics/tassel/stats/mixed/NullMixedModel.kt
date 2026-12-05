@@ -157,7 +157,6 @@ sealed interface NullModelFit {
  * @property flags conditions the fit carries, empty for an interior optimum on a positive-semidefinite kinship
  * @property search how the REML search went
  * @property kinship the kinship's validation, scale, and spectrum
- * @property rotation the eigenbasis of `Z K Z'`
  * @see net.maizegenetics.stats.EMMA.EMMAforDoubleMatrix
  * @see net.maizegenetics.analysis.association.CompressedMLMusingDoubleMatrix
  */
@@ -175,9 +174,16 @@ class NullMixedModel internal constructor(
     val flags: Set<MixedModelFlag>,
     val search: RemlDiagnostics,
     val kinship: KinshipDiagnostics,
-    val rotation: MixedModelRotation,
+    private val dense: MixedModelRotation?,
+    private val grouped: GroupedSpectrum?,
     private val likelihood: RestrictedLikelihood,
 ) {
+    /**
+     * The eigenbasis of `Z K Z'`. A compressed kinship's is formed from its groups on first use ([GroupedSpectrum]),
+     * so a model that is only compared (one `Optimum` level of many) never forms its `n x n` basis.
+     */
+    val rotation: MixedModelRotation get() = dense ?: grouped!!.rotation
+
     /** `n - q`. */
     val residualDegreesOfFreedom: Int get() = observations - rank
 
@@ -191,8 +197,19 @@ class NullMixedModel internal constructor(
      */
     fun logLikelihoodAt(delta: Double): Double = likelihood.logLikelihood(likelihood.evaluate(delta))
 
+    /**
+     * Forms [rotation] now if it is not formed yet, reporting the decomposition to [progress] (the first use of
+     * [rotation] would form it without progress or a chance to cancel). Nothing to do for an uncompressed kinship.
+     */
+    internal suspend fun prepareRotation(progress: ProgressReporter) {
+        grouped?.prepare { fraction ->
+            progress.report((fraction * PROGRESS_UNITS).toLong(), PROGRESS_UNITS, DECOMPOSING)
+        }
+    }
+
     companion object {
         private const val PROGRESS_UNITS = 1000L
+        private const val DECOMPOSING = "Decomposing kinship matrix"
 
         /** Below this TASSEL 5's EMMA adds a bend to `Z K Z'`; see [KinshipDiagnostics.tassel5Bend]. */
         private const val TASSEL5_BEND_THRESHOLD = 0.01
@@ -225,7 +242,9 @@ class NullMixedModel internal constructor(
          * The kinship over the random effect's levels (the taxa, or the groups of a compressed [kinship]) is validated
          * first (ADR-0026) and `Z K Z'` is decomposed once, which is the `O(n^3)` step and reports [progress]; a
          * [ProgressReporter] that throws a cancellation exception stops it. When `Z` is the identity `Z K Z'` is `K`, so
-         * the validation reuses that decomposition. Everything after it is `O(n p^2)` per likelihood evaluation.
+         * the validation reuses that decomposition. A compressed kinship's `g` groups give the spectrum of `Z K Z'` in
+         * `O(g^3 + n p)` instead ([GroupedSpectrum]), and its `n x n` eigenbasis is formed only when [rotation] is
+         * used. Everything after it is `O(n p^2)` per likelihood evaluation.
          *
          * Failures (non-finite data, an invalid kinship, no residual degrees of freedom, no residual variance, no finite
          * likelihood) come back as [NullModelFit.Failure], never as an exception.
@@ -276,28 +295,43 @@ class NullMixedModel internal constructor(
                 report = KinshipValidation.check(size, options.kinshipTolerance, progress, element)
                 if (!report.isValid) return failure(NullModelFailure.InvalidKinship(report))
             }
-            val eigen = SymmetricEigenDecomposition.of(n, { fraction ->
-                progress.report((fraction * PROGRESS_UNITS).toLong(), PROGRESS_UNITS, "Decomposing kinship matrix")
-            }) { row, column -> kinship.covariance(row, column) }
-            val lambda = eigen.eigenvalues()
-            if (report == null) {
-                report = KinshipValidation.report(size, options.kinshipTolerance, entries, lambda)
-                if (!report.isValid) return failure(NullModelFailure.InvalidKinship(report))
+            val decomposing: suspend (Double) -> Unit = { fraction ->
+                progress.report((fraction * PROGRESS_UNITS).toLong(), PROGRESS_UNITS, DECOMPOSING)
             }
-
-            progress.report(0, 1, "Estimating variance components")
-            val rotation = MixedModelRotation(eigen)
             val basic = DenseMatrix(n, alias.rank)
             alias.kept.forEachIndexed { target, source ->
                 fixedEffects.data.copyInto(basic.data, target * n, source * n, source * n + n)
             }
-            val likelihood = RestrictedLikelihood(lambda, rotation.rotate(response), rotation.rotate(basic))
+            val lambda: DoubleArray
+            var dense: MixedModelRotation? = null
+            var grouped: GroupedSpectrum? = null
+            val likelihood: RestrictedLikelihood
+            if (kinship.isCompressed) {
+                val spectrum = GroupedSpectrum.of(kinship, response, basic, decomposing)
+                progress.report(0, 1, "Estimating variance components")
+                lambda = spectrum.eigenvalues
+                grouped = spectrum
+                likelihood = RestrictedLikelihood(lambda, spectrum.response, spectrum.design)
+            } else {
+                val eigen = SymmetricEigenDecomposition.of(n, decomposing) { row, column ->
+                    kinship.covariance(row, column)
+                }
+                lambda = eigen.eigenvalues()
+                if (report == null) {
+                    report = KinshipValidation.report(size, options.kinshipTolerance, entries, lambda)
+                    if (!report.isValid) return failure(NullModelFailure.InvalidKinship(report))
+                }
+                progress.report(0, 1, "Estimating variance components")
+                val rotation = MixedModelRotation(eigen)
+                dense = rotation
+                likelihood = RestrictedLikelihood(lambda, rotation.rotate(response), rotation.rotate(basic))
+            }
             val responseNorm = sqrt(response.sumOf { it * it })
             if (likelihood.olsResidualNorm <= ZERO_RESIDUAL * responseNorm) {
                 return failure(NullModelFailure.ZeroResidualVariance(likelihood.olsResidualNorm, responseNorm))
             }
 
-            val validated = report
+            val validated = checkNotNull(report) { "the kinship was not validated" }
             val indefinite = validated.minEigenvalue!! <
                 -KinshipValidation.DEFAULT_TOLERANCE * max(validated.maxEigenvalue!!, 0.0)
             val estimate = RemlEstimate.of(likelihood, options.search, indefinite)
@@ -335,7 +369,8 @@ class NullMixedModel internal constructor(
                     flags = estimate.flags,
                     search = estimate.search,
                     kinship = kinshipDiagnostics,
-                    rotation = rotation,
+                    dense = dense,
+                    grouped = grouped,
                     likelihood = likelihood,
                 ),
             )
