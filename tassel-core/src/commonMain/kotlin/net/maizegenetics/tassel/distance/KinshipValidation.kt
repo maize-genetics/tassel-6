@@ -97,9 +97,9 @@ object KinshipValidation {
 
         var eigenvalues: DoubleArray? = null
         if (entries.problems.isEmpty() && size > 0) {
-            eigenvalues = SymmetricEigenDecomposition.of(size, { fraction ->
+            eigenvalues = SymmetricEigenDecomposition.eigenvalues(size, { fraction ->
                 progress.report((fraction * PROGRESS_UNITS).toLong(), PROGRESS_UNITS, "Checking kinship matrix")
-            }, element).eigenvalues()
+            }, element)
         }
         progress.report(1, 1, "Checking kinship matrix")
         return report(size, tolerance, entries, eigenvalues)

@@ -1,11 +1,13 @@
 package net.maizegenetics.tassel.math
 
+import kotlinx.coroutines.test.runTest
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sqrt
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -77,6 +79,44 @@ class SymmetricEigenDecompositionTest {
         }
         assertTrue(orthogonality < 1e-13, "V' V - I: $orthogonality")
         assertTrue(residual < 1e-12, "A V - V L: $residual")
+    }
+
+    /**
+     * [SymmetricEigenDecomposition.eigenvalues] and [SymmetricEigenDecomposition.project] skip `V` but keep [of]'s
+     * eigenvalues bit for bit, and the projection is `V' B` up to the sign of each row, on random matrices, a
+     * block-constant one (a large zero eigenspace, as a compressed kinship's `Z K Z'` has), a diagonal one, and 1 x 1.
+     */
+    @Test
+    fun eigenvaluesAndProjectionsSkipTheVectorsButAgreeWithThem() = runTest {
+        val random = Random(206)
+        val block = IntArray(40) { random.nextInt(3) }
+        val cases = listOf(
+            symmetricMatrix(1, random),
+            symmetricMatrix(2, random),
+            symmetricMatrix(30, random),
+            gramMatrix(randomMatrix(25, 5, random)),
+            Array(40) { r -> DoubleArray(40) { c -> 1.0 + block[r] * block[c] } },
+            Array(6) { r -> DoubleArray(6) { c -> if (r == c) r % 3 - 1.0 else 0.0 } },
+        )
+        for (a in cases) {
+            val n = a.size
+            val element = { row: Int, column: Int -> a[row][column] }
+            val eigen = SymmetricEigenDecomposition.of(n, element)
+            assertContentEquals(
+                eigen.eigenvalues(),
+                SymmetricEigenDecomposition.eigenvalues(n, null, element),
+                "n = $n",
+            )
+            val b = DenseMatrix(n, 3, DoubleArray(n * 3) { random.nextDouble(-1.0, 1.0) })
+            val projection = SymmetricEigenDecomposition.project(n, b, null, element)
+            assertContentEquals(eigen.eigenvalues(), projection.values, "n = $n")
+            for (j in 0 until n) {
+                val expected = DoubleArray(3) { c -> (0 until n).sumOf { eigen[it, j] * b[it, c] } }
+                val actual = DoubleArray(3) { projection.projected[j, it] }
+                val sign = if ((0 until 3).sumOf { expected[it] * actual[it] } < 0.0) -1.0 else 1.0
+                for (c in 0 until 3) assertEquals(expected[c], sign * actual[c], 1e-12 * n, "n = $n: ($j, $c)")
+            }
+        }
     }
 
     @Test
