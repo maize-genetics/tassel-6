@@ -22,41 +22,60 @@ internal data class AssociationSummary(
  *
  * Read-only; make one with [AssociationTableBuilder]. Rows are in the order they were appended, which for a scan is
  * (trait, marker) order; reports write them trait by trait.
+ *
+ * The type is public because it is what `glm` and `mlm` return; a front end writes it through [reportParts], and its
+ * columns stay internal until a front end needs them (tassel-6#200).
  */
-internal class AssociationTable internal constructor(
+class AssociationTable internal constructor(
     private val columns: RecordColumns,
     private val effectColumns: EffectColumns,
     private val strings: StringDictionary,
-    val provenance: AnalysisProvenance,
-    val summary: AssociationSummary,
+    internal val provenance: AnalysisProvenance,
+    internal val summary: AssociationSummary,
     private val reservedTraits: List<String> = emptyList(),
     /** For MLM, each trait's null model (or why it failed), in trait order; empty for GLM. */
-    val mixedModels: List<MixedModelSummary> = emptyList(),
+    internal val mixedModels: List<MixedModelSummary> = emptyList(),
 ) {
+    /**
+     * What a front end should tell the user about the run (tassel-6#200): each trait whose MLM null model failed, with
+     * the reason, or else how many tests failed. TASSEL 5's reports have no row for a failed test; the modern report
+     * lists each one with its reason.
+     */
+    val warnings: List<String>
+        get() = buildList {
+            for (model in mixedModels) model.failure?.let { add("${provenance.operation}: ${model.trait}: $it") }
+            if (isEmpty() && summary.failed > 0) {
+                add(
+                    "${provenance.operation}: ${summary.failed} tests failed; the modern report (report = modern or " +
+                        "both) gives each reason",
+                )
+            }
+        }
+
     /** Number of records. */
-    val size: Int get() = columns.size
+    internal val size: Int get() = columns.size
 
     /** Number of effect rows. */
-    val effectCount: Int get() = effectColumns.size
+    internal val effectCount: Int get() = effectColumns.size
 
     /** Record [index], rebuilt from the columns. */
-    operator fun get(index: Int): AssociationRecord {
+    internal operator fun get(index: Int): AssociationRecord {
         require(index in 0 until size) { "Record $index of $size" }
         return columns.record(index, strings)
     }
 
     /** Effect row [index], rebuilt from the columns. */
-    fun effect(index: Int): AssociationEffect {
+    internal fun effect(index: Int): AssociationEffect {
         require(index in 0 until effectCount) { "Effect $index of $effectCount" }
         return effectColumns.effect(index, strings)
     }
 
-    val records: Sequence<AssociationRecord> get() = (0 until size).asSequence().map { get(it) }
+    internal val records: Sequence<AssociationRecord> get() = (0 until size).asSequence().map { get(it) }
 
-    val effects: Sequence<AssociationEffect> get() = (0 until effectCount).asSequence().map { effect(it) }
+    internal val effects: Sequence<AssociationEffect> get() = (0 until effectCount).asSequence().map { effect(it) }
 
     /** Traits in the order reserved by the analysis, then in order of first appearance. */
-    val traits: List<String> by lazy {
+    internal val traits: List<String> by lazy {
         val seen = LinkedHashSet<Int>()
         for (trait in reservedTraits) seen.add(strings.code(trait))
         for (row in 0 until size) seen.add(columns.traitCode(row))
@@ -65,10 +84,10 @@ internal class AssociationTable internal constructor(
     }
 
     /** Record rows trait by trait (TASSEL 5's report order), each trait in append order. */
-    fun recordOrder(): IntArray = traitMajor(size) { columns.traitCode(it) }
+    internal fun recordOrder(): IntArray = traitMajor(size) { columns.traitCode(it) }
 
     /** Effect rows trait by trait, each trait in append order. */
-    fun effectOrder(): IntArray = traitMajor(effectCount) { effectColumns.traitCode(it) }
+    internal fun effectOrder(): IntArray = traitMajor(effectCount) { effectColumns.traitCode(it) }
 
     private fun traitMajor(count: Int, traitCode: (Int) -> Int): IntArray {
         val rank = HashMap<Int, Int>()
@@ -85,11 +104,11 @@ internal class AssociationTable internal constructor(
      * What the table holds in memory, from the sizes of its arrays: exact for the numeric columns, an estimate for the
      * strings (see [StringDictionary.estimatedBytes]).
      */
-    val estimatedBytes: Long
+    internal val estimatedBytes: Long
         get() = columns.bytes + effectColumns.bytes + strings.estimatedBytes
 
     /** A small view for display: the main columns of the first [maxRows] records, as a [ResultTable]. */
-    fun toResultTable(title: String = "Association", maxRows: Int = 1000): ResultTable {
+    internal fun toResultTable(title: String = "Association", maxRows: Int = 1000): ResultTable {
         val names = listOf("Trait", "Marker", "Chr", "Pos", "Test", "Status", "Statistic", "df1", "df2", "p", "log10_p")
         val rows = (0 until minOf(size, maxRows)).map { row ->
             val r = get(row)

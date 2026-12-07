@@ -8,7 +8,7 @@ import kotlin.random.Random
 /** Which genotype data `glm` tests (TASSEL 5's `genotypeComponent`). `AlleleProbability` is broken in TASSEL 5 and not ported. */
 internal enum class GlmGenotypeComponent { Genotype, ReferenceProbability }
 
-/** Which reports the CLI writes for an association result (tassel-6#200). */
+/** Which reports a front end writes for an association result ([reportParts], tassel-6#200). */
 @Suppress("ktlint:standard:enum-entry-name-case")
 internal enum class AssociationReport { legacy, modern, both }
 
@@ -19,9 +19,10 @@ internal enum class MissingGenotypes { drop, imputeMean }
 /**
  * `glm`: TASSEL 5's fixed-effect linear model for every trait and marker of a data set.
  *
- * Declared here with its kernel ([glm]) and registered by tassel-6#200. The parameters that need a later kernel are
- * declared with their TASSEL 5 names, so the command line and the legacy translator keep working, and refused with the
- * task that adds them: BLUEs (#193), streamed output files (#209), mean imputation.
+ * Declared here with its kernel ([glm]) and registered in `TasselOperations` (tassel-6#200). The parameters that need
+ * more work are declared with their TASSEL 5 names, so the command line and the legacy translator keep working, and
+ * refused: BLUEs (`phenoOnly`; the kernel is #193's, but this operation's result has no place for them yet), streamed
+ * output files (#209), mean imputation.
  *
  * `siteStatsOut` and `siteStatFile` are dead parameters in TASSEL 5 (never read) and are not declared.
  *
@@ -92,7 +93,8 @@ internal val glmOperation = operation<DataSet, AssociationTable>(
     )
     val report by enum(
         AssociationReport.legacy,
-        help = "Which reports a command line writes: TASSEL 5's, the modern tab-separated report, or both",
+        help = "Which reports a command line writes: TASSEL 5's, the modern tab-separated ones (association.tsv " +
+            "and association_effects.tsv), or both",
     )
     val permute by boolean(
         default = false,
@@ -113,8 +115,8 @@ internal val glmOperation = operation<DataSet, AssociationTable>(
     val phenotypeOnly by boolean(
         default = false,
         legacy = "phenoOnly",
-        help = "Analyze the phenotype with no markers and generate BLUEs. The kernel is ported (tassel-6#193); " +
-            "the operation returns its results once registered (tassel-6#200).",
+        help = "Analyze the phenotype with no markers and generate BLUEs. Not available from glm yet: its result " +
+            "has no place for BLUEs (the kernel is ported, tassel-6#193).",
     )
     val saveToFile by boolean(
         default = false,
@@ -134,21 +136,20 @@ internal val glmOperation = operation<DataSet, AssociationTable>(
     val bluesFile by file(
         kind = FileKind.Output,
         legacy = "bluesFile",
-        help = "Name of file to which BLUEs values will be saved. Needs the operation registered (tassel-6#200).",
+        help = "Name of file to which BLUEs values will be saved. Not available yet; see phenotypeOnly.",
     )
     val anovaFile by file(
         kind = FileKind.Output,
         legacy = "anovaFile",
-        help = "Name of file to which the ANOVA report will be saved. Needs the operation registered (tassel-6#200).",
+        help = "Name of file to which the ANOVA report will be saved. Not available yet; see phenotypeOnly.",
     )
 
     run { input, progress ->
         require(!permute() || numberOfPermutations() > 0) { "glm: permute needs nperm of at least 1" }
-        notYet(
-            phenotypeOnly() || bluesFile() != null || anovaFile() != null,
-            "phenoOnly and BLUEs through the operation",
-            "#200; the kernel is phenotypeLm, #193",
-        )
+        require(!phenotypeOnly() && bluesFile() == null && anovaFile() == null) {
+            "glm: phenoOnly, bluesFile, and anovaFile are not available yet: the BLUEs kernel is ported " +
+                "(tassel-6#193), but glm's result has no place for BLUEs"
+        }
         notYet(saveToFile() || siteFile() != null || alleleFile() != null, "streamed output files", "#209")
         notYet(missingGenotypes() != MissingGenotypes.drop, "missingGenotypes = ${missingGenotypes()}", "a later task")
 

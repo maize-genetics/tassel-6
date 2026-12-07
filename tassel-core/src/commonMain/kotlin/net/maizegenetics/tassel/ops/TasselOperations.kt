@@ -2,6 +2,8 @@ package net.maizegenetics.tassel.ops
 
 import net.maizegenetics.tassel.analysis.phenotypeSummaryOperation
 import net.maizegenetics.tassel.analysis.transformPhenotypeOperation
+import net.maizegenetics.tassel.association.glmOperation
+import net.maizegenetics.tassel.association.mlmOperation
 import net.maizegenetics.tassel.distance.kinshipOperation
 import net.maizegenetics.tassel.filter.filterPhenotypeOperation
 import net.maizegenetics.tassel.filter.filterSitesOperation
@@ -30,5 +32,7 @@ object TasselOperations {
             transformPhenotypeOperation, // #160 TransformDataPlugin
             joinPhenotypesOperation, // #162 IntersectionAlignmentPlugin
             joinGenotypePhenotypeOperation, // #163
+            glmOperation, // #191 FixedEffectLMPlugin, registered by #200
+            mlmOperation, // #197 MLMPlugin, registered by #200
         )
 }
