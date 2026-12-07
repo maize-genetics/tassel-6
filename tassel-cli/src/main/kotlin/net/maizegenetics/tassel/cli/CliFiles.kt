@@ -10,7 +10,10 @@ import net.maizegenetics.tassel.analysis.GenotypeSummary
 import net.maizegenetics.tassel.analysis.PhenotypeSummary
 import net.maizegenetics.tassel.analysis.PhenotypeTransformResult
 import net.maizegenetics.tassel.analysis.PrincipalComponentsResult
+import net.maizegenetics.tassel.association.AssociationTable
+import net.maizegenetics.tassel.association.reportParts
 import net.maizegenetics.tassel.dataset.DataSet
+import net.maizegenetics.tassel.distance.DistanceMatrices
 import net.maizegenetics.tassel.distance.DistanceMatrix
 import net.maizegenetics.tassel.genotype.GenotypeTable
 import net.maizegenetics.tassel.io.Bcf
@@ -118,7 +121,13 @@ suspend fun readGenotypes(
 }
 
 /** What an `--input` file holds, decided from its content and never its suffix. */
-internal enum class InputKind { Genotype, Phenotype }
+internal enum class InputKind {
+    Genotype,
+    Phenotype,
+
+    /** TASSEL's square-matrix text, such as a kinship (TASSEL 5's `SqrMatrix`). */
+    Matrix,
+}
 
 /** The tags a TASSEL phenotype file may start with: `<Phenotype>` and the four legacy ones (case ignored). */
 private val PHENOTYPE_TAGS = listOf("<phenotype", "<trait", "<covariate", "<factor", "<header")
@@ -127,10 +136,17 @@ private val PHENOTYPE_TAGS = listOf("<phenotype", "<trait", "<covariate", "<fact
 private const val SNIFF_BYTES = 4096L
 
 /**
- * Whether [path] is a phenotype or a genotype, from its first content line: a phenotype starts with a tag
- * (`<Phenotype>`, `<Trait>`, `<Covariate>`, `<Factor>`, or `<Header>`), as [PhenotypeFiles.read] requires.
- * Blank lines and `#` lines before it are skipped. Anything else, including a file that does not exist or
- * is compressed, is [InputKind.Genotype], so the genotype readers report their own errors for it.
+ * What [path] holds, from its first lines:
+ * - a phenotype starts with a tag (`<Phenotype>`, `<Trait>`, `<Covariate>`, `<Factor>`, or `<Header>`), as
+ *   [PhenotypeFiles.read] requires, after any blank lines and `#` lines;
+ * - a square matrix, such as a kinship, is what [DistanceMatrices.read] reads: `##` annotation lines, a line holding
+ *   only the number of taxa, then rows of a taxon name and numbers (see [looksLikeSquareMatrix]). No genotype format
+ *   starts with a bare number, so a kinship is never read as genotypes.
+ *
+ * Anything else, including a file that does not exist or is compressed, is [InputKind.Genotype], so the genotype
+ * readers report their own errors for it.
+ *
+ * @see net.maizegenetics.analysis.data.FileLoadPlugin.guessAtUnknowns
  */
 internal fun sniffInput(path: String): InputKind {
     val file = Path(path)
@@ -141,15 +157,49 @@ internal fun sniffInput(path: String): InputKind {
         val count = source.readAtMostTo(bytes)
         bytes.copyOf(maxOf(count, 0))
     }
-    val firstLine = head.decodeToString()
-        .removePrefix("\uFEFF")
+    val text = head.decodeToString().removePrefix("\uFEFF")
+    val firstLine = text
         .lineSequence()
         .map { it.trim() }
         .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
         ?: return InputKind.Genotype
     val lower = firstLine.lowercase()
-    return if (PHENOTYPE_TAGS.any { lower.startsWith(it) }) InputKind.Phenotype else InputKind.Genotype
+    return when {
+        PHENOTYPE_TAGS.any { lower.startsWith(it) } -> InputKind.Phenotype
+        looksLikeSquareMatrix(text, truncated = metadata.size > head.size) -> InputKind.Matrix
+        else -> InputKind.Genotype
+    }
 }
+
+/**
+ * Whether [head], the start of a file ([truncated] when the file goes on past it), is laid out as TASSEL's square-matrix
+ * text: after blank lines and `##` annotation lines, a line holding only a whole number (the taxa), then, when that
+ * number is not 0 and the next line is in [head], a taxon name followed by numbers. Only that first row is checked,
+ * and of a row that [head] cuts off only its whole cells. The number of cells is left to [DistanceMatrices.read], which
+ * names the line when it is wrong.
+ *
+ * TASSEL 5 calls any file whose first line is one word a square matrix, or one with a `##Matrix_Type` annotation.
+ */
+private fun looksLikeSquareMatrix(head: String, truncated: Boolean): Boolean {
+    val lines = head.lines()
+    // The last line is cut off when the file goes on past the head.
+    val lastComplete = if (truncated) lines.size - 2 else lines.size - 1
+    var index = lines.indexOfFirst { line -> line.isNotBlank() && !line.trim().startsWith("##") }
+    if (index < 0 || index > lastComplete) return false
+    val count = lines[index].trim().toIntOrNull() ?: return false
+    if (count < 0) return false
+    if (count == 0) return true
+    do {
+        index++
+    } while (index < lines.size && lines[index].isBlank())
+    if (index >= lines.size) return true
+    val cells = lines[index].trim().split(WHITESPACE)
+    val numbers = if (index > lastComplete) cells.drop(1).dropLast(1) else cells.drop(1)
+    if (index <= lastComplete && numbers.isEmpty()) return false
+    return numbers.all { it.toDoubleOrNull() != null }
+}
+
+private val WHITESPACE = Regex("\\s+")
 
 /**
  * Reads a phenotype file through [PhenotypeFiles.read]. The reader's warnings go to standard error.
@@ -170,9 +220,31 @@ suspend fun readPhenotype(path: String, progress: ProgressReporter = ProgressRep
 }
 
 /**
+ * Reads a TASSEL square matrix, such as a kinship, through [DistanceMatrices.read] with its default checks (a repeated
+ * taxon or an asymmetric matrix is an error that names the line).
+ *
+ * @throws IllegalArgumentException if it is not a file, or the bytes are not a square matrix.
+ */
+suspend fun readDistanceMatrix(path: String, progress: ProgressReporter = ProgressReporter.None): DistanceMatrix {
+    val file = Path(path)
+    val metadata = SystemFileSystem.metadataOrNull(file)
+    require(metadata != null) { "no such file: $path" }
+    require(metadata.isRegularFile) { "not a file: $path" }
+    CliLog.info("reading $path")
+    return SystemFileSystem.source(file).buffered().use { source ->
+        try {
+            DistanceMatrices.read(source, progress = progress)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("$path: ${e.message}", e)
+        }
+    }
+}
+
+/**
  * Reads each of [paths], sniffing every one, into a [DataSet] in the order given. A phenotype is read by
- * [readPhenotype]. Any other file is a genotype and is read by [readGenotypes], where [region] and [index]
- * apply. They apply to the genotype inputs only, so a [region] with no genotype among [paths] is an error.
+ * [readPhenotype], and a square matrix such as a kinship by [readDistanceMatrix]. Any other file is a genotype and is
+ * read by [readGenotypes], where [region] and [index] apply. They apply to the genotype inputs only, so a [region]
+ * with no genotype among [paths] is an error.
  */
 suspend fun readDataSet(
     paths: List<String>,
@@ -186,6 +258,7 @@ suspend fun readDataSet(
         paths.zip(kinds).map { (path, kind) ->
             when (kind) {
                 InputKind.Phenotype -> readPhenotype(path, progress)
+                InputKind.Matrix -> readDistanceMatrix(path, progress)
                 InputKind.Genotype -> readGenotypes(path, progress, region, index)
             }
         },
@@ -353,6 +426,14 @@ internal fun outputParts(
         result.sites?.let { table -> tablePart("sites", table) },
         result.taxa?.let { table -> tablePart("taxa", table) },
     )
+    // The reports the run's `report` parameter asks for, named after TASSEL 5's data sets (glm_stats, mlm_effects, ...)
+    // or the modern association.tsv. A report the kernel streamed to its own file is not among them (plan Q4).
+    is AssociationTable -> {
+        result.warnings.forEach(CliLog::warn)
+        result.reportParts().map { report ->
+            OutputPart(report.name, report.extension) { report.write(SinkAppendable(it)) }
+        }
+    }
     is PrincipalComponentsResult -> listOfNotNull(
         // TASSEL 5 exports the components themselves as "pcs"; see testdata/golden/MANIFEST [pca].
         OutputPart("pcs", TEXT_EXTENSION) { result.principalComponents.writeDelimited(SinkAppendable(it)) },
@@ -405,9 +486,11 @@ private fun genotypePart(table: GenotypeTable, output: String?, progress: Progre
  *
  * The base name works like TASSEL 5's `-export`: the extension for the kind of file is appended
  * unless the base already ends with it, and a result with several parts puts the part name in
- * between (`--output run` gives `run.overview.txt`, `run.sites.txt`, and so on). A genotype
- * [output] ending in `.hmp.txt`, `.vcf`, `.vcf.gz`, or `.bcf`, in any case, is written in that
- * format. Standard output stays HapMap.
+ * between (`--output run` gives `run.overview.txt`, `run.sites.txt`, and so on). When the parts
+ * have different extensions, a base ending in any of them loses it (`--output run.txt` gives
+ * `run.glm_stats.txt` and `run.association.tsv`). A genotype [output] ending in `.hmp.txt`,
+ * `.vcf`, `.vcf.gz`, or `.bcf`, in any case, is written in that format. Standard output stays
+ * HapMap.
  */
 internal suspend fun writeResult(result: Any, output: String?, progress: ProgressReporter = ProgressReporter.None) {
     val parts = outputParts(result, output, progress)
@@ -417,8 +500,9 @@ internal suspend fun writeResult(result: Any, output: String?, progress: Progres
         sink.flush()
         return
     }
+    val extensions = parts.map { it.extension }.toSet()
     for (part in parts) {
-        val path = Path(outputPath(output, part.part, part.extension))
+        val path = Path(outputPath(output, part.part, part.extension, extensions))
         path.parent?.let { parent ->
             if (!SystemFileSystem.exists(parent)) SystemFileSystem.createDirectories(parent)
         }
@@ -432,10 +516,17 @@ internal suspend fun writeResult(result: Any, output: String?, progress: Progres
  *
  * Genotype suffixes match ignoring case, and the letters the caller wrote are kept.
  * `.txt` matches only as written, so `run.txt` still becomes `run.sites.txt`.
+ * [siblings] are the extensions of the result's other parts: a base that ends with one of them,
+ * as written, loses it too, so `run.txt` becomes `run.association.tsv` beside `run.glm_stats.txt`.
  */
-internal fun outputPath(output: String, part: String?, extension: String): String {
+internal fun outputPath(output: String, part: String?, extension: String, siblings: Set<String> = emptySet()): String {
     val keep = matchingSuffix(output, extension)
-    val base = if (keep != null) output.dropLast(keep.length) else output
+    val sibling = if (keep == null) siblings.firstOrNull { output.endsWith(it) } else null
+    val base = when {
+        keep != null -> output.dropLast(keep.length)
+        sibling != null -> output.dropLast(sibling.length)
+        else -> output
+    }
     val suffix = keep ?: extension
     return if (part == null) base + suffix else "$base.$part$suffix"
 }
