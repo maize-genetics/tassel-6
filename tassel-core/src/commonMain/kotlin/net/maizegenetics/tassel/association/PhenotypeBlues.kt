@@ -40,8 +40,14 @@ internal class PhenotypeAnovaRow(
     val modelMs: Double,
 )
 
-/** The result of [phenotypeLm]: [blues] as a phenotype of one row per taxon, and one [anova] row per trait. */
-internal class PhenotypeLmResult(val blues: PhenotypeTable, val anova: List<PhenotypeAnovaRow>)
+/**
+ * The result of [phenotypeLm] and of the `blues` operation: [blues] as a phenotype of one row per taxon, and one
+ * [anova] row per trait. A front end writes them as TASSEL 5's two data sets, `BLUEs_…` and `Phenotype_ANOVA_…`.
+ */
+class PhenotypeLmResult internal constructor(val blues: PhenotypeTable, internal val anova: List<PhenotypeAnovaRow>) {
+    /** Writes the ANOVA report as TASSEL 5's pipeline `-export` writes it ([NumberForm.Tassel]). */
+    fun writeAnova(out: Appendable) = anova.writePhenotypeAnova(out)
+}
 
 /** The columns of TASSEL 5's phenotype-only report. */
 internal val PHENOTYPE_ANOVA_COLUMNS =

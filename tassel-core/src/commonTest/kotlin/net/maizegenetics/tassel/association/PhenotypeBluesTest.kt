@@ -4,6 +4,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.io.Buffer
 import net.maizegenetics.tassel.dataset.DataSet
 import net.maizegenetics.tassel.io.HapMap
+import net.maizegenetics.tassel.ops.TasselOperations
 import net.maizegenetics.tassel.phenotype.NumericAttribute
 import net.maizegenetics.tassel.phenotype.PhenotypeFiles
 import net.maizegenetics.tassel.phenotype.PhenotypeTable
@@ -13,12 +14,13 @@ import net.maizegenetics.tassel.testing.assertMatchesGolden
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
  * Phenotype-only GLM and BLUEs (#193): the three TASSEL 5 goldens in `glm-phenotype-only/` through the legacy writers,
- * TASSEL 5's own R-computed BLUEs (`PhenotypeLMTest`) as a second oracle, hand-solved cases, and the BLUEs as the
- * phenotype of a later `glm`.
+ * TASSEL 5's own R-computed BLUEs (`PhenotypeLMTest`) as a second oracle, hand-solved cases, the BLUEs as the
+ * phenotype of a later `glm`, and the `blues` operation that runs the kernel.
  */
 class PhenotypeBluesTest {
     private companion object {
@@ -171,5 +173,40 @@ class PhenotypeBluesTest {
                 )
             }
         }
+    }
+
+    // --- the spec ------------------------------------------------------------------------------------------------
+
+    @Test
+    fun theBluesSpecTakesAPhenotypeAndHasNoPluginOfItsOwn() {
+        assertEquals("blues", bluesOperation.id)
+        assertEquals(PhenotypeTable::class, bluesOperation.inputType)
+        assertEquals(PhenotypeLmResult::class, bluesOperation.outputType)
+        assertEquals(false, bluesOperation.parameter("atCovariateMeans")?.default)
+        // FixedEffectLMPlugin is glm's, which keeps phenoOnly under its TASSEL 5 name and refuses it.
+        assertNull(bluesOperation.legacyPlugin)
+        val registry = TasselOperations.registry
+        assertEquals(bluesOperation, registry["blues"])
+        assertEquals(glmOperation, registry.byLegacyPlugin("FixedEffectLMPlugin"))
+        assertEquals("phenotypeOnly", registry.parameterByLegacyName("FixedEffectLMPlugin", "phenoOnly")?.name)
+    }
+
+    @Test
+    fun runningTheBluesSpecIsTheSameAsCallingTheKernel() = runTest {
+        val table = phenotype("association/glm_phenotype_only.txt")
+        val viaSpec = bluesOperation.run(
+            table,
+            bluesOperation.bind(mapOf("traits" to listOf("y1"), "atCovariateMeans" to true)),
+        )
+        val direct = phenotypeLm(
+            table,
+            AssociationSpec(traits = listOf("y1")),
+            PhenotypeLmOptions(atCovariateMeans = true),
+        )
+        assertEquals(direct.blues.toDelimitedString(), viaSpec.blues.toDelimitedString())
+        assertEquals(buildString { direct.writeAnova(this) }, buildString { viaSpec.writeAnova(this) })
+        assertEquals(listOf("y1"), viaSpec.anova.map { it.trait })
+        // writeAnova is the report as -export rounds it.
+        assertEquals(buildString { direct.anova.writePhenotypeAnova(this) }, buildString { viaSpec.writeAnova(this) })
     }
 }
