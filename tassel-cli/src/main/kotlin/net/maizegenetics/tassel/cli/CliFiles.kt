@@ -11,6 +11,7 @@ import net.maizegenetics.tassel.analysis.PhenotypeSummary
 import net.maizegenetics.tassel.analysis.PhenotypeTransformResult
 import net.maizegenetics.tassel.analysis.PrincipalComponentsResult
 import net.maizegenetics.tassel.association.AssociationTable
+import net.maizegenetics.tassel.association.PhenotypeLmResult
 import net.maizegenetics.tassel.association.reportParts
 import net.maizegenetics.tassel.dataset.DataSet
 import net.maizegenetics.tassel.distance.DistanceMatrices
@@ -434,6 +435,12 @@ internal fun outputParts(
             OutputPart(report.name, report.extension) { report.write(SinkAppendable(it)) }
         }
     }
+    // TASSEL 5's BLUEs_… and Phenotype_ANOVA_… data sets (FixedEffectLMPlugin phenoOnly): the BLUEs as a phenotype and
+    // the ANOVA rounded as -export writes it.
+    is PhenotypeLmResult -> listOf(
+        OutputPart("blues", TEXT_EXTENSION) { result.blues.writeDelimited(SinkAppendable(it)) },
+        OutputPart("phenotype_anova", TEXT_EXTENSION) { result.writeAnova(SinkAppendable(it)) },
+    )
     is PrincipalComponentsResult -> listOfNotNull(
         // TASSEL 5 exports the components themselves as "pcs"; see testdata/golden/MANIFEST [pca].
         OutputPart("pcs", TEXT_EXTENSION) { result.principalComponents.writeDelimited(SinkAppendable(it)) },

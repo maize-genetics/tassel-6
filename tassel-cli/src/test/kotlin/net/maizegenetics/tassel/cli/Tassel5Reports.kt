@@ -98,17 +98,44 @@ internal object Tassel5Reports {
         val candidates = traits.map { "$label.residuals.$it.txt" }
             .filter { testDataText("golden/$it").lines()[2].split('\t')[1] == trait }
         val file = candidates.singleOrNull() ?: fail("$label: residual goldens holding $trait: $candidates")
+        assertPhenotypeMatches(file, actual)
+    }
+
+    /**
+     * Asserts that [actual], a `<Phenotype>` file the CLI wrote, matches the phenotype golden [file] (relative to
+     * `golden/`, such as `glm-phenotype-only/synthetic.blues.txt`) at its MANIFEST tolerance, as the core's `phenotype`
+     * comparison does: the tag and types lines exactly and the names line outside the taxa column (the taxa attribute
+     * keeps the input's name, ADR-0023, where TASSEL 5 writes `Taxa`), the same taxa with one row each in any order
+     * (TASSEL 5 sorts the taxa of some results), and every value within the relative tolerance, with a missing value
+     * (`NaN`) only where the golden has one.
+     */
+    fun assertPhenotypeMatches(file: String, actual: String) {
         val tolerance = relative(file)
         val expected = testDataText("golden/$file").trimEnd().lines()
         val written = actual.trimEnd().lines()
-        assertEquals(expected.take(3), written.take(3), "$file: header")
-        val values = expected.drop(3).associate { it.substringBefore('\t') to it.substringAfter('\t').toDouble() }
-        val got = written.drop(3).associate { it.substringBefore('\t') to it.substringAfter('\t').toDouble() }
-        assertEquals(values.keys, got.keys, "$file: taxa")
-        for ((taxon, value) in values) {
-            val difference = abs(got.getValue(taxon) - value)
-            if (difference > tolerance * abs(value)) fail("$file: $taxon wrote ${got.getValue(taxon)}, TASSEL 5 $value")
+        assertEquals(expected.take(2), written.take(2), "$file: tag and types")
+        val types = expected[1].split('\t')
+        fun names(line: String) = line.split('\t').mapIndexed { column, name ->
+            if (types.getOrNull(column) == "taxa") "<taxa>" else name
         }
+        assertEquals(names(expected[2]), names(written[2]), "$file: names")
+        assertEquals(expected.size, written.size, "$file: line count")
+        fun byTaxon(lines: List<String>) = lines.drop(3).map { it.split('\t') }.associate { it[0] to it.drop(1) }
+        val values = byTaxon(expected)
+        val got = byTaxon(written)
+        assertEquals(values.keys, got.keys, "$file: taxa")
+        val mismatches = ArrayList<String>()
+        for ((taxon, cells) in values) {
+            val row = got.getValue(taxon)
+            assertEquals(cells.size, row.size, "$file: $taxon: cells")
+            for (column in cells.indices) {
+                val value = cells[column].toDouble()
+                val wrote = row[column].toDouble()
+                val agrees = if (value.isNaN()) wrote.isNaN() else abs(wrote - value) <= tolerance * abs(value)
+                if (!agrees) mismatches += "$taxon value ${column + 1}: wrote ${row[column]}, TASSEL 5 ${cells[column]}"
+            }
+        }
+        if (mismatches.isNotEmpty()) fail("$file: ${mismatches.size} values differ, first ${mismatches.take(10)}")
     }
 
     private fun rows(text: String): List<List<String>> = text.trimEnd('\n').split('\n').map { it.split('\t') }

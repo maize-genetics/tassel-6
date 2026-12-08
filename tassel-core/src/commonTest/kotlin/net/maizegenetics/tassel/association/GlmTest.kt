@@ -435,7 +435,9 @@ class GlmTest {
             glmOperation.run(set, glmOperation.bind(mapOf(*values)))
         }.message.orEmpty()
         assertContains(message("permute" to true), "nperm")
-        assertContains(message("phenotypeOnly" to true), "#193")
+        assertContains(message("phenotypeOnly" to true), "the blues operation's")
+        assertContains(message("bluesFile" to "blues.txt"), "the blues operation's")
+        assertContains(message("anovaFile" to "anova.txt"), "the blues operation's")
         assertContains(message("siteFile" to "stats.txt"), "#209")
         assertContains(message("missingGenotypes" to MissingGenotypes.imputeMean), "not ported")
         assertContains(message("encoding" to MarkerEncoding.dosage), "ReferenceProbability")
@@ -447,5 +449,14 @@ class GlmTest {
             "tests a dosage",
         )
         assertFailsWith<InvalidParametersException> { glmOperation.bind(mapOf("maxP" to 2.0)) }
+    }
+
+    @Test
+    fun aPhenotypeWithoutGenotypesIsSentToBlues() = runTest {
+        // TASSEL 5 turns phenoOnly on by itself for a phenotype alone; TASSEL 6 names the operation that does that.
+        val message = assertFailsWith<IllegalArgumentException> {
+            glmOperation.run(DataSet.of(phenotype(sixTaxa, sixTrait)), glmOperation.bind(emptyMap()))
+        }.message.orEmpty()
+        assertContains(message, "use the blues operation")
     }
 }

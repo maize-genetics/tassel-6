@@ -21,8 +21,12 @@ internal enum class MissingGenotypes { drop, imputeMean }
  *
  * Declared here with its kernel ([glm]) and registered in `TasselOperations` (tassel-6#200). The parameters that need
  * more work are declared with their TASSEL 5 names, so the command line and the legacy translator keep working, and
- * refused: BLUEs (`phenoOnly`; the kernel is #193's, but this operation's result has no place for them yet), streamed
- * output files (#209), mean imputation.
+ * refused: streamed output files (#209), mean imputation.
+ *
+ * BLUEs (`phenoOnly`, `bluesFile`, `anovaFile`) are the [bluesOperation]'s, because this operation's result has no
+ * place for a phenotype. They stay declared under their TASSEL 5 names, so `-FixedEffectLMPlugin -phenoOnly true`
+ * is still recognized, and are refused with a pointer to `blues`. So is a data set with a phenotype and no genotypes,
+ * for which TASSEL 5 turns `phenoOnly` on by itself.
  *
  * `siteStatsOut` and `siteStatFile` are dead parameters in TASSEL 5 (never read) and are not declared.
  *
@@ -115,8 +119,8 @@ internal val glmOperation = operation<DataSet, AssociationTable>(
     val phenotypeOnly by boolean(
         default = false,
         legacy = "phenoOnly",
-        help = "Analyze the phenotype with no markers and generate BLUEs. Not available from glm yet: its result " +
-            "has no place for BLUEs (the kernel is ported, tassel-6#193).",
+        help = "Analyze the phenotype with no markers and generate BLUEs. Refused by glm, whose result has no place " +
+            "for BLUEs: use the blues operation, which writes the BLUEs and the ANOVA report.",
     )
     val saveToFile by boolean(
         default = false,
@@ -136,19 +140,24 @@ internal val glmOperation = operation<DataSet, AssociationTable>(
     val bluesFile by file(
         kind = FileKind.Output,
         legacy = "bluesFile",
-        help = "Name of file to which BLUEs values will be saved. Not available yet; see phenotypeOnly.",
+        help = "Name of file to which BLUEs values will be saved. Not available from glm; see phenotypeOnly.",
     )
     val anovaFile by file(
         kind = FileKind.Output,
         legacy = "anovaFile",
-        help = "Name of file to which the ANOVA report will be saved. Not available yet; see phenotypeOnly.",
+        help = "Name of file to which the ANOVA report will be saved. Not available from glm; see phenotypeOnly.",
     )
 
     run { input, progress ->
         require(!permute() || numberOfPermutations() > 0) { "glm: permute needs nperm of at least 1" }
         require(!phenotypeOnly() && bluesFile() == null && anovaFile() == null) {
-            "glm: phenoOnly, bluesFile, and anovaFile are not available yet: the BLUEs kernel is ported " +
-                "(tassel-6#193), but glm's result has no place for BLUEs"
+            "glm: phenoOnly, bluesFile, and anovaFile are the blues operation's: it writes the BLUEs and the ANOVA " +
+                "report of a phenotype, which glm's association result has no place for"
+        }
+        val noGenotypes = input.genotypes().isEmpty() && input.genotypePhenotypes().isEmpty()
+        require(!noGenotypes || input.phenotypes().isEmpty()) {
+            "glm: there are no genotypes to test. For the BLUEs and the ANOVA of a phenotype alone (TASSEL 5's " +
+                "phenoOnly, which it chooses for a phenotype without genotypes), use the blues operation"
         }
         notYet(saveToFile() || siteFile() != null || alleleFile() != null, "streamed output files", "#209")
         notYet(missingGenotypes() != MissingGenotypes.drop, "missingGenotypes = ${missingGenotypes()}", "a later task")
