@@ -60,7 +60,9 @@ class OperationCommand(
                 "-i",
                 help = "File to include. Repeat it for each input, in order. A phenotype file " +
                     "(<Phenotype>, <Trait>, <Covariate>, <Factor>, or <Header>) is read as a phenotype; " +
-                    "anything else is a genotype (HapMap, VCF, or BCF). Detected from the content, not the name.",
+                    "TASSEL's square-matrix text (## lines, the number of taxa, then one named row per taxon) " +
+                    "as a matrix such as a kinship; anything else is a genotype (HapMap, VCF, or BCF). " +
+                    "Detected from the content, not the name.",
                 metavar = "PATH",
             ).multiple(required = true).also { registerOption(it) }
             ({ option.value })
@@ -166,9 +168,14 @@ class OperationCommand(
         return when (descriptor.inputType) {
             "GenotypeTable" -> {
                 val path = paths.single()
-                if (sniffInput(path) == InputKind.Phenotype) {
+                val found = when (sniffInput(path)) {
+                    InputKind.Phenotype -> "a phenotype file"
+                    InputKind.Matrix -> "a square matrix, such as a kinship"
+                    InputKind.Genotype -> null
+                }
+                if (found != null) {
                     throw IllegalArgumentException(
-                        "$path is a phenotype file, but '${descriptor.id}' takes a genotype (HapMap, VCF, or BCF)",
+                        "$path is $found, but '${descriptor.id}' takes a genotype (HapMap, VCF, or BCF)",
                     )
                 }
                 readGenotypes(path, progress, region, index)

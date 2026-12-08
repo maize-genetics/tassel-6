@@ -19,7 +19,7 @@ internal enum class MlmCompressionLevel { None, Optimum, Custom }
 /**
  * `mlm`: TASSEL 5's mixed linear model for every trait and marker of a data set and one kinship matrix (ADR-0028).
  *
- * Declared here with its kernel ([mlm]) and registered by tassel-6#200. TASSEL 5's MLM options are pipeline flags, not
+ * Declared here with its kernel ([mlm]) and registered in `TasselOperations` (tassel-6#200). TASSEL 5's MLM options are pipeline flags, not
  * plugin parameters, so their legacy names are the flags without the dash (`mlmVarCompEst`, `mlmCompressionLevel`,
  * `mlmCustomCompression`, `mlmMaxP`, `mlmOutputFile`). Options a later task adds are declared and refused with that
  * task: streamed output files (#209). Compression is #199's ([compressedNullModel]). The input is the genotypes,
@@ -97,7 +97,8 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
     )
     val report by enum(
         AssociationReport.legacy,
-        help = "Which reports a command line writes: TASSEL 5's, the modern tab-separated report, or both",
+        help = "Which reports a command line writes: TASSEL 5's, the modern tab-separated ones (association.tsv " +
+            "and association_effects.tsv), or both",
     )
 
     run { input, progress ->
