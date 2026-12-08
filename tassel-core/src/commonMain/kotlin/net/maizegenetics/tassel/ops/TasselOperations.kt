@@ -34,7 +34,7 @@ object TasselOperations {
             joinPhenotypesOperation, // #162 IntersectionAlignmentPlugin
             joinGenotypePhenotypeOperation, // #163
             glmOperation, // #191 FixedEffectLMPlugin, registered by #200
-            bluesOperation, // #193 FixedEffectLMPlugin phenoOnly (the registry maps the plugin to glm)
+            bluesOperation, // #193, #236 FixedEffectLMPlugin phenoOnly (the registry maps the plugin to glm)
             mlmOperation, // #197 MLMPlugin, registered by #200
         )
 }
