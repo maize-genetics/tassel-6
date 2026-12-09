@@ -1,12 +1,14 @@
 package net.maizegenetics.tassel.association
 
 /**
- * One report of an [AssociationTable], as a front end writes it to a file of its own (ADR-0027, tassel-6#200).
+ * One report of an [AssociationTable] or a [PhenotypeLmResult], as a front end writes it to a file of its own (ADR-0027,
+ * tassel-6#200, tassel-6#239).
  *
  * @property name Unique within one result. A TASSEL 5-compatible report is named after the data set TASSEL 5 makes for
  *   it: `GLM_Stats_…` is `glm_stats`, `GLM_Genotypes_…` is `glm_genotypes`, `MLM_statistics_for_…` is
- *   `mlm_statistics`, `MLM_effects_for_…` is `mlm_effects`, `MLM_compression_for_…` is `mlm_compression`, and
- *   `Residuals for EarHT.` is `residuals_EarHT`. The modern reports are `association` and `association_effects`.
+ *   `mlm_statistics`, `MLM_effects_for_…` is `mlm_effects`, `MLM_compression_for_…` is `mlm_compression`,
+ *   `Residuals for EarHT.` is `residuals_EarHT`, `BLUEs_…` is `blues`, and `Phenotype_ANOVA_…` is `phenotype_anova`.
+ *   The modern reports are `association` and `association_effects`.
  * @property extension `.txt` for a TASSEL 5 report, `.tsv` for a modern one.
  * @property table The report's rows, for a front end that shows it rather than writes it (tassel-6#201). A modern
  *   report's schema and provenance lines are written above the header and are not rows.

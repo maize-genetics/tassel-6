@@ -108,6 +108,13 @@ internal fun AssociationTable.modernStatisticsTable() =
 internal fun AssociationTable.modernEffectsTable() =
     ReportTable(MODERN_EFFECT_COLUMNS) { ReportRows(effectCount) { row -> modernEffectCells(effect(row)) } }
 
+/** [writePhenotypeAnova] as rows: one per trait, a handful at most, so they are built at once. */
+internal fun List<PhenotypeAnovaRow>.phenotypeAnovaTable(form: NumberForm = NumberForm.Tassel) =
+    ReportTable(PHENOTYPE_ANOVA_COLUMNS) {
+        val rows = map { it.cells(form) }
+        ReportRows(rows.size, rows::get)
+    }
+
 /** A phenotype that [PhenotypeTable.writeDelimited] writes, as rows: a column per attribute, a row per observation. */
 internal fun phenotypeReportTable(table: PhenotypeTable) = ReportTable(table.attributes.map { it.name }) {
     ReportRows(table.numberOfObservations) { row -> table.attributes.map { it.format(row) } }

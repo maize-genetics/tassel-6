@@ -1,8 +1,11 @@
 package net.maizegenetics.tassel.association
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.Buffer
 import net.maizegenetics.tassel.dataset.DataSet
+import net.maizegenetics.tassel.phenotype.PhenotypeFiles
 import net.maizegenetics.tassel.stats.mixed.MixedModelInputs
+import net.maizegenetics.tassel.testing.TestData
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -11,7 +14,7 @@ import kotlin.time.Duration.Companion.minutes
 
 /**
  * [AssociationReportPart.table]: a front end that shows a report row by row sees exactly the cells the report writes
- * (#201), for every report `glm` and `mlm` make.
+ * (#201), for every report `glm`, `mlm` (#201), and `blues` (#239) make.
  */
 class AssociationReportTableTest {
     /** The report as its table spells it: the header and every row, tab separated, each line ending in `\n`. */
@@ -20,8 +23,10 @@ class AssociationReportTableTest {
         for (row in 0 until rowCount) appendLine(cells(row), '\t')
     }
 
-    private fun assertTablesMatchTheReports(table: AssociationTable, everyReportHasRows: Boolean = true) {
-        val parts = table.reportParts()
+    private fun assertTablesMatchTheReports(table: AssociationTable, everyReportHasRows: Boolean = true) =
+        assertTablesMatchTheReports(table.reportParts(), everyReportHasRows)
+
+    private fun assertTablesMatchTheReports(parts: List<AssociationReportPart>, everyReportHasRows: Boolean = true) {
         assertTrue(parts.isNotEmpty())
         for (part in parts) {
             val written = buildString { part.write(this) }
@@ -29,7 +34,7 @@ class AssociationReportTableTest {
                 // The schema and provenance lines above the header are not rows.
                 part.extension == MODERN_EXTENSION -> written.lines().dropWhile { it.startsWith("#") }
                 // writeDelimited's `<Phenotype>` line and the attribute types are not rows either.
-                part.name.startsWith("residuals_") -> written.lines().drop(2)
+                part.name.startsWith("residuals_") || part.name == "blues" -> written.lines().drop(2)
                 else -> written.lines()
             }.joinToString("\n")
             assertEquals(expected, part.table.text(), part.name)
@@ -72,6 +77,24 @@ class AssociationReportTableTest {
         assertEquals(listOf("mlm_statistics", "mlm_effects", "mlm_compression"), names.take(3))
         assertTrue(names.any { it.startsWith("residuals_") }, names.toString())
         assertTablesMatchTheReports(table)
+    }
+
+    @Test
+    fun bluesTablesAreTheReportsTheCliWrites() = runTest {
+        for (path in listOf("phenotype/earht_with_rep.txt", "tutorial/mdp_traits.txt")) {
+            val phenotype = PhenotypeFiles.read(Buffer().also { it.write(TestData.readBytes(path)) }).table
+            val result = bluesOperation.run(phenotype, bluesOperation.bind(emptyMap()))
+            val parts = result.reportParts()
+
+            assertEquals(listOf("blues", "phenotype_anova"), parts.map { it.name }, path)
+            assertEquals(listOf(".txt", ".txt"), parts.map { it.extension }, path)
+            // tassel-cli writes the BLUEs as a phenotype and the ANOVA as -export rounds it (#236).
+            assertEquals(result.blues.toDelimitedString(), buildString { parts[0].write(this) }, path)
+            assertEquals(buildString { result.writeAnova(this) }, buildString { parts[1].write(this) }, path)
+            assertTablesMatchTheReports(parts)
+            assertEquals(result.blues.numberOfObservations, parts[0].table.rowCount, path)
+            assertEquals(result.anova.size, parts[1].table.rowCount, path)
+        }
     }
 
     @Test

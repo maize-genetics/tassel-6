@@ -42,12 +42,25 @@ internal class PhenotypeAnovaRow(
 
 /**
  * The result of [phenotypeLm] and of the `blues` operation: [blues] as a phenotype of one row per taxon, and one
- * [anova] row per trait. A front end writes them as TASSEL 5's two data sets, `BLUEs_…` and `Phenotype_ANOVA_…`.
+ * [anova] row per trait. A front end writes them as TASSEL 5's two data sets, `BLUEs_…` and `Phenotype_ANOVA_…`, through
+ * [reportParts].
  */
 class PhenotypeLmResult internal constructor(val blues: PhenotypeTable, internal val anova: List<PhenotypeAnovaRow>) {
     /** Writes the ANOVA report as TASSEL 5's pipeline `-export` writes it ([NumberForm.Tassel]). */
     fun writeAnova(out: Appendable) = anova.writePhenotypeAnova(out)
 }
+
+/**
+ * The reports a front end writes for a `blues` result, in order, as TASSEL 5's `PhenotypeLM` makes its two data sets:
+ * `blues`, the BLUEs phenotype (`BLUEs_…`), and `phenotype_anova`, the test of the taxa for each trait
+ * (`Phenotype_ANOVA_…`) as its pipeline `-export` writes it ([NumberForm.Tassel]). Both are `.txt`.
+ *
+ * @see net.maizegenetics.analysis.association.PhenotypeLM
+ */
+fun PhenotypeLmResult.reportParts(): List<AssociationReportPart> = listOf(
+    AssociationReportPart("blues", LEGACY_EXTENSION, phenotypeReportTable(blues)) { blues.writeDelimited(it) },
+    AssociationReportPart("phenotype_anova", LEGACY_EXTENSION, anova.phenotypeAnovaTable()) { writeAnova(it) },
+)
 
 /** The columns of TASSEL 5's phenotype-only report. */
 internal val PHENOTYPE_ANOVA_COLUMNS =
@@ -59,21 +72,21 @@ internal val PHENOTYPE_ANOVA_COLUMNS =
  */
 internal fun List<PhenotypeAnovaRow>.writePhenotypeAnova(out: Appendable, form: NumberForm = NumberForm.Tassel) {
     out.append(PHENOTYPE_ANOVA_COLUMNS.joinToString("\t")).append('\n')
-    for (row in this) {
-        val cells = listOf(
-            row.trait,
-            form.format(row.f),
-            form.format(row.p),
-            form.format(row.taxaDf),
-            form.format(row.taxaMs),
-            form.format(row.errorDf),
-            form.format(row.errorMs),
-            form.format(row.modelDf),
-            form.format(row.modelMs),
-        )
-        out.append(cells.joinToString("\t")).append('\n')
-    }
+    for (row in this) out.append(row.cells(form).joinToString("\t")).append('\n')
 }
+
+/** The row's cells in [PHENOTYPE_ANOVA_COLUMNS] order, spelled in [form]. */
+internal fun PhenotypeAnovaRow.cells(form: NumberForm): List<String> = listOf(
+    trait,
+    form.format(f),
+    form.format(p),
+    form.format(taxaDf),
+    form.format(taxaMs),
+    form.format(errorDf),
+    form.format(errorMs),
+    form.format(modelDf),
+    form.format(modelMs),
+)
 
 /**
  * `glm` on a phenotype without genotypes (TASSEL 5's `phenoOnly`): for each trait, fits the fixed-effect model
