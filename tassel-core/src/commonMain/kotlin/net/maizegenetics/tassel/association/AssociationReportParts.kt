@@ -19,10 +19,10 @@ class AssociationReportPart internal constructor(
 }
 
 /** TASSEL 5's extension for a table export. */
-private const val LEGACY_EXTENSION = ".txt"
+internal const val LEGACY_EXTENSION = ".txt"
 
 /** The extension of a modern report. */
-private const val MODERN_EXTENSION = ".tsv"
+internal const val MODERN_EXTENSION = ".tsv"
 
 /**
  * The reports a front end writes for this result, in order, as the run's `report` parameter chooses them: TASSEL 5's
@@ -37,10 +37,10 @@ private const val MODERN_EXTENSION = ".tsv"
  *
  * The modern reports are `association` ([writeModernStatistics]) and `association_effects` ([writeModernEffects]).
  *
- * A TASSEL 5 report that the kernel streams to a file of its own (plan decision Q4, tassel-6#209) is left out, so a
- * front end never writes a second copy: `glm`'s statistics when `saveToFile` and `siteFile` are set, its genotype effects
- * when `saveToFile` and `alleleFile` are, and every `mlm` report of TASSEL 5's when `outputFile` (TASSEL 5's
- * `-mlmOutputFile`, under which it writes them all) is set.
+ * A report that the kernel streamed to a file of its own (plan decision Q4, tassel-6#209) is left out, so a front end
+ * never writes a second copy, and the table no longer holds its rows ([streamedReports]): `glm`'s statistics, TASSEL 5's
+ * and the modern ones, when `saveToFile` and `siteFile` are set; its effects when `saveToFile` and `alleleFile` are;
+ * and every `mlm` report when `outputFile` (TASSEL 5's `-mlmOutputFile`, under which it writes them all) is set.
  *
  * @see net.maizegenetics.analysis.association.AbstractFixedEffectLM.datumList
  * @see net.maizegenetics.analysis.association.CompressedMLMusingDoubleMatrix.solve
@@ -51,10 +51,37 @@ fun AssociationTable.reportParts(): List<AssociationReportPart> {
     return buildList {
         if (report != AssociationReport.modern) addAll(legacyParts(parameters))
         if (report != AssociationReport.legacy) {
-            add(AssociationReportPart("association", MODERN_EXTENSION) { writeModernStatistics(it) })
-            add(AssociationReportPart("association_effects", MODERN_EXTENSION) { writeModernEffects(it) })
+            val streamed = streamedReports(provenance.operation, parameters)
+            if (!streamed.statistics) {
+                add(AssociationReportPart(MODERN_STATISTICS, MODERN_EXTENSION) { writeModernStatistics(it) })
+            }
+            if (!streamed.effects) {
+                add(AssociationReportPart(MODERN_EFFECTS, MODERN_EXTENSION) { writeModernEffects(it) })
+            }
         }
     }
+}
+
+/** The name of the modern statistics report. */
+internal const val MODERN_STATISTICS = "association"
+
+/** The name of the modern effects report. */
+internal const val MODERN_EFFECTS = "association_effects"
+
+/** Which of a run's statistics and effects went to files of their own instead of into its table (tassel-6#209). */
+internal data class StreamedReports(val statistics: Boolean, val effects: Boolean)
+
+/**
+ * What a `glm` or `mlm` run with these [parameters] streamed: `glm`'s statistics when `saveToFile` and `siteFile` are
+ * set and its effects when `saveToFile` and `alleleFile` are; everything when `mlm`'s `outputFile` is set.
+ */
+internal fun streamedReports(operation: String, parameters: Map<String, String>): StreamedReports = when (operation) {
+    "glm" -> {
+        val saveToFile = parameters["saveToFile"] == "true"
+        StreamedReports(saveToFile && parameters["siteFile"] != null, saveToFile && parameters["alleleFile"] != null)
+    }
+    "mlm" -> (parameters["outputFile"] != null).let { StreamedReports(it, it) }
+    else -> StreamedReports(statistics = false, effects = false)
 }
 
 private fun AssociationTable.legacyParts(parameters: Map<String, String>): List<AssociationReportPart> =
@@ -72,16 +99,16 @@ private fun AssociationTable.glmParts(parameters: Map<String, String>): List<Ass
     }
     val permutations = provenance.permutations != null
     val appendAddDom = parameters["appendAddDom"] == "true"
-    val saveToFile = parameters["saveToFile"] == "true"
+    val streamed = streamedReports("glm", parameters)
     return buildList {
-        if (!saveToFile || parameters["siteFile"] == null) {
+        if (!streamed.statistics) {
             add(
                 AssociationReportPart("glm_stats", LEGACY_EXTENSION) {
                     writeGlmStatistics(it, layout, permutations = permutations, appendAddDom = appendAddDom)
                 },
             )
         }
-        if (!saveToFile || parameters["alleleFile"] == null) {
+        if (!streamed.effects) {
             add(AssociationReportPart("glm_genotypes", LEGACY_EXTENSION) { writeGlmEffects(it, layout) })
         }
     }
@@ -94,16 +121,26 @@ private fun AssociationTable.mlmParts(parameters: Map<String, String>): List<Ass
     if (compression != null && compression != MlmCompressionLevel.None.name) {
         add(AssociationReportPart("mlm_compression", LEGACY_EXTENSION) { writeMlmCompression(it) })
     }
-    val used = HashSet<String>()
+    val names = ResidualNames()
     for (residuals in mlmResiduals()) {
-        val trait = fileNamePart(residuals.attributes[1].name)
-        var name = "residuals_$trait"
-        var copy = 1
-        while (!used.add(name)) name = "residuals_${trait}_${++copy}"
+        val name = names.next(residuals.attributes[1].name)
         add(AssociationReportPart(name, LEGACY_EXTENSION) { residuals.writeDelimited(it) })
     }
 }
 
-/** [text] with every character other than a letter, a digit, `.`, `-`, or `_` replaced by `_`. */
-private fun fileNamePart(text: String): String =
-    text.map { if (it.isLetterOrDigit() || it == '.' || it == '-' || it == '_') it else '_' }.joinToString("")
+/**
+ * Names each trait's residuals report `residuals_<trait>`, in the order asked: a trait name keeps letters, digits, `.`,
+ * `-`, and `_`, any other character becomes `_`, and a name already given gets `_2`, `_3`, and so on.
+ */
+internal class ResidualNames {
+    private val used = HashSet<String>()
+
+    fun next(trait: String): String {
+        val part = trait.map { if (it.isLetterOrDigit() || it == '.' || it == '-' || it == '_') it else '_' }
+            .joinToString("")
+        var name = "residuals_$part"
+        var copy = 1
+        while (!used.add(name)) name = "residuals_${part}_${++copy}"
+        return name
+    }
+}

@@ -252,7 +252,9 @@ internal suspend fun mlm(
         when (fit) {
             is NullModelFit.Failure -> {
                 val reason = "null model failed: " + fit.reason.message
-                summaries += MixedModelSummary(name, fit.observations, fit.taxa, -1, notInKinship, failure = reason)
+                val summary = MixedModelSummary(name, fit.observations, fit.taxa, -1, notInKinship, failure = reason)
+                summaries += summary
+                sink.accept(AssociationChunk(sequence++, emptyList(), mixedModel = summary))
                 for (first in 0 until source.numberOfMarkers step options.blockSize) {
                     val last = minOf(first + options.blockSize, source.numberOfMarkers)
                     val records = (first until last).map { marker ->
@@ -278,8 +280,10 @@ internal suspend fun mlm(
             is NullModelFit.Success -> {
                 val model = fit.model
                 val incidence = compressed!!.incidence
-                summaries +=
+                val summary =
                     summarize(name, notInKinship, model, design!!, observations.map { phenotype.taxon(it) }, compressed)
+                summaries += summary
+                sink.accept(AssociationChunk(sequence++, emptyList(), mixedModel = summary))
                 val scan = MlmScan.of(name, design, incidence, model, options, tuning)
                 val states = Array(workers) { MlmWorker(scan, tuning.patternCacheDoubles / workers) }
                 for (block in source.scan(listOf(observations), options.marker, options.blockSize)) {
@@ -306,6 +310,9 @@ internal suspend fun mlm(
 /**
  * Runs [mlm] into an in-memory table with TASSEL 5's MLM `maxP` rule, the counts, each trait's null model, and
  * provenance (the kinship's size and scale, observations excluded by reason). [parameters] are recorded as given.
+ *
+ * With [files] (`outputFile`, TASSEL 5's `-mlmOutputFile`, tassel-6#209), every report goes to a file as each site block
+ * is analyzed ([MlmReportStream]) and the table keeps no records or effects, only the null models.
  */
 internal suspend fun mlmTable(
     data: AssociationData,
@@ -316,9 +323,26 @@ internal suspend fun mlmTable(
     progress: ProgressReporter = ProgressReporter.None,
     tuning: MlmTuning = MlmTuning(),
     workers: Int = associationWorkerCount(),
+    files: MlmFiles? = null,
 ): AssociationTable {
-    val collector = AssociationCollector(options.maxP, MaxPRule.Mlm, data.traits)
-    val summaries = mlm(data, kinship, source, options, collector, progress, tuning, workers = workers)
+    val stream = files?.let { MlmReportStream.open(it, compression = options.compression != MlmCompression.None) }
+    val collector = AssociationCollector(options.maxP, MaxPRule.Mlm, data.traits, stream)
+    var summaries: List<MixedModelSummary> = emptyList()
+    return collector.collect(
+        scan = { summaries = mlm(data, kinship, source, options, collector, progress, tuning, workers = workers) },
+        finish = { finish(mlmProvenance(data, kinship, source, options, parameters, summaries), summaries) },
+    )
+}
+
+/** The provenance of an [mlmTable] run, which needs every trait's null model. */
+private fun mlmProvenance(
+    data: AssociationData,
+    kinship: DistanceMatrix,
+    source: MarkerSource,
+    options: MlmOptions,
+    parameters: Map<String, String>,
+    summaries: List<MixedModelSummary>,
+): AnalysisProvenance {
     val excluded = LinkedHashMap<String, Int>()
     data.traits.forEachIndexed { index, trait ->
         for ((reason, count) in data.excludedObservations[index]) excluded["$trait.$reason"] = count
@@ -326,7 +350,7 @@ internal suspend fun mlmTable(
     }
     var diagonal = 0.0
     for (t in 0 until kinship.numberOfTaxa) diagonal += kinship.distance(t, t).toDouble()
-    val provenance = AnalysisProvenance(
+    return AnalysisProvenance(
         operation = "mlm",
         parameters = parameters,
         inputs = listOf(
@@ -363,7 +387,6 @@ internal suspend fun mlmTable(
         },
         excludedObservations = excluded,
     )
-    return collector.finish(provenance, summaries)
 }
 
 /**

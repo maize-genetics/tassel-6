@@ -7,12 +7,15 @@ import kotlinx.coroutines.sync.withLock
  * The results of one unit of work, normally one site block for one trait. [sequence] numbers the chunks of a scan from
  * 0 in the order the report must list them; producers may finish in any order.
  *
- * Within a chunk, the records of one (trait, marker) are adjacent, omnibus test first.
+ * Within a chunk, the records of one (trait, marker) are adjacent, omnibus test first. An MLM scan sends each trait's
+ * [mixedModel] in a chunk of its own, with no records, before the trait's markers, so a [ReportStream] can write what
+ * TASSEL 5 writes from the null model where TASSEL 5 writes it; a sink that wraps another passes it on.
  */
 internal class AssociationChunk(
     val sequence: Int,
     val records: List<AssociationRecord>,
     val effects: List<AssociationEffect> = emptyList(),
+    val mixedModel: MixedModelSummary? = null,
 )
 
 /** Where kernels send results (ADR-0027). Sinks that wrap another sink pass chunks on in the order they get them. */
@@ -105,7 +108,7 @@ internal class MaxPSink(
         } else {
             chunk.effects.filter { (it.trait to it.markerIndex) !in dropped }
         }
-        downstream.accept(AssociationChunk(chunk.sequence, kept, effects))
+        downstream.accept(AssociationChunk(chunk.sequence, kept, effects, chunk.mixedModel))
     }
 }
 
@@ -132,11 +135,23 @@ internal class CountingSink(private val downstream: AssociationSink) : Associati
     }
 }
 
-/** An [AssociationTableBuilder] as a sink. */
-internal class TableSink(val builder: AssociationTableBuilder = AssociationTableBuilder()) : AssociationSink {
+/** An [AssociationTableBuilder] as a sink; it leaves out the records or effects a [ReportStream] writes instead. */
+internal class TableSink(
+    val builder: AssociationTableBuilder = AssociationTableBuilder(),
+    private val keepRecords: Boolean = true,
+    private val keepEffects: Boolean = true,
+) : AssociationSink {
     override suspend fun accept(chunk: AssociationChunk) {
-        chunk.records.forEach(builder::append)
-        chunk.effects.forEach(builder::append)
+        if (keepRecords) chunk.records.forEach(builder::append)
+        if (keepEffects) chunk.effects.forEach(builder::append)
+    }
+}
+
+/** Sends each chunk to [first], then [second]. */
+private class TeeSink(private val first: AssociationSink, private val second: AssociationSink) : AssociationSink {
+    override suspend fun accept(chunk: AssociationChunk) {
+        first.accept(chunk)
+        second.accept(chunk)
     }
 }
 
@@ -144,14 +159,23 @@ internal class TableSink(val builder: AssociationTableBuilder = AssociationTable
  * The default pipeline: chunks in any order, then in sequence order through a count of everything and the `maxP`
  * filter into an in-memory table. Call [finish] once every producer is done. [traits] fixes the order reports list traits in
  * (the order of the analysis), which a `maxP` filter that drops every row of the first trait would otherwise change.
+ *
+ * With a [stream], the filtered chunks also go to files as they arrive (tassel-6#209), and the table keeps only what the
+ * stream does not write: the counts, the provenance, and MLM's null models always, and the records or effects only
+ * when they are not streamed, so its memory does not grow with the markers. Call [discard] if the run fails.
  */
 internal class AssociationCollector(
     maxP: Double = 1.0,
     rule: MaxPRule = MaxPRule.Glm,
     traits: List<String> = emptyList(),
+    private val stream: ReportStream? = null,
 ) : AssociationSink {
-    private val table = TableSink(AssociationTableBuilder().also { it.reserveTraits(traits) })
-    private val counting = CountingSink(MaxPSink(maxP, rule, table))
+    private val table = TableSink(
+        AssociationTableBuilder().also { it.reserveTraits(traits) },
+        keepRecords = stream?.streamsRecords != true,
+        keepEffects = stream?.streamsEffects != true,
+    )
+    private val counting = CountingSink(MaxPSink(maxP, rule, if (stream == null) table else TeeSink(table, stream)))
     private val ordered = OrderedAssociationSink(counting)
 
     override suspend fun accept(chunk: AssociationChunk) = ordered.accept(chunk)
@@ -161,6 +185,26 @@ internal class AssociationCollector(
         mixedModels: List<MixedModelSummary> = emptyList(),
     ): AssociationTable {
         ordered.finish()
-        return table.builder.build(provenance, counting.summary, mixedModels)
+        stream?.finish(provenance)
+        return table.builder.build(provenance, counting.summary, mixedModels, stream?.files.orEmpty())
+    }
+
+    /** Deletes what the stream wrote, after a failed or cancelled run. */
+    fun discard() {
+        stream?.discard()
+    }
+}
+
+/** Runs [scan] into [collector] and returns what [finish] makes of it; [AssociationCollector.discard] if either fails. */
+internal suspend fun AssociationCollector.collect(
+    scan: suspend () -> Unit,
+    finish: suspend AssociationCollector.() -> AssociationTable,
+): AssociationTable {
+    try {
+        scan()
+        return finish()
+    } catch (e: Throwable) {
+        discard()
+        throw e
     }
 }

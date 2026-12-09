@@ -687,7 +687,6 @@ class MlmTest {
             assertFailsWith<IllegalArgumentException> {
                 mlmOperation.run(input, mlmOperation.bind(mapOf(*values)))
             }.message.orEmpty()
-        assertContains(message(values = arrayOf("outputFile" to "out")), "#209")
         assertContains(message(values = arrayOf("encoding" to MarkerEncoding.dosage)), "dosage")
         val noKinship = DataSet.of(MixedModelInputs.synthetic(), MixedModelInputs.syntheticTraits())
         assertContains(message(noKinship), "exactly one kinship")

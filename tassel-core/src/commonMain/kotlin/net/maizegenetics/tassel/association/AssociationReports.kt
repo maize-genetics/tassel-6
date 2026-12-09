@@ -53,8 +53,18 @@ internal fun AssociationTable.writeGlmStatistics(
     permutations: Boolean = false,
     appendAddDom: Boolean = false,
 ) {
+    out.appendLine(glmStatisticsHeader(layout, permutations, appendAddDom), '\t')
+    for (tests in markerTests(recordOrder().asSequence().map { get(it) })) {
+        if (tests.main.reportedByTassel5()) {
+            out.appendLine(glmStatisticsCells(tests, layout, form, permutations, appendAddDom), '\t')
+        }
+    }
+}
+
+/** The header of [writeGlmStatistics]. */
+internal fun glmStatisticsHeader(layout: GlmLayout, permutations: Boolean, appendAddDom: Boolean): List<String> {
     val genotype = layout == GlmLayout.Genotype
-    val header = buildList {
+    return buildList {
         addAll(STATS_START)
         if (permutations) add("perm_p")
         add("marker_Rsq")
@@ -63,58 +73,74 @@ internal fun AssociationTable.writeGlmStatistics(
         if (genotype) add("minorObs")
         if (genotype && appendAddDom) addAll(listOf("addEffect", "domEffect"))
     }
-    out.appendLine(header, '\t')
-    val order = recordOrder()
-    var i = 0
-    while (i < order.size) {
-        val main = get(order[i])
-        var additive: AssociationRecord? = null
-        var dominance: AssociationRecord? = null
-        var j = i + 1
-        while (j < order.size) {
-            val next = get(order[j])
-            if (next.trait != main.trait || next.markerIndex != main.markerIndex) break
-            when (next.test) {
-                AssociationTestKind.Additive -> additive = next
-                AssociationTestKind.Dominance -> dominance = next
-                else -> {}
-            }
-            j++
+}
+
+/** One row of [writeGlmStatistics]: a marker's omnibus record, with `add_*` and `dom_*` from its other tests. */
+internal fun glmStatisticsCells(
+    tests: MarkerTests,
+    layout: GlmLayout,
+    form: NumberForm,
+    permutations: Boolean,
+    appendAddDom: Boolean,
+): List<String> {
+    val genotype = layout == GlmLayout.Genotype
+    val (main, additive, dominance) = tests
+    return buildList {
+        add(main.trait)
+        add(main.marker)
+        add(main.chromosome)
+        add(main.position.toString())
+        add(form.format(main.statistic))
+        add(form.format(main.p))
+        if (permutations) add(form.format(main.permutationP))
+        add(form.format(main.rSquared))
+        if (genotype) {
+            add(form.format(additive?.statistic ?: Double.NaN))
+            add(form.format(additive?.p ?: Double.NaN))
+            add(form.format(dominance?.statistic ?: Double.NaN))
+            add(form.format(dominance?.p ?: Double.NaN))
         }
-        if (!main.reportedByTassel5()) {
-            i = j
-            continue
+        add(form.format(main.numeratorDf))
+        add(form.format(main.markerMeanSquare))
+        add(form.format(main.denominatorDf))
+        add(form.format(main.errorMeanSquare))
+        add(form.format(main.modelDf))
+        add(form.format(main.modelMeanSquare))
+        if (genotype) add(main.minorObs.toString())
+        if (genotype && appendAddDom) {
+            add(form.format(additive?.effect ?: Double.NaN))
+            add(form.format(dominance?.effect ?: Double.NaN))
         }
-        val cells = buildList {
-            add(main.trait)
-            add(main.marker)
-            add(main.chromosome)
-            add(main.position.toString())
-            add(form.format(main.statistic))
-            add(form.format(main.p))
-            if (permutations) add(form.format(main.permutationP))
-            add(form.format(main.rSquared))
-            if (genotype) {
-                add(form.format(additive?.statistic ?: Double.NaN))
-                add(form.format(additive?.p ?: Double.NaN))
-                add(form.format(dominance?.statistic ?: Double.NaN))
-                add(form.format(dominance?.p ?: Double.NaN))
-            }
-            add(form.format(main.numeratorDf))
-            add(form.format(main.markerMeanSquare))
-            add(form.format(main.denominatorDf))
-            add(form.format(main.errorMeanSquare))
-            add(form.format(main.modelDf))
-            add(form.format(main.modelMeanSquare))
-            if (genotype) add(main.minorObs.toString())
-            if (genotype && appendAddDom) {
-                add(form.format(additive?.effect ?: Double.NaN))
-                add(form.format(dominance?.effect ?: Double.NaN))
-            }
-        }
-        out.appendLine(cells, '\t')
-        i = j
     }
+}
+
+/** The records of one (trait, marker): its omnibus test, and its additive and dominance tests if it has them. */
+internal data class MarkerTests(
+    val main: AssociationRecord,
+    val additive: AssociationRecord? = null,
+    val dominance: AssociationRecord? = null,
+)
+
+/**
+ * Groups [records], in which each (trait, marker)'s records are adjacent with the omnibus test first, as a scan and
+ * [AssociationTable.recordOrder] list them.
+ */
+internal fun markerTests(records: Sequence<AssociationRecord>): Sequence<MarkerTests> = sequence {
+    var group: MarkerTests? = null
+    for (record in records) {
+        val current = group
+        if (current != null && record.trait == current.main.trait && record.markerIndex == current.main.markerIndex) {
+            group = when (record.test) {
+                AssociationTestKind.Additive -> current.copy(additive = record)
+                AssociationTestKind.Dominance -> current.copy(dominance = record)
+                else -> current
+            }
+        } else {
+            if (current != null) yield(current)
+            group = MarkerTests(record)
+        }
+    }
+    group?.let { yield(it) }
 }
 
 /**
@@ -135,32 +161,28 @@ internal fun AssociationTable.writeGlmEffects(
     layout: GlmLayout = GlmLayout.Genotype,
     form: NumberForm = NumberForm.Tassel,
 ) {
-    val genotype = layout == GlmLayout.Genotype
-    out.appendLine(
-        buildList {
-            addAll(listOf("Trait", "Marker", "Chr", "Pos"))
-            if (genotype) addAll(listOf("Obs", "Allele"))
-            add("Estimate")
-        },
-        '\t',
-    )
-    for (row in effectOrder()) {
-        val e = effect(row)
-        out.appendLine(
-            buildList {
-                add(e.trait)
-                add(e.marker)
-                add(e.chromosome)
-                add(e.position.toString())
-                if (genotype) {
-                    add(e.observations.toString())
-                    add(e.allele)
-                }
-                add(form.format(e.estimate))
-            },
-            '\t',
-        )
+    out.appendLine(glmEffectsHeader(layout), '\t')
+    for (row in effectOrder()) out.appendLine(glmEffectCells(effect(row), layout, form), '\t')
+}
+
+/** The header of [writeGlmEffects]. */
+internal fun glmEffectsHeader(layout: GlmLayout): List<String> = buildList {
+    addAll(listOf("Trait", "Marker", "Chr", "Pos"))
+    if (layout == GlmLayout.Genotype) addAll(listOf("Obs", "Allele"))
+    add("Estimate")
+}
+
+/** One row of [writeGlmEffects]. */
+internal fun glmEffectCells(e: AssociationEffect, layout: GlmLayout, form: NumberForm): List<String> = buildList {
+    add(e.trait)
+    add(e.marker)
+    add(e.chromosome)
+    add(e.position.toString())
+    if (layout == GlmLayout.Genotype) {
+        add(e.observations.toString())
+        add(e.allele)
     }
+    add(form.format(e.estimate))
 }
 
 /** First line of a modern statistics report. */
@@ -188,46 +210,43 @@ internal val MODERN_EFFECT_COLUMNS = listOf(
  * every digit, a count or double that does not apply is empty, and `log10_p` is explicit. Rows keep append order.
  */
 internal fun AssociationTable.writeModernStatistics(out: Appendable) {
-    out.append(ASSOCIATION_SCHEMA).append('\n')
-    provenance.headerLines().forEach { out.append(it).append('\n') }
-    out.appendLine(MODERN_COLUMNS, '\t')
-    for (row in 0 until size) {
-        val r = get(row)
-        out.appendLine(
-            listOf(
-                r.trait, r.markerIndex.toString(), r.marker, r.chromosome, r.position.toString(),
-                r.model.name.lowercase(), r.test.name.lowercase(), r.encoding.name, r.effectAllele,
-                r.comparisonAllele, count(r.observations), count(r.taxa), count(r.alleleCount),
-                number(r.alleleFrequency), count(r.minorAlleleCount), count(r.minorObs), number(r.effect),
-                number(r.standardError), number(r.ciLower), number(r.ciUpper), number(r.statistic),
-                number(r.numeratorDf), number(r.denominatorDf), number(r.p), number(r.log10P),
-                number(r.rSquared), number(r.markerMeanSquare), number(r.errorMeanSquare), number(r.modelDf),
-                number(r.modelMeanSquare), number(r.permutationP), number(r.geneticVariance),
-                number(r.residualVariance), number(r.heritability), r.varianceEstimation.name.lowercase(),
-                number(r.logLikelihood), r.flags, r.status.name.lowercase(), r.skipReason?.name ?: "",
-                clean(r.message),
-            ),
-            '\t',
-        )
-    }
+    out.append(modernHeader(ASSOCIATION_SCHEMA, provenance, MODERN_COLUMNS))
+    for (row in 0 until size) out.appendLine(modernCells(get(row)), '\t')
 }
 
 /** Writes the effects in the modern form: [ASSOCIATION_EFFECTS_SCHEMA], provenance, a header, and every field. */
 internal fun AssociationTable.writeModernEffects(out: Appendable) {
-    out.append(ASSOCIATION_EFFECTS_SCHEMA).append('\n')
-    provenance.headerLines().forEach { out.append(it).append('\n') }
-    out.appendLine(MODERN_EFFECT_COLUMNS, '\t')
-    for (row in 0 until effectCount) {
-        val e = effect(row)
-        out.appendLine(
-            listOf(
-                e.trait, e.markerIndex.toString(), e.marker, e.chromosome, e.position.toString(), e.allele,
-                count(e.observations), number(e.estimate), number(e.standardError),
-            ),
-            '\t',
-        )
-    }
+    out.append(modernHeader(ASSOCIATION_EFFECTS_SCHEMA, provenance, MODERN_EFFECT_COLUMNS))
+    for (row in 0 until effectCount) out.appendLine(modernEffectCells(effect(row)), '\t')
 }
+
+/** The lines a modern report starts with: [schema], the provenance, and the column names, each ending in `\n`. */
+internal fun modernHeader(schema: String, provenance: AnalysisProvenance, columns: List<String>): String = buildString {
+    append(schema).append('\n')
+    provenance.headerLines().forEach { append(it).append('\n') }
+    appendLine(columns, '\t')
+}
+
+/** One row of [writeModernStatistics]. */
+internal fun modernCells(r: AssociationRecord): List<String> = listOf(
+    r.trait, r.markerIndex.toString(), r.marker, r.chromosome, r.position.toString(),
+    r.model.name.lowercase(), r.test.name.lowercase(), r.encoding.name, r.effectAllele,
+    r.comparisonAllele, count(r.observations), count(r.taxa), count(r.alleleCount),
+    number(r.alleleFrequency), count(r.minorAlleleCount), count(r.minorObs), number(r.effect),
+    number(r.standardError), number(r.ciLower), number(r.ciUpper), number(r.statistic),
+    number(r.numeratorDf), number(r.denominatorDf), number(r.p), number(r.log10P),
+    number(r.rSquared), number(r.markerMeanSquare), number(r.errorMeanSquare), number(r.modelDf),
+    number(r.modelMeanSquare), number(r.permutationP), number(r.geneticVariance),
+    number(r.residualVariance), number(r.heritability), r.varianceEstimation.name.lowercase(),
+    number(r.logLikelihood), r.flags, r.status.name.lowercase(), r.skipReason?.name ?: "",
+    clean(r.message),
+)
+
+/** One row of [writeModernEffects]. */
+internal fun modernEffectCells(e: AssociationEffect): List<String> = listOf(
+    e.trait, e.markerIndex.toString(), e.marker, e.chromosome, e.position.toString(), e.allele,
+    count(e.observations), number(e.estimate), number(e.standardError),
+)
 
 private fun count(value: Int): String = if (value < 0) "" else value.toString()
 

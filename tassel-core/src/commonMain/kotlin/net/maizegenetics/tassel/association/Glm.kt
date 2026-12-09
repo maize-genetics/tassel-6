@@ -118,6 +118,10 @@ internal suspend fun glmReference(
  *
  * With [permutation], first runs [glmPermutationNull] and puts `perm_p` on every marker's omnibus record, and the seed and
  * each trait's experiment-wise thresholds in the provenance.
+ *
+ * With [files] (`saveToFile`, tassel-6#209), the reports go to files as each site block is analyzed ([GlmReportStream])
+ * and the table keeps none of their rows. TASSEL 5 writes each row before it permutes, so its streamed `perm_p` cells are
+ * empty; here the null distribution comes first, so the streamed statistics have `perm_p`.
  */
 internal suspend fun glmTable(
     data: AssociationData,
@@ -128,20 +132,16 @@ internal suspend fun glmTable(
     kernel: GlmKernel = GlmKernel.Fast,
     workers: Int = associationWorkerCount(),
     permutation: PermutationOptions? = null,
+    files: GlmFiles? = null,
 ): AssociationTable {
-    val collector = AssociationCollector(options.maxP, MaxPRule.Glm, data.traits)
     // The permutations come first: a marker's perm_p needs every marker's minimum, so the observed scan that follows
     // reads it off the finished null distribution. Both kernels share the one null scan, which is fast-kernel code.
     val nullDistribution = permutation?.let { glmPermutationNull(data, source, options, it, progress, workers) }
-    val sink = if (nullDistribution == null) collector else PermutationPSink(nullDistribution, collector)
-    when (kernel) {
-        GlmKernel.Fast -> glm(data, source, options, sink, progress, workers)
-        GlmKernel.Reference -> glmReference(data, source, options, sink, progress)
-    }
     val excluded = LinkedHashMap<String, Int>()
     data.traits.forEachIndexed { index, trait ->
         for ((reason, count) in data.excludedObservations[index]) excluded["$trait.$reason"] = count
     }
+    // Everything the provenance holds is known before the observed scan, so streamed modern reports start with it.
     val provenance = AnalysisProvenance(
         operation = "glm",
         parameters = parameters,
@@ -158,7 +158,29 @@ internal suspend fun glmTable(
         permutations = nullDistribution?.summary(),
         excludedObservations = excluded,
     )
-    return collector.finish(provenance)
+    val dosage = options.marker.encoding == MarkerEncoding.dosage
+    val layout = if (dosage) GlmLayout.ReferenceProbability else GlmLayout.Genotype
+    val stream = files?.let {
+        GlmReportStream.open(
+            data.traits,
+            it,
+            layout,
+            permutations = nullDistribution != null,
+            appendAddDom = options.appendAddDom,
+            provenance = provenance,
+        )
+    }
+    val collector = AssociationCollector(options.maxP, MaxPRule.Glm, data.traits, stream)
+    val sink = if (nullDistribution == null) collector else PermutationPSink(nullDistribution, collector)
+    return collector.collect(
+        scan = {
+            when (kernel) {
+                GlmKernel.Fast -> glm(data, source, options, sink, progress, workers)
+                GlmKernel.Reference -> glmReference(data, source, options, sink, progress)
+            }
+        },
+        finish = { finish(provenance) },
+    )
 }
 
 private fun describeModel(data: AssociationData, options: GlmOptions): String = buildString {

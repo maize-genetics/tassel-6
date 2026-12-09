@@ -1,6 +1,7 @@
 package net.maizegenetics.tassel.association
 
 import net.maizegenetics.tassel.dataset.DataSet
+import net.maizegenetics.tassel.io.systemFileSystemAvailable
 import net.maizegenetics.tassel.ops.FileKind
 import net.maizegenetics.tassel.ops.operation
 import kotlin.random.Random
@@ -21,7 +22,12 @@ internal enum class MissingGenotypes { drop, imputeMean }
  *
  * Declared here with its kernel ([glm]) and registered in `TasselOperations` (tassel-6#200). The parameters that need
  * more work are declared with their TASSEL 5 names, so the command line and the legacy translator keep working, and
- * refused: streamed output files (#209), mean imputation.
+ * refused: mean imputation.
+ *
+ * `saveToFile` writes the statistics to `siteFile` and the genotype effects to `alleleFile` as each site block is
+ * analyzed ([GlmFiles], tassel-6#209), and the result keeps none of their rows. TASSEL 5 needs both files; one is
+ * enough here, and the other report stays in the result. Without `saveToFile` both names are ignored, as in TASSEL 5,
+ * with a warning ([AssociationTable.warnings]).
  *
  * BLUEs (`phenoOnly`, `bluesFile`, `anovaFile`) are the [bluesOperation]'s, because this operation's result has no
  * place for a phenotype. They stay declared under their TASSEL 5 names, so `-FixedEffectLMPlugin -phenoOnly true`
@@ -125,17 +131,20 @@ internal val glmOperation = operation<DataSet, AssociationTable>(
     val saveToFile by boolean(
         default = false,
         legacy = "saveToFile",
-        help = "Write the results to files as each site block is analyzed. Not yet ported (tassel-6#209).",
+        help = "Write the results to siteFile and alleleFile as each site block is analyzed, instead of keeping them " +
+            "in memory. Needs a file system, so not in a web browser.",
     )
     val siteFile by file(
         kind = FileKind.Output,
         legacy = "siteFile",
-        help = "The name of the file to which the statistics are saved. Not yet ported (tassel-6#209).",
+        help = "The name of the file to which the statistics are saved, with .txt added unless it ends with it; " +
+            "with report = modern or both, the modern report goes beside it as <name>.tsv. Needs saveToFile.",
     )
     val alleleFile by file(
         kind = FileKind.Output,
         legacy = "alleleFile",
-        help = "The name of the file to which the genotype effects are saved. Not yet ported (tassel-6#209).",
+        help = "The name of the file to which the genotype effects are saved, with .txt added unless it ends with " +
+            "it; with report = modern or both, the modern report goes beside it as <name>.tsv. Needs saveToFile.",
     )
     val bluesFile by file(
         kind = FileKind.Output,
@@ -159,7 +168,10 @@ internal val glmOperation = operation<DataSet, AssociationTable>(
             "glm: there are no genotypes to test. For the BLUEs and the ANOVA of a phenotype alone (TASSEL 5's " +
                 "phenoOnly, which it chooses for a phenotype without genotypes), use the blues operation"
         }
-        notYet(saveToFile() || siteFile() != null || alleleFile() != null, "streamed output files", "#209")
+        require(!saveToFile() || siteFile() != null || alleleFile() != null) {
+            "glm: saveToFile writes to siteFile and alleleFile; give at least one of them"
+        }
+        require(!saveToFile() || systemFileSystemAvailable()) { streamingNeedsFiles("glm: saveToFile") }
         notYet(missingGenotypes() != MissingGenotypes.drop, "missingGenotypes = ${missingGenotypes()}", "a later task")
 
         // genotypeComponent ReferenceProbability is TASSEL 5's name for the dosage encoding.
@@ -201,9 +213,15 @@ internal val glmOperation = operation<DataSet, AssociationTable>(
         } else {
             null
         }
-        glmTable(data, source, options, parameters, progress, permutation = permutation)
+        val files = if (saveToFile()) GlmFiles(siteFile(), alleleFile(), report()) else null
+        glmTable(data, source, options, parameters, progress, permutation = permutation, files = files)
     }
 }
+
+/** Why a web browser refuses [parameter], which makes an operation write files of its own (tassel-6#209). */
+internal fun streamingNeedsFiles(parameter: String): String =
+    "$parameter writes the reports to files while the analysis runs, and a web browser has no file system to write " +
+        "them to. Run without it: the result then holds the reports, and they can be saved from there."
 
 private fun notYet(requested: Boolean, what: String, task: String) {
     require(!requested) { "glm: $what is not ported yet ($task)" }

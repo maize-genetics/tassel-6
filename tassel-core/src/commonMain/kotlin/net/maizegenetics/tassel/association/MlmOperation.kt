@@ -3,6 +3,7 @@ package net.maizegenetics.tassel.association
 import net.maizegenetics.tassel.dataset.DataSet
 import net.maizegenetics.tassel.distance.DistanceMatrix
 import net.maizegenetics.tassel.distance.KinshipValidation
+import net.maizegenetics.tassel.io.systemFileSystemAvailable
 import net.maizegenetics.tassel.ops.FileKind
 import net.maizegenetics.tassel.ops.operation
 import net.maizegenetics.tassel.stats.mixed.NullModelOptions
@@ -21,9 +22,9 @@ internal enum class MlmCompressionLevel { None, Optimum, Custom }
  *
  * Declared here with its kernel ([mlm]) and registered in `TasselOperations` (tassel-6#200). TASSEL 5's MLM options are pipeline flags, not
  * plugin parameters, so their legacy names are the flags without the dash (`mlmVarCompEst`, `mlmCompressionLevel`,
- * `mlmCustomCompression`, `mlmMaxP`, `mlmOutputFile`). Options a later task adds are declared and refused with that
- * task: streamed output files (#209). Compression is #199's ([compressedNullModel]). The input is the genotypes,
- * the phenotypes, and exactly one kinship `DistanceMatrix`.
+ * `mlmCustomCompression`, `mlmMaxP`, `mlmOutputFile`). `outputFile` writes every report as each site block is analyzed
+ * ([MlmFiles], tassel-6#209), and the result keeps only the null models. Compression is #199's ([compressedNullModel]).
+ * The input is the genotypes, the phenotypes, and exactly one kinship `DistanceMatrix`.
  *
  * @see net.maizegenetics.analysis.association.MLMPlugin
  * @see net.maizegenetics.pipeline.TasselPipeline
@@ -92,8 +93,9 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
     val outputFile by file(
         kind = FileKind.Output,
         legacy = "mlmOutputFile",
-        help = "The base name of the files the results are written to as they are computed. Not yet ported " +
-            "(tassel-6#209).",
+        help = "The base name of the files the reports are written to as they are computed, instead of keeping them " +
+            "in memory: <name>.mlm_statistics.txt, <name>.mlm_effects.txt, and so on, as --output names them. " +
+            "Needs a file system, so not in a web browser.",
     )
     val report by enum(
         AssociationReport.legacy,
@@ -102,7 +104,7 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
     )
 
     run { input, progress ->
-        require(outputFile() == null) { "mlm: streamed output files are not ported yet (tassel-6#209)" }
+        require(outputFile() == null || systemFileSystemAvailable()) { streamingNeedsFiles("mlm: outputFile") }
         require(encoding() != MarkerEncoding.dosage) { "mlm: encoding = dosage is not available for mlm yet" }
         val kinships = input.distanceMatrices()
         require(kinships.size == 1) {
@@ -133,6 +135,7 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
             maxP = maxP(),
         )
         val parameters = values.toMap().mapNotNull { (name, value) -> value?.let { name to it.toString() } }.toMap()
-        mlmTable(data, kinships[0], GenotypeMarkerSource.of(data.data), options, parameters, progress)
+        val files = outputFile()?.let { MlmFiles(it, report()) }
+        mlmTable(data, kinships[0], GenotypeMarkerSource.of(data.data), options, parameters, progress, files = files)
     }
 }
