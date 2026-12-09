@@ -35,20 +35,40 @@ class AssociationTable internal constructor(
     private val reservedTraits: List<String> = emptyList(),
     /** For MLM, each trait's null model (or why it failed), in trait order; empty for GLM. */
     internal val mixedModels: List<MixedModelSummary> = emptyList(),
+    /**
+     * The files the run wrote its reports to as it ran (`glm`'s `saveToFile`, `mlm`'s `outputFile`, tassel-6#209), in
+     * the order they were opened; the table holds none of their rows, and [reportParts] leaves their reports out.
+     */
+    val files: List<String> = emptyList(),
 ) {
     /**
      * What a front end should tell the user about the run (tassel-6#200): each trait whose MLM null model failed, with
      * the reason, or else how many tests failed. TASSEL 5's reports have no row for a failed test; the modern report
-     * lists each one with its reason.
+     * lists each one with its reason. A `glm` `siteFile` or `alleleFile` without `saveToFile` is also a warning, because
+     * TASSEL 5 ignores it and so does TASSEL 6 (tassel-6#209).
      */
     val warnings: List<String>
         get() = buildList {
-            for (model in mixedModels) model.failure?.let { add("${provenance.operation}: ${model.trait}: $it") }
-            if (isEmpty() && summary.failed > 0) {
+            val operation = provenance.operation
+            val failedModels = mixedModels.mapNotNull { model ->
+                model.failure?.let { "$operation: ${model.trait}: $it" }
+            }
+            addAll(failedModels)
+            if (failedModels.isEmpty() && summary.failed > 0) {
                 add(
-                    "${provenance.operation}: ${summary.failed} tests failed; the modern report (report = modern or " +
-                        "both) gives each reason",
+                    "$operation: ${summary.failed} tests failed; the modern report (report = modern or both) gives " +
+                        "each reason",
                 )
+            }
+            val parameters = provenance.parameters
+            if (operation == "glm" && parameters["saveToFile"] != "true") {
+                val ignored = listOf("siteFile", "alleleFile").filter { parameters[it] != null }
+                if (ignored.isNotEmpty()) {
+                    add(
+                        "glm: ${ignored.joinToString(" and ")} ${if (ignored.size == 1) "is" else "are"} written " +
+                            "only with saveToFile, as in TASSEL 5; nothing was written there",
+                    )
+                }
             }
         }
 
@@ -169,12 +189,13 @@ internal class AssociationTableBuilder {
         provenance: AnalysisProvenance,
         summary: AssociationSummary = AssociationSummary(),
         mixedModels: List<MixedModelSummary> = emptyList(),
+        files: List<String> = emptyList(),
     ): AssociationTable {
         check(!built) { "The table has been built" }
         built = true
         columns.seal()
         effectColumns.seal()
-        return AssociationTable(columns, effectColumns, strings, provenance, summary, reserved, mixedModels)
+        return AssociationTable(columns, effectColumns, strings, provenance, summary, reserved, mixedModels, files)
     }
 }
 

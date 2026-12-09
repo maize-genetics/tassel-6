@@ -152,6 +152,6 @@ internal class PermutationPSink(private val permutation: PermutationNull, privat
                 record.copy(permutationP = permutation.permutationP(trait, record.p))
             }
         }
-        downstream.accept(AssociationChunk(chunk.sequence, records, chunk.effects))
+        downstream.accept(AssociationChunk(chunk.sequence, records, chunk.effects, chunk.mixedModel))
     }
 }

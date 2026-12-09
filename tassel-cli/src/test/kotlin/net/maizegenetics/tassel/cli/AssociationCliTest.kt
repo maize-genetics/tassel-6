@@ -181,24 +181,102 @@ class AssociationCliTest {
         assertContains(result.output, "is a square matrix, such as a kinship")
     }
 
+    /** The rows of a modern report, without its schema, provenance, and header, which name the run's parameters. */
+    private fun modernRows(path: Path) = outputText(path).lines().filter { !it.startsWith("#") }
+
     @Test
-    fun theStreamedOutputFilesAreOptionsAndRefusedUntilTheyArePorted() {
+    fun glmSaveToFileWritesTheReportsAsItRuns() {
+        val directory = tempDirectory("tassel-glm-stream")
         val glm = flat(tasselCommand().test("glm --help").output)
         for (option in listOf("--save-to-file", "--site-file", "--allele-file")) assertContains(glm, option)
-        assertContains(flat(tasselCommand().test("mlm --help").output), "--output-file")
 
-        val result = run(
-            "glm --input $filtered --input $traits --save-to-file --site-file s.txt --output ${tempDirectory("x")}",
+        val stderr = captureStderr {
+            val streamed = tasselCommand().test(
+                "glm --input $filtered --input $traits --report both --save-to-file " +
+                    "--site-file ${directory.resolve("sites")} --allele-file ${directory.resolve("alleles.txt")}",
+            )
+            assertEquals(0, streamed.statusCode, streamed.output)
+            // Every report went to its file, so nothing is left for standard output.
+            assertEquals("", streamed.stdout)
+        }
+        for (name in listOf("sites.txt", "sites.tsv", "alleles.txt", "alleles.tsv")) {
+            assertContains(stderr, "tassel: wrote ${directory.resolve(name)}")
+        }
+        val memory = run("glm --input $filtered --input $traits --report modern --output ${directory.resolve("m")}")
+        assertEquals(0, memory.statusCode, memory.output)
+        assertEquals(
+            listOf(
+                "alleles.tsv",
+                "alleles.txt",
+                "m.association.tsv",
+                "m.association_effects.tsv",
+                "sites.tsv",
+                "sites.txt",
+            ),
+            files(directory),
         )
-        assertEquals(EXIT_USER_ERROR, result.statusCode, result.output)
-        assertContains(result.output, "#209")
-        val outputFile = run(
-            "mlm --input $filtered --input $traits --input $centeredIbs --output-file run --output ${tempDirectory(
-                "x",
-            )}",
+        assertEquals(modernRows(directory.resolve("m.association.tsv")), modernRows(directory.resolve("sites.tsv")))
+        assertEquals(
+            modernRows(directory.resolve("m.association_effects.tsv")),
+            modernRows(directory.resolve("alleles.tsv")),
         )
-        assertEquals(EXIT_USER_ERROR, outputFile.statusCode, outputFile.output)
-        assertContains(outputFile.output, "#209")
+        val header = outputText(directory.resolve("sites.txt")).lines().first()
+        assertEquals(testDataText("golden/glm-tutorial/mdp_traits.stats.full.txt").lines().first(), header)
+    }
+
+    @Test
+    fun glmChecksItsFileParameters() {
+        val refused = run("glm --input $filtered --input $traits --save-to-file --output ${tempDirectory("x")}")
+        assertEquals(EXIT_USER_ERROR, refused.statusCode, refused.output)
+        assertContains(refused.output, "give at least one of them")
+
+        // Without saveToFile, TASSEL 5 ignores siteFile; so does TASSEL 6, and says so.
+        val directory = tempDirectory("tassel-glm-ignored")
+        val stderr = captureStderr {
+            val result = run(
+                "glm --input $filtered --input $traits --site-file ${directory.resolve("s")} " +
+                    "--output ${directory.resolve("run")}",
+            )
+            assertEquals(0, result.statusCode, result.output)
+        }
+        assertContains(stderr, "glm: siteFile is written only with saveToFile")
+        assertEquals(listOf("run.glm_genotypes.txt", "run.glm_stats.txt"), files(directory))
+    }
+
+    @Test
+    fun mlmOutputFileWritesEveryReportAsItRuns() {
+        val directory = tempDirectory("tassel-mlm-stream")
+        val streamed = run(
+            "mlm --input $filtered --input $traits --input $centeredIbs --report both " +
+                "--output-file ${directory.resolve("run.txt")}",
+        )
+        assertEquals(0, streamed.statusCode, streamed.output)
+        assertEquals("", streamed.stdout)
+        val m = directory.resolve("m")
+        val memory = run("mlm --input $filtered --input $traits --input $centeredIbs --report modern --output $m")
+        assertEquals(0, memory.statusCode, memory.output)
+        assertEquals(
+            listOf(
+                "m.association.tsv",
+                "m.association_effects.tsv",
+                "run.association.tsv",
+                "run.association_effects.tsv",
+                "run.mlm_effects.txt",
+                "run.mlm_statistics.txt",
+                "run.residuals_EarDia.txt",
+                "run.residuals_EarHT.txt",
+                "run.residuals_dpoll.txt",
+            ),
+            files(directory),
+        )
+        assertEquals(
+            modernRows(directory.resolve("m.association.tsv")),
+            modernRows(directory.resolve("run.association.tsv")),
+        )
+        assertEquals(
+            modernRows(directory.resolve("m.association_effects.tsv")),
+            modernRows(directory.resolve("run.association_effects.tsv")),
+        )
     }
 
     private fun flat(text: String) = text.replace(Regex("\\s+"), " ")

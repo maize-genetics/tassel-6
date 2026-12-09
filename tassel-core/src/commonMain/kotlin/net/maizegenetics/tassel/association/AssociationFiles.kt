@@ -1,0 +1,433 @@
+package net.maizegenetics.tassel.association
+
+import kotlinx.io.RawSource
+import kotlinx.io.Sink
+import kotlinx.io.buffered
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.writeString
+
+/**
+ * Where `glm`'s `saveToFile` writes as it runs (tassel-6#209): TASSEL 5's statistics report to [siteFile] and its
+ * genotype-effects report to [alleleFile], either of which may be null. [report] chooses TASSEL 5's reports, the modern
+ * ones, or both, as it does for a front end ([reportParts]).
+ *
+ * TASSEL 5's report goes to the file name with `.txt` added unless it already ends with `.txt` in any case, as TASSEL 5's
+ * `Utils.addSuffixIfNeeded` names it. The modern report goes beside it: the file name less a `.txt` or `.tsv` in any
+ * case, with `.tsv` added.
+ *
+ * @see net.maizegenetics.analysis.association.AbstractFixedEffectLM.initializeReportBuilders
+ */
+internal class GlmFiles(
+    val siteFile: String? = null,
+    val alleleFile: String? = null,
+    val report: AssociationReport = AssociationReport.legacy,
+) {
+    init {
+        require(siteFile != null || alleleFile != null) { "glm: saveToFile needs siteFile, alleleFile, or both" }
+    }
+}
+
+/**
+ * Where `mlm`'s `outputFile` (TASSEL 5's `-mlmOutputFile`) writes as it runs (tassel-6#209): every report [reportParts]
+ * would give a front end, named as the command line names the parts of a result written under the base name [base]:
+ * `base.mlm_statistics.txt`, `base.mlm_effects.txt`, `base.mlm_compression.txt` when the kinship is compressed,
+ * `base.residuals_<trait>.txt`, `base.association.tsv`, and `base.association_effects.tsv`. A base ending with the
+ * extension of a report written, as written, loses it, so `run.txt` gives `run.mlm_statistics.txt`.
+ */
+internal class MlmFiles(val base: String, val report: AssociationReport = AssociationReport.legacy)
+
+/**
+ * A sink that writes an association scan's reports to files as the chunks arrive (ADR-0027, tassel-6#209), behind the
+ * `maxP` filter, so a report holds what the in-memory table would have and the table need not hold it. Every file is
+ * flushed after each chunk, which is a site block.
+ */
+internal interface ReportStream : AssociationSink {
+    /** The records go to files, so the table keeps none. */
+    val streamsRecords: Boolean
+
+    /** The effects go to files, so the table keeps none. */
+    val streamsEffects: Boolean
+
+    /** The files written, in the order they were opened. */
+    val files: List<String>
+
+    /** Writes what waits for the end of the scan, such as a header that needs [provenance], and closes every file. */
+    fun finish(provenance: AnalysisProvenance)
+
+    /** Closes and deletes every file, after a failed or cancelled run, so no partial report is left behind. */
+    fun discard()
+}
+
+/** TASSEL 5's `Utils.addSuffixIfNeeded(name, ".txt")`: `.txt` unless the name ends with it in any case. */
+internal fun withTxt(name: String): String =
+    if (name.endsWith(LEGACY_EXTENSION, ignoreCase = true)) name else name + LEGACY_EXTENSION
+
+/** The modern report beside TASSEL 5's file [name]: [name] less a `.txt` or `.tsv` in any case, with `.tsv`. */
+internal fun besideTsv(name: String): String {
+    val stem = listOf(LEGACY_EXTENSION, MODERN_EXTENSION).firstOrNull { name.endsWith(it, ignoreCase = true) }
+        ?.let { name.dropLast(it.length) } ?: name
+    return stem + MODERN_EXTENSION
+}
+
+/**
+ * The file of one report [part] written under the base name [base], as the command line's `outputPath` names it: a base
+ * that ends with [extension], or else with one of [siblings] (the extensions of the other reports), as written, loses it.
+ */
+internal fun partPath(base: String, part: String, extension: String, siblings: Set<String>): String {
+    val ending = if (base.endsWith(extension)) extension else siblings.firstOrNull { base.endsWith(it) }
+    return "${ending?.let { base.dropLast(it.length) } ?: base}.$part$extension"
+}
+
+/**
+ * Opens the files of a stream that [create] makes, and closes and deletes them again if it fails, as when two reports
+ * would go to one file.
+ */
+private fun <T : ReportStream> openStream(create: (OpenedFiles) -> T): T {
+    val opened = OpenedFiles()
+    try {
+        return create(opened)
+    } catch (e: Throwable) {
+        opened.discard()
+        throw e
+    }
+}
+
+/**
+ * `glm`'s reports streamed to [GlmFiles], as [writeGlmStatistics], [writeGlmEffects], and the modern writers write them;
+ * TASSEL 5's in full precision, as its `saveToFile` writes them ([NumberForm.Full]).
+ */
+internal class GlmReportStream private constructor(
+    traits: List<String>,
+    files: GlmFiles,
+    private val layout: GlmLayout,
+    private val permutations: Boolean,
+    private val appendAddDom: Boolean,
+    provenance: AnalysisProvenance,
+    private val opened: OpenedFiles,
+) : ReportStream {
+    private val traitIndex = traits.withIndex().associate { it.value to it.index }
+    private val legacy = files.report != AssociationReport.modern
+    private val modern = files.report != AssociationReport.legacy
+
+    private val legacyStatistics = files.siteFile?.takeIf { legacy }?.let {
+        opened.open(withTxt(it), line(glmStatisticsHeader(layout, permutations, appendAddDom)))
+    }
+    private val modernStatistics = files.siteFile?.takeIf { modern }?.let {
+        opened.open(besideTsv(it), modernHeader(ASSOCIATION_SCHEMA, provenance, MODERN_COLUMNS))
+    }
+    private val legacyEffects = files.alleleFile?.takeIf { legacy }?.let {
+        opened.open(withTxt(it), line(glmEffectsHeader(layout)))
+    }
+    private val modernEffects = files.alleleFile?.takeIf { modern }?.let {
+        opened.open(besideTsv(it), modernHeader(ASSOCIATION_EFFECTS_SCHEMA, provenance, MODERN_EFFECT_COLUMNS))
+    }
+
+    override val streamsRecords = files.siteFile != null
+    override val streamsEffects = files.alleleFile != null
+    override val files: List<String> get() = opened.paths
+
+    /**
+     * A chunk is a site block of every trait, marker by marker, and TASSEL 5's reports list trait by trait, so the first
+     * trait's rows go straight to the file and each other trait's to a spill file that [finish] appends in trait order.
+     */
+    override suspend fun accept(chunk: AssociationChunk) {
+        legacyStatistics?.let { file ->
+            val text = TraitText(traitIndex.size)
+            for (tests in markerTests(chunk.records.asSequence())) {
+                if (!tests.main.reportedByTassel5()) continue
+                text[traitIndex.getValue(tests.main.trait)]
+                    .appendLine(glmStatisticsCells(tests, layout, NumberForm.Full, permutations, appendAddDom), '\t')
+            }
+            text.writeTo(file)
+        }
+        modernStatistics?.let { file ->
+            file.write(0, buildString { for (r in chunk.records) appendLine(modernCells(r), '\t') })
+        }
+        legacyEffects?.let { file ->
+            val text = TraitText(traitIndex.size)
+            for (e in chunk.effects) {
+                text[traitIndex.getValue(e.trait)].appendLine(glmEffectCells(e, layout, NumberForm.Full), '\t')
+            }
+            text.writeTo(file)
+        }
+        modernEffects?.let { file ->
+            file.write(0, buildString { for (e in chunk.effects) appendLine(modernEffectCells(e), '\t') })
+        }
+        opened.flush()
+    }
+
+    override fun finish(provenance: AnalysisProvenance) = opened.finish { null }
+
+    override fun discard() = opened.discard()
+
+    companion object {
+        /** Creates the files of [files] and writes their headers; [provenance] is the modern reports'. */
+        fun open(
+            traits: List<String>,
+            files: GlmFiles,
+            layout: GlmLayout,
+            permutations: Boolean,
+            appendAddDom: Boolean,
+            provenance: AnalysisProvenance,
+        ): GlmReportStream = openStream {
+            GlmReportStream(traits, files, layout, permutations, appendAddDom, provenance, it)
+        }
+    }
+}
+
+/**
+ * `mlm`'s reports streamed to [MlmFiles], as [writeMlmStatistics], [writeMlmEffects], [writeMlmCompression],
+ * [mlmResiduals], and the modern writers write them. A trait's null model arrives in a chunk of its own before the
+ * trait's markers ([AssociationChunk.mixedModel]), which gives its `None` row, its compression rows, and its residuals.
+ * The modern reports' provenance (the kinship as each trait saw it) is known only at the end, so their rows go to a spill
+ * file that [finish] appends after the header. TASSEL 5's reports are in full precision, as its `-mlmOutputFile` writes
+ * them ([NumberForm.Full]).
+ */
+internal class MlmReportStream private constructor(
+    files: MlmFiles,
+    compression: Boolean,
+    private val opened: OpenedFiles,
+) : ReportStream {
+    private val legacy = files.report != AssociationReport.modern
+    private val modern = files.report != AssociationReport.legacy
+    private val siblings = buildSet {
+        if (legacy) add(LEGACY_EXTENSION)
+        if (modern) add(MODERN_EXTENSION)
+    }
+    private val base = files.base
+
+    private val statistics = legacyFile("mlm_statistics", MLM_STATISTICS_HEADER)
+    private val effects = legacyFile("mlm_effects", MLM_EFFECTS_HEADER)
+    private val compressionReport = if (compression) legacyFile("mlm_compression", MLM_COMPRESSION_HEADER) else null
+    private val modernStatistics =
+        if (modern) opened.open(partPath(base, MODERN_STATISTICS, MODERN_EXTENSION, siblings), header = null) else null
+    private val modernEffects =
+        if (modern) opened.open(partPath(base, MODERN_EFFECTS, MODERN_EXTENSION, siblings), header = null) else null
+    private val residualNames = ResidualNames()
+    private val models = HashMap<String, MixedModelSummary>()
+
+    override val streamsRecords = true
+    override val streamsEffects = true
+    override val files: List<String> get() = opened.paths
+
+    private fun legacyFile(part: String, header: List<String>): ReportFile? =
+        if (legacy) opened.open(partPath(base, part, LEGACY_EXTENSION, siblings), line(header)) else null
+
+    override suspend fun accept(chunk: AssociationChunk) {
+        chunk.mixedModel?.let { model ->
+            models[model.trait] = model
+            statistics?.let { file -> mlmNullModelCells(model, NumberForm.Full)?.let { file.write(0, line(it)) } }
+            compressionReport?.write(
+                0,
+                buildString { mlmCompressionRows(model, NumberForm.Full).forEach { appendLine(it, '\t') } },
+            )
+            if (legacy && model.failure == null) {
+                val path = partPath(base, residualNames.next(model.trait), LEGACY_EXTENSION, siblings)
+                opened.writeWhole(path) { mlmResiduals(model).writeDelimited(it) }
+            }
+        }
+        statistics?.let { file ->
+            file.write(
+                0,
+                buildString {
+                    for (tests in markerTests(chunk.records.asSequence())) {
+                        if (!tests.main.reportedByTassel5()) continue
+                        appendLine(mlmMarkerCells(tests, models[tests.main.trait], NumberForm.Full), '\t')
+                    }
+                },
+            )
+        }
+        effects?.write(0, buildString { for (e in chunk.effects) appendLine(mlmEffectCells(e, NumberForm.Full), '\t') })
+        modernStatistics?.write(0, buildString { for (r in chunk.records) appendLine(modernCells(r), '\t') })
+        modernEffects?.write(0, buildString { for (e in chunk.effects) appendLine(modernEffectCells(e), '\t') })
+        opened.flush()
+    }
+
+    override fun finish(provenance: AnalysisProvenance) = opened.finish { file ->
+        when (file) {
+            modernStatistics -> modernHeader(ASSOCIATION_SCHEMA, provenance, MODERN_COLUMNS)
+            modernEffects -> modernHeader(ASSOCIATION_EFFECTS_SCHEMA, provenance, MODERN_EFFECT_COLUMNS)
+            else -> null
+        }
+    }
+
+    override fun discard() = opened.discard()
+
+    companion object {
+        /** Creates the files of [files]; [compression] adds TASSEL 5's compression report. */
+        fun open(files: MlmFiles, compression: Boolean): MlmReportStream =
+            openStream { MlmReportStream(files, compression, it) }
+    }
+}
+
+private fun line(cells: List<String>): String = buildString { appendLine(cells, '\t') }
+
+/** One chunk's rows of each trait, kept apart so each trait's go to its own segment of a [ReportFile]. */
+private class TraitText(traits: Int) {
+    private val text = arrayOfNulls<StringBuilder>(traits)
+
+    operator fun get(trait: Int): StringBuilder = text[trait] ?: StringBuilder().also { text[trait] = it }
+
+    fun writeTo(file: ReportFile) = text.forEachIndexed { trait, rows -> if (rows != null) file.write(trait, rows) }
+}
+
+/** The files a stream has opened: refuses a second use of a path, and finishes or discards them all. */
+internal class OpenedFiles {
+    private val reports = ArrayList<ReportFile>()
+    private val whole = ArrayList<Path>()
+    val paths = ArrayList<String>()
+
+    private fun claim(name: String): Path {
+        require(name !in paths) { "Two reports would be written to $name" }
+        paths += name
+        val path = Path(name)
+        path.parent?.let { if (!SystemFileSystem.exists(it)) SystemFileSystem.createDirectories(it) }
+        return path
+    }
+
+    fun open(name: String, header: String?): ReportFile = ReportFile(claim(name), header).also { reports += it }
+
+    /** Writes a small report whole, now. */
+    fun writeWhole(name: String, write: (Appendable) -> Unit) {
+        val path = claim(name)
+        whole += path
+        val text = SinkText(SystemFileSystem.sink(path).buffered())
+        try {
+            write(text)
+        } finally {
+            text.close()
+        }
+    }
+
+    fun flush() = reports.forEach { it.flush() }
+
+    /** Finishes every report, with the header [deferredHeader] gives one opened without a header. */
+    fun finish(deferredHeader: (ReportFile) -> String?) = reports.forEach { it.finish(deferredHeader(it)) }
+
+    fun discard() {
+        reports.forEach { it.discard() }
+        whole.forEach { SystemFileSystem.delete(it, mustExist = false) }
+    }
+}
+
+/**
+ * One streamed report, written in segments: segment 0 goes straight to [path] after the header, and any other segment,
+ * or every segment when the header is only known at the end (`header = null`), to a spill file beside [path] that
+ * [finish] appends in segment order and deletes. Rows of one segment arrive in order.
+ */
+internal class ReportFile(val path: Path, header: String?) {
+    private val deferred = header == null
+    private val main = SinkText(SystemFileSystem.sink(path).buffered())
+    private val spilled = HashSet<Int>()
+    private var finished = false
+
+    init {
+        header?.let { main.append(it) }
+    }
+
+    private fun spill(segment: Int): Path {
+        val name = ".${path.name}.$segment.part"
+        return path.parent?.let { Path(it, name) } ?: Path(name)
+    }
+
+    /** Adds [text], whole rows, to the end of [segment]. */
+    fun write(segment: Int, text: CharSequence) {
+        check(!finished) { "$path is finished" }
+        if (text.isEmpty()) return
+        if (segment == 0 && !deferred) {
+            main.append(text)
+            return
+        }
+        val first = spilled.add(segment)
+        val sink = SystemFileSystem.sink(spill(segment), append = !first).buffered()
+        try {
+            sink.writeString(text.toString())
+        } finally {
+            sink.close()
+        }
+    }
+
+    fun flush() {
+        if (!finished) main.flush()
+    }
+
+    /** Writes [header] if this report's was deferred, appends the spill files in segment order, and closes [path]. */
+    fun finish(header: String?) {
+        check(!finished) { "$path is finished" }
+        if (deferred) main.append(requireNotNull(header) { "$path needs its header" })
+        for (segment in spilled.sorted()) {
+            val file = spill(segment)
+            val source = SystemFileSystem.source(file)
+            try {
+                main.transferFrom(source)
+            } finally {
+                source.close()
+            }
+            SystemFileSystem.delete(file)
+        }
+        finished = true
+        main.close()
+    }
+
+    /** Closes and deletes [path] and its spill files. */
+    fun discard() {
+        if (!finished) runCatching { main.close() }
+        finished = true
+        spilled.forEach { SystemFileSystem.delete(spill(it), mustExist = false) }
+        SystemFileSystem.delete(path, mustExist = false)
+    }
+}
+
+/** Text written to a kotlinx-io [Sink] through a buffer of about [DRAIN_CHARS] characters. */
+private class SinkText(private val sink: Sink) : Appendable {
+    private val buffer = StringBuilder()
+
+    override fun append(value: Char): Appendable = apply {
+        buffer.append(value)
+        drainIfFull()
+    }
+
+    override fun append(value: CharSequence?): Appendable = apply {
+        buffer.append(value)
+        drainIfFull()
+    }
+
+    override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable = apply {
+        buffer.append(value, startIndex, endIndex)
+        drainIfFull()
+    }
+
+    private fun drainIfFull() {
+        if (buffer.length >= DRAIN_CHARS) drain()
+    }
+
+    private fun drain() {
+        if (buffer.isEmpty()) return
+        sink.writeString(buffer.toString())
+        buffer.clear()
+    }
+
+    /** Appends everything [source] holds, after the text so far. */
+    fun transferFrom(source: RawSource) {
+        drain()
+        sink.transferFrom(source)
+    }
+
+    fun flush() {
+        drain()
+        sink.flush()
+    }
+
+    fun close() {
+        try {
+            drain()
+        } finally {
+            sink.close()
+        }
+    }
+
+    private companion object {
+        const val DRAIN_CHARS = 8192
+    }
+}

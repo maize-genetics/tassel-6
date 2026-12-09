@@ -6,14 +6,14 @@ import net.maizegenetics.tassel.phenotype.PhenotypeTable
 import net.maizegenetics.tassel.phenotype.TaxaAttribute
 import net.maizegenetics.tassel.stats.mixed.tassel5MinusTwoLogLikelihood
 
-private val MLM_STATISTICS_HEADER = listOf(
+internal val MLM_STATISTICS_HEADER = listOf(
     "Trait", "Marker", "Chr", "Pos", "df", "F", "p", "add_effect", "add_F", "add_p", "dom_effect", "dom_F", "dom_p",
     "errordf", "MarkerR2", "Genetic Var", "Residual Var", "-2LnLikelihood",
 )
 
-private val MLM_EFFECTS_HEADER = listOf("Trait", "Marker", "Locus", "Site", "Allele", "Effect", "Obs")
+internal val MLM_EFFECTS_HEADER = listOf("Trait", "Marker", "Locus", "Site", "Allele", "Effect", "Obs")
 
-private val MLM_COMPRESSION_HEADER = listOf("Trait", "# groups", "Compression", "-2LnLk", "Var_genetic", "Var_error")
+internal val MLM_COMPRESSION_HEADER = listOf("Trait", "# groups", "Compression", "-2LnLk", "Var_genetic", "Var_error")
 
 /**
  * Writes TASSEL 5's MLM statistics report: a header, then per trait a `None` row for the null model and one row per
@@ -34,72 +34,64 @@ private val MLM_COMPRESSION_HEADER = listOf("Trait", "# groups", "Compression", 
 internal fun AssociationTable.writeMlmStatistics(out: Appendable, form: NumberForm = NumberForm.Tassel) {
     out.appendLine(MLM_STATISTICS_HEADER, '\t')
     val models = mixedModels.associateBy { it.trait }
-    val order = recordOrder()
-    var i = 0
-    for (trait in traits) {
-        val model = models[trait]
-        if (model != null && model.failure == null) {
-            out.appendLine(
-                buildList {
-                    addAll(listOf(trait, "None", "", "", "0"))
-                    repeat(8) { add(form.format(Double.NaN)) }
-                    add(model.residualDf.toString())
-                    add(form.format(Double.NaN))
-                    add(form.format(model.geneticVariance))
-                    add(form.format(model.residualVariance))
-                    add(form.format(model.tassel5MinusTwoLogLikelihood))
-                },
-                '\t',
-            )
-        }
-        while (i < order.size && get(order[i]).trait == trait) {
-            val main = get(order[i])
-            var additive: AssociationRecord? = null
-            var dominance: AssociationRecord? = null
-            var j = i + 1
-            while (j < order.size) {
-                val next = get(order[j])
-                if (next.trait != main.trait || next.markerIndex != main.markerIndex) break
-                when (next.test) {
-                    AssociationTestKind.Additive -> additive = next
-                    AssociationTestKind.Dominance -> dominance = next
-                    else -> {}
-                }
-                j++
-            }
-            i = j
-            if (!main.reportedByTassel5()) continue
-            out.appendLine(
-                listOf(
-                    main.trait,
-                    main.marker,
-                    main.chromosome,
-                    main.position.toString(),
-                    main.numeratorDf.toInt().toString(),
-                    form.format(main.statistic),
-                    form.format(main.p),
-                    form.format(additive?.effect ?: Double.NaN),
-                    form.format(additive?.statistic ?: Double.NaN),
-                    form.format(additive?.p ?: Double.NaN),
-                    form.format(dominance?.effect ?: Double.NaN),
-                    form.format(dominance?.statistic ?: Double.NaN),
-                    form.format(dominance?.p ?: Double.NaN),
-                    form.format(main.denominatorDf),
-                    form.format(main.rSquared),
-                    form.format(main.geneticVariance),
-                    form.format(main.residualVariance),
-                    form.format(
-                        if (main.varianceEstimation == VarianceEstimation.EachMarker) {
-                            tassel5MinusTwoLogLikelihood(main.logLikelihood, main.denominatorDf.toInt())
-                        } else {
-                            model?.tassel5MinusTwoLogLikelihood ?: Double.NaN
-                        },
-                    ),
-                ),
-                '\t',
-            )
-        }
+    val pending = traits.iterator()
+    var trait: String? = null
+    fun next() {
+        val name = pending.next()
+        trait = name
+        models[name]?.let { model -> mlmNullModelCells(model, form)?.let { out.appendLine(it, '\t') } }
     }
+    for (tests in markerTests(recordOrder().asSequence().map { get(it) })) {
+        val name = tests.main.trait
+        while (trait != name) next()
+        if (tests.main.reportedByTassel5()) out.appendLine(mlmMarkerCells(tests, models[name], form), '\t')
+    }
+    while (pending.hasNext()) next()
+}
+
+/** The `None` row [writeMlmStatistics] starts a trait with, or null for a trait whose null model failed. */
+internal fun mlmNullModelCells(model: MixedModelSummary, form: NumberForm): List<String>? {
+    if (model.failure != null) return null
+    return buildList {
+        addAll(listOf(model.trait, "None", "", "", "0"))
+        repeat(8) { add(form.format(Double.NaN)) }
+        add(model.residualDf.toString())
+        add(form.format(Double.NaN))
+        add(form.format(model.geneticVariance))
+        add(form.format(model.residualVariance))
+        add(form.format(model.tassel5MinusTwoLogLikelihood))
+    }
+}
+
+/** A marker row of [writeMlmStatistics]; [model] is its trait's null model. */
+internal fun mlmMarkerCells(tests: MarkerTests, model: MixedModelSummary?, form: NumberForm): List<String> {
+    val (main, additive, dominance) = tests
+    return listOf(
+        main.trait,
+        main.marker,
+        main.chromosome,
+        main.position.toString(),
+        main.numeratorDf.toInt().toString(),
+        form.format(main.statistic),
+        form.format(main.p),
+        form.format(additive?.effect ?: Double.NaN),
+        form.format(additive?.statistic ?: Double.NaN),
+        form.format(additive?.p ?: Double.NaN),
+        form.format(dominance?.effect ?: Double.NaN),
+        form.format(dominance?.statistic ?: Double.NaN),
+        form.format(dominance?.p ?: Double.NaN),
+        form.format(main.denominatorDf),
+        form.format(main.rSquared),
+        form.format(main.geneticVariance),
+        form.format(main.residualVariance),
+        form.format(
+            if (main.varianceEstimation == VarianceEstimation.EachMarker) {
+                tassel5MinusTwoLogLikelihood(main.logLikelihood, main.denominatorDf.toInt())
+            } else {
+                model?.tassel5MinusTwoLogLikelihood ?: Double.NaN
+            },
+        ),
+    )
 }
 
 /**
@@ -110,22 +102,19 @@ internal fun AssociationTable.writeMlmStatistics(out: Appendable, form: NumberFo
  */
 internal fun AssociationTable.writeMlmEffects(out: Appendable, form: NumberForm = NumberForm.Tassel) {
     out.appendLine(MLM_EFFECTS_HEADER, '\t')
-    for (row in effectOrder()) {
-        val e = effect(row)
-        out.appendLine(
-            listOf(
-                e.trait,
-                e.marker,
-                e.chromosome,
-                e.position.toString(),
-                e.allele,
-                form.format(e.estimate),
-                e.observations.toString(),
-            ),
-            '\t',
-        )
-    }
+    for (row in effectOrder()) out.appendLine(mlmEffectCells(effect(row), form), '\t')
 }
+
+/** One row of [writeMlmEffects]. */
+internal fun mlmEffectCells(e: AssociationEffect, form: NumberForm): List<String> = listOf(
+    e.trait,
+    e.marker,
+    e.chromosome,
+    e.position.toString(),
+    e.allele,
+    form.format(e.estimate),
+    e.observations.toString(),
+)
 
 /**
  * Writes TASSEL 5's MLM compression report: a header, then per trait every level [MlmCompression.Optimum] tried, in the
@@ -137,22 +126,21 @@ internal fun AssociationTable.writeMlmEffects(out: Appendable, form: NumberForm 
  */
 internal fun AssociationTable.writeMlmCompression(out: Appendable, form: NumberForm = NumberForm.Tassel) {
     out.appendLine(MLM_COMPRESSION_HEADER, '\t')
-    for (model in mixedModels) {
-        for (level in model.compressionLevels) {
-            out.appendLine(
-                listOf(
-                    model.trait,
-                    level.groups.toString(),
-                    form.format(level.compression),
-                    form.format(level.tassel5MinusTwoLogLikelihood),
-                    form.format(level.geneticVariance),
-                    form.format(level.residualVariance),
-                ),
-                '\t',
-            )
-        }
-    }
+    for (model in mixedModels) mlmCompressionRows(model, form).forEach { out.appendLine(it, '\t') }
 }
+
+/** The rows of [writeMlmCompression] for one trait, one per level tried. */
+internal fun mlmCompressionRows(model: MixedModelSummary, form: NumberForm): List<List<String>> =
+    model.compressionLevels.map { level ->
+        listOf(
+            model.trait,
+            level.groups.toString(),
+            form.format(level.compression),
+            form.format(level.tassel5MinusTwoLogLikelihood),
+            form.format(level.geneticVariance),
+            form.format(level.residualVariance),
+        )
+    }
 
 /**
  * TASSEL 5's MLM residuals: one phenotype per trait whose null model was fit, with a `Taxa` column and the trait's
@@ -161,18 +149,21 @@ internal fun AssociationTable.writeMlmCompression(out: Appendable, form: NumberF
  *
  * @see net.maizegenetics.analysis.association.CompressedMLMusingDoubleMatrix.createResPhenotype
  */
-internal fun AssociationTable.mlmResiduals(): List<PhenotypeTable> = mixedModels.filter { it.failure == null }.map {
-    PhenotypeTable(
+internal fun AssociationTable.mlmResiduals(): List<PhenotypeTable> =
+    mixedModels.filter { it.failure == null }.map { mlmResiduals(it) }
+
+/** One trait's [mlmResiduals]; the trait's null model must have been fit. */
+internal fun mlmResiduals(model: MixedModelSummary): PhenotypeTable {
+    require(model.failure == null) { "${model.trait}: the null model failed, so there are no residuals" }
+    return PhenotypeTable(
         listOf(
-            TaxaAttribute("Taxa", it.residualTaxa),
+            TaxaAttribute("Taxa", model.residualTaxa),
             NumericAttribute(
-                it.trait,
+                model.trait,
                 AttributeType.data,
-                FloatArray(it.residuals.size) { i ->
-                    it.residuals[i].toFloat()
-                },
+                FloatArray(model.residuals.size) { i -> model.residuals[i].toFloat() },
             ),
         ),
-        "Residuals for ${it.trait}.",
+        "Residuals for ${model.trait}.",
     )
 }

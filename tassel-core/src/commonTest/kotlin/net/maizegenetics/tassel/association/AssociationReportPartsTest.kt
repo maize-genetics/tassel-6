@@ -78,21 +78,37 @@ class AssociationReportPartsTest {
 
     @Test
     fun aReportTheKernelStreamedIsNotWrittenAgain() {
-        // TASSEL 5's saveToFile writes siteFile and alleleFile, and returns no data set (plan decision Q4, #209).
+        // TASSEL 5's saveToFile writes siteFile and alleleFile, and returns no data set (plan decision Q4, #209); the
+        // modern reports go beside them, so they are not written again either.
         assertEquals(listOf("glm_genotypes.txt"), table("glm", "saveToFile" to "true", "siteFile" to "s.txt").names())
         assertEquals(listOf("glm_stats.txt"), table("glm", "saveToFile" to "true", "alleleFile" to "a.txt").names())
         assertEquals(
-            listOf("association.tsv", "association_effects.tsv"),
+            listOf("glm_genotypes.txt", "association_effects.tsv"),
+            table("glm", "report" to "both", "saveToFile" to "true", "siteFile" to "s").names(),
+        )
+        assertEquals(
+            emptyList(),
             table("glm", "report" to "both", "saveToFile" to "true", "siteFile" to "s", "alleleFile" to "a").names(),
         )
         // siteFile and alleleFile only count with saveToFile, as in TASSEL 5.
         assertEquals(listOf("glm_stats.txt", "glm_genotypes.txt"), table("glm", "siteFile" to "s.txt").names())
-        // -mlmOutputFile streams every MLM report of TASSEL 5's.
+        // -mlmOutputFile streams every MLM report.
         assertEquals(emptyList(), table("mlm", "outputFile" to "run", models = listOf(model("EarHT"))).names())
         assertEquals(
-            listOf("association.tsv", "association_effects.tsv"),
+            emptyList(),
             table("mlm", "outputFile" to "run", "report" to "both", models = listOf(model("EarHT"))).names(),
         )
+    }
+
+    @Test
+    fun aSiteOrAlleleFileWithoutSaveToFileIsAWarning() {
+        val ignored = "only with saveToFile, as in TASSEL 5; nothing was written there"
+        assertEquals(listOf("glm: siteFile is written $ignored"), table("glm", "siteFile" to "s").warnings)
+        assertEquals(
+            listOf("glm: siteFile and alleleFile are written $ignored"),
+            table("glm", "siteFile" to "s", "alleleFile" to "a", "saveToFile" to "false").warnings,
+        )
+        assertEquals(emptyList(), table("glm", "siteFile" to "s", "saveToFile" to "true").warnings)
     }
 
     @Test

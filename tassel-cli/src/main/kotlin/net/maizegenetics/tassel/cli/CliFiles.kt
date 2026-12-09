@@ -428,8 +428,10 @@ internal fun outputParts(
         result.taxa?.let { table -> tablePart("taxa", table) },
     )
     // The reports the run's `report` parameter asks for, named after TASSEL 5's data sets (glm_stats, mlm_effects, ...)
-    // or the modern association.tsv. A report the kernel streamed to its own file is not among them (plan Q4).
+    // or the modern association.tsv. A report the kernel streamed to its own file (glm's saveToFile, mlm's outputFile)
+    // is already written and is not among them (plan Q4, #209).
     is AssociationTable -> {
+        result.files.forEach { CliLog.info("wrote $it") }
         result.warnings.forEach(CliLog::warn)
         result.reportParts().map { report ->
             OutputPart(report.name, report.extension) { report.write(SinkAppendable(it)) }

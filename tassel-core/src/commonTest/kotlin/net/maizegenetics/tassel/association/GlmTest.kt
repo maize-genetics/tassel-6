@@ -438,7 +438,7 @@ class GlmTest {
         assertContains(message("phenotypeOnly" to true), "the blues operation's")
         assertContains(message("bluesFile" to "blues.txt"), "the blues operation's")
         assertContains(message("anovaFile" to "anova.txt"), "the blues operation's")
-        assertContains(message("siteFile" to "stats.txt"), "#209")
+        assertContains(message("saveToFile" to true), "give at least one of them")
         assertContains(message("missingGenotypes" to MissingGenotypes.imputeMean), "not ported")
         assertContains(message("encoding" to MarkerEncoding.dosage), "ReferenceProbability")
         assertContains(

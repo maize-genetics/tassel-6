@@ -1,5 +1,8 @@
 package net.maizegenetics.tassel.table
 
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -79,6 +82,54 @@ class ShortestDecimalTest {
     fun keepsThePlatformDigitsForTheSmallestSubnormals() {
         assertEquals(Float.MIN_VALUE, floatToString(Float.MIN_VALUE).toFloat())
         assertEquals(Double.MIN_VALUE, doubleToString(Double.MIN_VALUE).toDouble())
+    }
+
+    /**
+     * The bisection for the fewest digits (tassel-6#209) against the search it replaced, which tried every length from
+     * one up. Each value is searched from its platform digits and from its 17-digit spelling, which is longer than the
+     * shortest for nearly every value, so the bisection runs on every target and not only where the platform writes
+     * extra digits. Short decimals, such as `0.4371`, are the values whose fewest digits are far below 17.
+     */
+    @Test
+    fun findsTheDigitsTheSearchOfEveryLengthFinds() {
+        val random = Random(209)
+        repeat(3000) {
+            val value = when (it % 3) {
+                0 -> Double.fromBits(random.nextLong())
+                1 -> random.nextInt(1, 1_000_000) / 10.0.pow(random.nextInt(0, 12)) * (if (it % 2 == 0) 1 else -1)
+                else -> random.nextDouble()
+            }
+            if (value.isNaN() || value.isInfinite() || value == 0.0) return@repeat
+            for (platform in listOf(value.toString(), seventeenDigits(value))) {
+                assertEquals(
+                    searchEveryLength(value, platform),
+                    shortestRoundTrip(value, platform),
+                    "$value from $platform",
+                )
+            }
+        }
+    }
+
+    private fun seventeenDigits(value: Double): String {
+        val nearest = DoubleFormat.significantDigits(abs(value), 17).first()
+        val sign = if (value < 0.0) "-" else ""
+        return sign + nearest.digits[0] + "." + nearest.digits.drop(1).ifEmpty { "0" } + "E" + nearest.power
+    }
+
+    /** The search before tassel-6#209. */
+    private fun searchEveryLength(value: Double, platform: String): String {
+        val mantissa = platform.trimStart('-').substringBefore('e').substringBefore('E')
+        val significant = mantissa.replace(".", "").trim('0').length
+        if (significant <= 15) return platform
+        val sign = if (value < 0.0) "-" else ""
+        for (count in 1 until significant) {
+            for (candidate in DoubleFormat.significantDigits(abs(value), count)) {
+                val digits = candidate.digits
+                if (!readsBackAs(value, digits.toLong(), candidate.power - digits.length + 1)) continue
+                return sign + digits[0] + "." + digits.drop(1).ifEmpty { "0" } + "E" + candidate.power
+            }
+        }
+        return platform
     }
 
     @Test
