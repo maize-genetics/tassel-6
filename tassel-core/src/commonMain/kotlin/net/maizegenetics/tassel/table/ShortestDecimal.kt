@@ -36,21 +36,42 @@ fun doubleToString(value: Double): String = when {
  *
  * "Reads back" is decided exactly, in integers, by [readsBackAs], not by `toDouble`: Kotlin/Wasm's parser is off by an
  * ulp for some 16 and 17 digit strings.
+ *
+ * Whether some decimal of `count` digits reads back can only change from no to yes as `count` grows: a shorter decimal
+ * padded with zeros is a longer one, and when any decimal of a length reads back, so does the one of that length
+ * nearest [value]. So the fewest digits are found by bisection, and when one digit fewer than the platform's does not
+ * read back, the platform's digits are already the shortest. On the JVM, whose digits are Java's, that one check is
+ * all nearly every value needs; trying each length from one up took as many as 16, each expanding [value] exactly,
+ * which made a streamed report of millions of cells (tassel-6#209) take minutes. [platform] is a parameter so tests
+ * can give a longer spelling than their target's.
  */
-private fun shortestRoundTrip(value: Double): String {
-    val platform = value.toString()
+internal fun shortestRoundTrip(value: Double, platform: String = value.toString()): String {
     val mantissa = platform.trimStart('-').substringBefore('e').substringBefore('E')
     val significant = mantissa.replace(".", "").trim('0').length
     if (significant <= MAX_ALWAYS_SHORTEST) return platform
-    val sign = if (value < 0.0) "-" else ""
-    for (count in 1 until significant) {
-        for (candidate in DoubleFormat.significantDigits(kotlin.math.abs(value), count)) {
-            val digits = candidate.digits
-            if (!readsBackAs(value, digits.toLong(), candidate.power - digits.length + 1)) continue
-            return sign + digits[0] + "." + digits.drop(1).ifEmpty { "0" } + "E" + candidate.power
+    val magnitude = kotlin.math.abs(value)
+
+    // The decimal of count digits that reads back as value, nearest the exact value first; null if none does.
+    fun readingBack(count: Int) = DoubleFormat.significantDigits(magnitude, count).firstOrNull {
+        readsBackAs(value, it.digits.toLong(), it.power - it.digits.length + 1)
+    }
+    // Every length below low fails; high succeeds, with shortest its decimal.
+    var low = 1
+    var high = significant - 1
+    var shortest = readingBack(high) ?: return platform
+    while (low < high) {
+        val middle = (low + high) / 2
+        val candidate = readingBack(middle)
+        if (candidate == null) {
+            low = middle + 1
+        } else {
+            high = middle
+            shortest = candidate
         }
     }
-    return platform
+    val sign = if (value < 0.0) "-" else ""
+    val digits = shortest.digits
+    return sign + digits[0] + "." + digits.drop(1).ifEmpty { "0" } + "E" + shortest.power
 }
 
 /**
