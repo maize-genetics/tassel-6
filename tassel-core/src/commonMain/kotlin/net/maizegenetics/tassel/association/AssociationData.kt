@@ -6,6 +6,8 @@ import net.maizegenetics.tassel.join.JoinOptions
 import net.maizegenetics.tassel.join.JoinType
 import net.maizegenetics.tassel.join.alignGenotypePhenotype
 import net.maizegenetics.tassel.join.joinPhenotypes
+import net.maizegenetics.tassel.ops.InvalidParametersException
+import net.maizegenetics.tassel.ops.ParameterProblem
 import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.phenotype.AttributeType
 import net.maizegenetics.tassel.phenotype.FactorAttribute
@@ -95,19 +97,25 @@ internal class AssociationData private constructor(
          * are joined and aligned with intersect rules (`join-genotype-phenotype`). Anything else is an error that
          * names what was found.
          *
-         * @throws IllegalArgumentException for an unusable data set, an unknown or wrongly typed attribute, an
-         *   attribute named twice, or no trait.
+         * @param operation The operation the attribute names were given to, named by [resolveRoles]'s exception.
+         * @throws IllegalArgumentException for an unusable data set; [InvalidParametersException] for an unknown or
+         *   wrongly typed attribute, an attribute named twice, or no trait.
          */
         suspend fun of(
             dataSet: DataSet,
             spec: AssociationSpec = AssociationSpec(),
             progress: ProgressReporter = ProgressReporter.None,
-        ): AssociationData = of(align(dataSet, progress), spec)
+            operation: String = "association",
+        ): AssociationData = of(align(dataSet, progress), spec, operation)
 
         /** As [of] for data that is already aligned. */
-        fun of(data: GenotypePhenotype, spec: AssociationSpec = AssociationSpec()): AssociationData {
+        fun of(
+            data: GenotypePhenotype,
+            spec: AssociationSpec = AssociationSpec(),
+            operation: String = "association",
+        ): AssociationData {
             val phenotype = data.phenotype
-            val (traits, covariates, factors) = resolveRoles(phenotype, spec)
+            val (traits, covariates, factors) = resolveRoles(phenotype, spec, operation)
 
             val covariateColumns = covariates.map { phenotype.attribute(it) as NumericAttribute }
             val factorColumns = factors.map { phenotype.attribute(it) as FactorAttribute }
@@ -163,40 +171,55 @@ internal data class AssociationRoles(val traits: List<String>, val covariates: L
  * Resolves [spec] against [phenotype]: a null list takes TASSEL 5's default for its role, and every name is checked
  * to exist, to have the type its role needs, and to be used once.
  *
- * @throws IllegalArgumentException for an unknown or wrongly typed attribute, an attribute named twice, or no trait.
+ * Every problem is reported at once, each against the parameter that holds the name (`traits`, `covariates`, or
+ * `factors`, as `glm`, `mlm`, and `blues` all call them), so a front end shows it on that field (tassel-6#201). A name
+ * that is not in the phenotype is answered with the names that would do.
+ *
+ * @param operation The operation the names were given to, for the exception's message.
+ * @throws InvalidParametersException for an unknown or wrongly typed attribute, an attribute named twice, or no trait.
  */
-internal fun resolveRoles(phenotype: PhenotypeTable, spec: AssociationSpec): AssociationRoles {
+internal fun resolveRoles(
+    phenotype: PhenotypeTable,
+    spec: AssociationSpec,
+    operation: String = "association",
+): AssociationRoles {
     fun names(type: AttributeType) = phenotype.attributes(type).map { it.name }
     val traits = spec.traits ?: names(AttributeType.data)
     val covariates = spec.covariates ?: names(AttributeType.covariate)
     val factors = spec.factors ?: names(AttributeType.factor)
-    require(traits.isNotEmpty()) { "There is no trait to analyze: the phenotype has no 'data' attribute" }
+    val problems = ArrayList<ParameterProblem>()
+    if (traits.isEmpty()) {
+        problems += ParameterProblem("traits", "There is no trait to analyze: the phenotype has no 'data' attribute")
+    }
 
-    val used = HashSet<String>()
-    fun take(role: String, name: String) {
-        require(phenotype.indexOf(name) >= 0) {
-            "The $role '$name' is not an attribute of '${phenotype.name}'"
+    val numeric = phenotype.attributes.filterIsInstance<NumericAttribute>().map { it.name }
+    val categorical = phenotype.attributes.filterIsInstance<FactorAttribute>().map { it.name }
+    fun check(
+        parameter: String,
+        role: String,
+        names: List<String>,
+        candidates: List<String>,
+        kind: String,
+        type: String,
+    ) {
+        val used = HashSet<String>()
+        for (name in names) {
+            val attribute = phenotype.indexOf(name).takeIf { it >= 0 }?.let { phenotype.attributes[it] }
+            val problem = when {
+                !used.add(name) -> "The $role '$name' is listed twice"
+                attribute == null -> "The $role '$name' is not an attribute of '${phenotype.name}'; " +
+                    if (candidates.isEmpty()) "it has no $kind attribute" else "its $kind attributes are " +
+                        candidates.joinToString(", ")
+                name !in candidates -> "The $role '$name' must be $type, not ${attribute.type}"
+                role == "covariate" && name in traits -> "'$name' cannot be both a trait and a covariate"
+                else -> null
+            }
+            if (problem != null) problems += ParameterProblem(parameter, problem)
         }
-        require(used.add("$role:$name")) { "The $role '$name' is listed twice" }
     }
-    traits.forEach { name ->
-        take("trait", name)
-        require(phenotype.attribute(name) is NumericAttribute) {
-            "The trait '$name' must be numeric, not ${phenotype.attribute(name).type}"
-        }
-    }
-    covariates.forEach { name ->
-        take("covariate", name)
-        require(phenotype.attribute(name) is NumericAttribute) {
-            "The covariate '$name' must be numeric, not ${phenotype.attribute(name).type}"
-        }
-        require(name !in traits) { "'$name' cannot be both a trait and a covariate" }
-    }
-    factors.forEach { name ->
-        take("factor", name)
-        require(phenotype.attribute(name) is FactorAttribute) {
-            "The factor '$name' must be a factor attribute, not ${phenotype.attribute(name).type}"
-        }
-    }
+    check("traits", "trait", traits, numeric, "numeric", "numeric")
+    check("covariates", "covariate", covariates, numeric, "numeric", "numeric")
+    check("factors", "factor", factors, categorical, "factor", "a factor attribute")
+    if (problems.isNotEmpty()) throw InvalidParametersException(operation, problems)
     return AssociationRoles(traits, covariates, factors)
 }

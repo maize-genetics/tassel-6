@@ -189,7 +189,12 @@ internal val glmOperation = operation<DataSet, AssociationTable>(
                 encoding()
             }
         }
-        val data = AssociationData.of(input, AssociationSpec(traits(), covariates(), factors()), progress)
+        val data = AssociationData.of(
+            input,
+            AssociationSpec(traits(), covariates(), factors()),
+            progress,
+            operation = "glm",
+        )
         val source = if (markerEncoding == MarkerEncoding.dosage) {
             GenotypeMarkerSource.withDosage(data.data, progress)
         } else {
