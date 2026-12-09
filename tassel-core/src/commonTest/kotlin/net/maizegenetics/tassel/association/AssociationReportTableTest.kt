@@ -40,7 +40,12 @@ class AssociationReportTableTest {
     @Test
     fun glmTablesAreTheReports() = runTest {
         val input = DataSet.of(MixedModelInputs.synthetic(), MixedModelInputs.syntheticTraits())
-        val parameters = mapOf("report" to "both", "appendAddDom" to "true", "permute" to "true", "numberOfPermutations" to "3")
+        val parameters = mapOf(
+            "report" to "both",
+            "appendAddDom" to "true",
+            "permute" to "true",
+            "numberOfPermutations" to "3",
+        )
         val table = glmOperation.run(input, glmOperation.bind(parameters + ("seed" to "7")))
         assertEquals(
             listOf("glm_stats", "glm_genotypes", "association", "association_effects"),

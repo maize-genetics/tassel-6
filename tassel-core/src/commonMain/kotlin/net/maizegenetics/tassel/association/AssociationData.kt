@@ -207,9 +207,13 @@ internal fun resolveRoles(
             val attribute = phenotype.indexOf(name).takeIf { it >= 0 }?.let { phenotype.attributes[it] }
             val problem = when {
                 !used.add(name) -> "The $role '$name' is listed twice"
-                attribute == null -> "The $role '$name' is not an attribute of '${phenotype.name}'; " +
-                    if (candidates.isEmpty()) "it has no $kind attribute" else "its $kind attributes are " +
-                        candidates.joinToString(", ")
+                attribute == null ->
+                    "The $role '$name' is not an attribute of '${phenotype.name}'; " +
+                        if (candidates.isEmpty()) {
+                            "it has no $kind attribute"
+                        } else {
+                            "its $kind attributes are " + candidates.joinToString(", ")
+                        }
                 name !in candidates -> "The $role '$name' must be $type, not ${attribute.type}"
                 role == "covariate" && name in traits -> "'$name' cannot be both a trait and a covariate"
                 else -> null
