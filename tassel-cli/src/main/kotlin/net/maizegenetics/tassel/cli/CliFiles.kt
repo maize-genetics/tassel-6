@@ -438,11 +438,10 @@ internal fun outputParts(
         }
     }
     // TASSEL 5's BLUEs_… and Phenotype_ANOVA_… data sets (FixedEffectLMPlugin phenoOnly): the BLUEs as a phenotype and
-    // the ANOVA rounded as -export writes it.
-    is PhenotypeLmResult -> listOf(
-        OutputPart("blues", TEXT_EXTENSION) { result.blues.writeDelimited(SinkAppendable(it)) },
-        OutputPart("phenotype_anova", TEXT_EXTENSION) { result.writeAnova(SinkAppendable(it)) },
-    )
+    // the ANOVA rounded as -export writes it, named blues and phenotype_anova. The app shows the same parts (#239).
+    is PhenotypeLmResult -> result.reportParts().map { report ->
+        OutputPart(report.name, report.extension) { report.write(SinkAppendable(it)) }
+    }
     is PrincipalComponentsResult -> listOfNotNull(
         // TASSEL 5 exports the components themselves as "pcs"; see testdata/golden/MANIFEST [pca].
         OutputPart("pcs", TEXT_EXTENSION) { result.principalComponents.writeDelimited(SinkAppendable(it)) },
