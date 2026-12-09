@@ -12,6 +12,7 @@ import net.maizegenetics.tassel.app.testing.testEngine
 import net.maizegenetics.tassel.app.testing.testTable
 import net.maizegenetics.tassel.app.testing.written
 import net.maizegenetics.tassel.association.AssociationTable
+import net.maizegenetics.tassel.association.PhenotypeLmResult
 import net.maizegenetics.tassel.association.reportParts
 import net.maizegenetics.tassel.dataset.DataSet
 import net.maizegenetics.tassel.distance.DistanceMatrix
@@ -196,18 +197,65 @@ class ResultPartsTest {
 
     @Test
     fun anAssociationPaneShowsTheRowsTheReportWrites() = runTest {
-        for (part in resultParts(glm(), "g.glm")) {
-            val lines = written(part.write).lines().filter { it.isNotEmpty() }
-            val table = part.table
+        for (part in resultParts(glm(), "g.glm")) assertPaneShowsItsFile(part)
+    }
 
-            assertEquals(lines[0], table.columnNames.joinToString("\t"), part.title)
-            assertEquals(lines.size - 1, table.rowCount, part.title)
-            assertTrue(table.rowCount > 0, part.title)
-            // Read from the last row up, a column at a time, so the one-row cache is refilled and still right.
-            for (column in table.columnNames.indices) {
-                for (row in table.rowCount - 1 downTo 0) {
-                    assertEquals(lines[row + 1].split('\t')[column], table.cell(row, column), "${part.title} $row")
-                }
+    /** `blues` on four taxa, two of them measured twice so the ANOVA has an error term, as the app runs it. */
+    private suspend fun blues(): PhenotypeLmResult {
+        val taxa = listOf("B73", "Mo17", "B73", "Mo17", "CML247", "Oh43")
+        val traits = mapOf(
+            "EarHT" to listOf("64.75", "54.5", "66.25", "51.0", "NA", "72.5"),
+            "dpoll" to listOf("71", "79.5", "69", "81", "73", "NA"),
+        )
+        val phenotype = TextGenotypeFile("p.txt", phenotypeText(traits, taxa)).readPhenotype()
+        val engine = testEngine()
+        val handle = engine.put(phenotype)
+        return engine.result(engine.run(RunRequest("blues", handle, emptyMap()), ProgressReporter.None))
+            as PhenotypeLmResult
+    }
+
+    @Test
+    fun aBluesResultIsTheBluesAndTheAnovaNamedAndWrittenAsTheCliWritesThem() = runTest {
+        val result = blues()
+
+        val parts = resultParts(result, "p.blues")
+
+        // TASSEL 5's BLUEs_… and Phenotype_ANOVA_… data sets, without the input's name.
+        assertEquals(listOf("BLUEs", "Phenotype ANOVA"), parts.map { it.title })
+        // tassel-cli's names for the same run with --output p.blues.
+        assertEquals(listOf("p.blues.blues.txt", "p.blues.phenotype_anova.txt"), parts.map { it.fileName })
+        assertEquals(result.blues.toDelimitedString(), written(parts[0].write))
+        assertEquals(buildString { result.writeAnova(this) }, written(parts[1].write))
+        parts.forEach { assertNull(it.chart, it.title) }
+    }
+
+    @Test
+    fun theBluesPanesShowTheRowsTheirFilesHold() = runTest {
+        val (blues, anova) = resultParts(blues(), "p.blues")
+
+        // A phenotype file opens with `<Phenotype>` and a line of attribute types, which are not rows.
+        assertPaneShowsItsFile(blues, linesAboveTheHeader = 2)
+        // The taxa keep the input's column name, as the BLUEs phenotype does.
+        assertEquals(listOf("Taxon", "EarHT", "dpoll"), blues.table.columnNames)
+        assertEquals(listOf("B73", "Mo17", "CML247", "Oh43"), List(blues.table.rowCount) { blues.table.cell(it, 0) })
+        assertPaneShowsItsFile(anova)
+        assertEquals(listOf("EarHT", "dpoll"), List(anova.table.rowCount) { anova.table.cell(it, 0) })
+    }
+
+    /**
+     * [part]'s table is its exported file: the header after [linesAboveTheHeader] lines, then every row, cell for cell.
+     * Rows are read from the last up, a column at a time, so a view that keeps its last row refills it and stays right.
+     */
+    private fun assertPaneShowsItsFile(part: ResultPart, linesAboveTheHeader: Int = 0) {
+        val lines = written(part.write).lines().drop(linesAboveTheHeader).filter { it.isNotEmpty() }
+        val table = part.table
+
+        assertEquals(lines[0], table.columnNames.joinToString("\t"), part.title)
+        assertEquals(lines.size - 1, table.rowCount, part.title)
+        assertTrue(table.rowCount > 0, part.title)
+        for (column in table.columnNames.indices) {
+            for (row in table.rowCount - 1 downTo 0) {
+                assertEquals(lines[row + 1].split('\t')[column], table.cell(row, column), "${part.title} $row")
             }
         }
     }

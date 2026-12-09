@@ -12,6 +12,7 @@ import net.maizegenetics.tassel.app.testing.SMALL_HAPMAP
 import net.maizegenetics.tassel.app.testing.TextGenotypeFile
 import net.maizegenetics.tassel.app.testing.phenotypeText
 import net.maizegenetics.tassel.app.testing.testEngine
+import net.maizegenetics.tassel.app.testing.written
 import net.maizegenetics.tassel.dataset.DataSet
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -229,6 +230,38 @@ class PhenotypeDatasetTest {
         assertIs<DatasetData.GenotypePhenotype>(joined.data)
         assertEquals(Showing.Dataset(joined.id), state.showing)
         assertTrue("glm" in operationsFor(state.operations, listOf(joined)).map { it.id })
+    }
+
+    @Test
+    fun bluesBecomeAPhenotypeDatasetThatOffersTheAssociationsAndAResultWithBothReports() = runTest {
+        val files = FakeGenotypeFiles(tutorial = tutorialGenotype, tutorialPhenotypes = listOf(traits))
+        val viewModel = AppViewModel(files, testEngine(), RecordingResultFiles(), this)
+        viewModel.handle(AppEvent.OpenTutorial)
+        testScheduler.advanceUntilIdle()
+        val (genotype, phenotype) = viewModel.state.value.datasets
+        viewModel.handle(AppEvent.Select(phenotype.id))
+
+        viewModel.handle(AppEvent.ShowForm("blues"))
+        viewModel.handle(AppEvent.Run)
+        testScheduler.advanceUntilIdle()
+
+        // The maintainer's choice for #239: the BLUEs join the tree as a phenotype, as TASSEL 5 adds BLUEs_… to its
+        // data tree, and both reports still open in a result pane under the phenotype they came from.
+        val state = viewModel.state.value
+        assertEquals(Activity.Idle, state.activity)
+        val blues = state.datasets.last()
+        assertEquals("traits.txt + blues", blues.name)
+        assertEquals("PhenotypeTable", blues.inputType)
+        assertEquals("3 observations x 2 attributes", blues.dimensions)
+        val result = state.results.single()
+        assertEquals("blues", result.operationId)
+        assertEquals(phenotype.id, result.datasetId)
+        assertEquals(listOf("BLUEs", "Phenotype ANOVA"), result.parts.map { it.title })
+        assertEquals(Showing.Result(result.id, 0), state.showing)
+        // The dataset is the very table the BLUEs pane exports.
+        assertEquals(blues.phenotype!!.toDelimitedString(), written(result.parts[0].write))
+        assertTrue("glm" in operationsFor(state.operations, listOf(genotype, blues)).map { it.id })
+        assertTrue("blues" in operationsFor(state.operations, listOf(blues)).map { it.id })
     }
 
     @Test

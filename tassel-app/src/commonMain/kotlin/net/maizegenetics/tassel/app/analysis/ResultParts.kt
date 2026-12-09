@@ -8,6 +8,7 @@ import net.maizegenetics.tassel.analysis.PrincipalComponentsResult
 import net.maizegenetics.tassel.app.export.appendText
 import net.maizegenetics.tassel.association.AssociationReportPart
 import net.maizegenetics.tassel.association.AssociationTable
+import net.maizegenetics.tassel.association.PhenotypeLmResult
 import net.maizegenetics.tassel.association.ReportTable
 import net.maizegenetics.tassel.association.reportParts
 import net.maizegenetics.tassel.distance.DistanceMatrix
@@ -105,6 +106,9 @@ fun resultParts(result: Any, baseName: String): List<ResultPart> = when (result)
     // glm and mlm: one pane per report, named and written as tassel-cli writes them (ADR-0027). A report the run
     // streamed to a file of its own is not among them.
     is AssociationTable -> result.reportParts().map { reportPart(it, baseName) }
+    // blues: the BLUEs and the phenotype ANOVA, the two files tassel-cli writes. The BLUEs also join the data tree as a
+    // phenotype, so they can be analyzed further (#239).
+    is PhenotypeLmResult -> result.reportParts().map { reportPart(it, baseName) }
     else -> throw IllegalArgumentException(
         "no view for a ${result::class.simpleName} result; add one to resultParts()",
     )
@@ -142,8 +146,8 @@ private fun reportPart(report: AssociationReportPart, baseName: String) = Result
 )
 
 /**
- * The tab's name: TASSEL 5's data set name without the input's name (`GLM_Stats_…` is `GLM Stats`), and a residuals
- * report named after its trait as TASSEL 5 names it (`Residuals for EarHT`).
+ * The tab's name: TASSEL 5's data set name without the input's name (`GLM_Stats_…` is `GLM Stats`, `BLUEs_…` is
+ * `BLUEs`), and a residuals report named after its trait as TASSEL 5 names it (`Residuals for EarHT`).
  */
 private fun reportTitle(report: AssociationReportPart): String = when (report.name) {
     "glm_stats" -> "GLM Stats"
@@ -153,6 +157,8 @@ private fun reportTitle(report: AssociationReportPart): String = when (report.na
     "mlm_compression" -> "MLM Compression"
     "association" -> "Association"
     "association_effects" -> "Association Effects"
+    "blues" -> "BLUEs"
+    "phenotype_anova" -> "Phenotype ANOVA"
     else -> if (report.name.startsWith(RESIDUALS)) {
         // The residuals are a phenotype of the taxa and the trait's residual, named after the trait.
         "Residuals for " + (report.table.columnNames.getOrNull(1) ?: report.name.removePrefix(RESIDUALS))

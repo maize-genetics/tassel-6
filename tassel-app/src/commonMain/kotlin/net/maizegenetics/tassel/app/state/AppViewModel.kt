@@ -37,6 +37,7 @@ import net.maizegenetics.tassel.app.export.writePhenotype
 import net.maizegenetics.tassel.app.logAppMessage
 import net.maizegenetics.tassel.app.yieldToEventLoop
 import net.maizegenetics.tassel.association.AssociationTable
+import net.maizegenetics.tassel.association.PhenotypeLmResult
 import net.maizegenetics.tassel.distance.DistanceMatrix
 import net.maizegenetics.tassel.engine.DataHandle
 import net.maizegenetics.tassel.engine.RunRequest
@@ -462,7 +463,8 @@ class AppViewModel internal constructor(
      * Puts [output] where the user can see it: a genotype or phenotype table, a kinship, or a genotype-phenotype
      * pairing becomes another dataset in the tree, because that is what a filter, a transform, `kinship`, or a join
      * produces and what the next analysis takes as input; everything else becomes a result node under the first
-     * dataset it was run on.
+     * dataset it was run on. A `blues` result is both: its BLUEs become a phenotype dataset, and its reports a result
+     * node, which is what is left on screen.
      */
     private fun show(selection: List<Dataset>, operationId: String, output: Any) {
         val first = selection.first()
@@ -500,6 +502,9 @@ class AppViewModel internal constructor(
                 output.warnings.forEach(::logAppMessage)
                 output.files.forEach { logAppMessage("$operationId wrote $it") }
             }
+            // The BLUEs are a phenotype of the taxa, so they join the tree where glm and mlm can take them, and both
+            // reports, the BLUEs among them, still go to a result pane that exports them as tassel-cli does (#239).
+            is PhenotypeLmResult -> add("$source + $operationId", output.blues)
         }
         val parts = resultParts(output, baseName(source, operationId))
         // A run that streamed every report to files of its own (mlm's outputFile) has nothing left to show.

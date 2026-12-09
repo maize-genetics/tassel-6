@@ -12,6 +12,7 @@ import net.maizegenetics.tassel.app.testing.RecordingResultFiles
 import net.maizegenetics.tassel.app.testing.testEngine
 import net.maizegenetics.tassel.app.testing.written
 import net.maizegenetics.tassel.association.AssociationTable
+import net.maizegenetics.tassel.association.PhenotypeLmResult
 import net.maizegenetics.tassel.association.reportParts
 import net.maizegenetics.tassel.dataset.DataSet
 import net.maizegenetics.tassel.engine.DataHandle
@@ -25,10 +26,11 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The tutorial association workflow end to end, through the UI state on the bundled tutorial files (#201): open the
- * tutorial (genotypes, traits, population structure, kinship), tick the inputs, fill the generated form, run, and
+ * The tutorial association workflow end to end, through the UI state on the bundled tutorial files (#201, #239): open
+ * the tutorial (genotypes, traits, population structure, kinship), tick the inputs, fill the generated form, run, and
  * export each pane. Every export is compared byte for byte with what `tassel-cli` writes for the same run: the core
- * operation on the same inputs, written through `AssociationTable.reportParts`, which is exactly the CLI's writer.
+ * operation on the same inputs, written through `AssociationTable.reportParts` or `PhenotypeLmResult.reportParts`,
+ * which are exactly the CLI's writers.
  */
 class TutorialAssociationTest {
     @Test
@@ -100,6 +102,35 @@ class TutorialAssociationTest {
             DataSet.of(genotypes.value, traits.value, structure.value, kinship.value),
             parameters,
         )
+    }
+
+    @Test
+    fun tutorialBluesExportWhatTheCliWritesAndFeedGlm() = runTest(timeout = 5.minutes) {
+        val saved = RecordingResultFiles()
+        val viewModel = tutorial(saved = saved)
+        val (genotypes, traits, structure) = viewModel.state.value.datasets
+
+        viewModel.pick(traits)
+        viewModel.run("blues", emptyMap(), this)
+
+        val result = viewModel.state.value.results.single()
+        assertEquals(traits.id, result.datasetId)
+        assertEquals(listOf("BLUEs", "Phenotype ANOVA"), result.parts.map { it.title })
+        // One row per taxon of mdp_traits.txt, and one ANOVA row per trait.
+        assertEquals(listOf(301, 3), result.parts.map { it.table.rowCount })
+        assertExportsMatchTheCli(viewModel, saved, "blues", traits.value, emptyMap())
+
+        // The BLUEs are a phenotype dataset (#239), an input to glm like the traits they came from.
+        val blues = viewModel.state.value.datasets.last()
+        assertEquals("mdp_traits.txt + blues", blues.name)
+        assertEquals(listOf("Taxa", "EarHT", "dpoll", "EarDia"), blues.phenotype!!.attributes.map { it.name })
+        viewModel.pick(genotypes, blues, structure)
+        viewModel.run("glm", mapOf("covariates" to "Q1,Q2"), this)
+        val glm = viewModel.state.value.results.last()
+        assertEquals("glm", glm.operationId)
+        assertEquals(genotypes.id, glm.datasetId)
+        assertEquals(listOf("GLM Stats", "GLM Genotypes"), glm.parts.map { it.title })
+        assertTrue(glm.parts[0].table.rowCount > 0)
     }
 
     @Test
@@ -187,7 +218,7 @@ class TutorialAssociationTest {
         viewModel: AppViewModel,
         saved: RecordingResultFiles,
         operation: String,
-        input: DataSet,
+        input: Any,
         parameters: Map<String, String>,
     ) {
         val result = viewModel.state.value.results.single()
@@ -200,8 +231,12 @@ class TutorialAssociationTest {
             val engine = testEngine()
             val handle = engine.put(input)
             engine.result(engine.run(RunRequest(operation, handle, parameters), ProgressReporter.None))
-        } as AssociationTable
-        val reports = cli.reportParts()
+        }
+        val reports = when (cli) {
+            is AssociationTable -> cli.reportParts()
+            is PhenotypeLmResult -> cli.reportParts()
+            else -> error("tassel-cli writes no reports for a ${cli::class.simpleName}")
+        }
         assertEquals(reports.map { "${it.name}${it.extension}" }, saved.names.map { it.substringAfter(".$operation.") })
         reports.forEachIndexed { index, report ->
             assertEquals(buildString { report.write(this) }, saved.contents[index], report.name)
