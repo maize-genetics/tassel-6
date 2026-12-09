@@ -35,26 +35,31 @@ internal fun startsWithPhenotypeTag(head: ByteArray): Boolean {
 
 /**
  * Whether this file is a phenotype, decided from its content and never its name (except to skip compressed and
- * index files, which cannot be one). Only the first [SNIFF_BYTES] are read: positionally when the file can seek, so
- * the browser does not copy a large genotype file just to look at its first line.
+ * index files, which cannot be one). See [kind].
  */
-internal suspend fun GenotypeFile.isPhenotype(): Boolean {
-    if (BINARY_SUFFIXES.any { name.endsWith(it, ignoreCase = true) }) return false
+internal suspend fun GenotypeFile.isPhenotype(): Boolean = kind() == FileContent.Phenotype
+
+/**
+ * The first [SNIFF_BYTES] of this file, and whether it goes on past them, or null for a compressed or index file,
+ * which is never a text table. Read positionally when the file can seek, so the browser does not copy a large genotype
+ * file just to look at its first line.
+ */
+internal suspend fun GenotypeFile.head(): Pair<ByteArray, Boolean>? {
+    if (BINARY_SUFFIXES.any { name.endsWith(it, ignoreCase = true) }) return null
     val random = openRandomAccess()
-    val head = if (random != null) {
-        random.use {
+    if (random != null) {
+        return random.use {
             val bytes = ByteArray(minOf(SNIFF_BYTES.toLong(), it.size).toInt())
-            bytes.copyOf(maxOf(it.readAt(0, bytes, 0, bytes.size), 0))
-        }
-    } else {
-        open().use { source ->
-            source.request(SNIFF_BYTES.toLong())
-            val bytes = ByteArray(SNIFF_BYTES)
-            val count = source.peek().use { it.readAtMostTo(bytes, 0, SNIFF_BYTES) }
-            bytes.copyOf(maxOf(count, 0))
+            bytes.copyOf(maxOf(it.readAt(0, bytes, 0, bytes.size), 0)) to (it.size > bytes.size)
         }
     }
-    return startsWithPhenotypeTag(head)
+    return open().use { source ->
+        // One byte more than the head says whether the file goes on past it.
+        source.request(SNIFF_BYTES + 1L)
+        val bytes = ByteArray(SNIFF_BYTES + 1)
+        val count = maxOf(source.peek().use { it.readAtMostTo(bytes, 0, bytes.size) }, 0)
+        bytes.copyOf(minOf(count, SNIFF_BYTES)) to (count > SNIFF_BYTES)
+    }
 }
 
 /**

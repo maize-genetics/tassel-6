@@ -67,6 +67,12 @@ interface GenotypeFiles {
     suspend fun tutorialPhenotypes(): List<GenotypeFile> = emptyList()
 
     /**
+     * The kinship that ships with the tutorial ([TUTORIAL_KINSHIP_FILE_NAME]), opened after its phenotypes so `mlm`
+     * can run on the tutorial alone. Null by default, for a target or a test with none.
+     */
+    suspend fun tutorialKinship(): GenotypeFile? = null
+
+    /**
      * Asks the user for files, or returns null when they cancel.
      *
      * One file is the usual open. A `.vcf.gz` or `.bcf` may arrive with [GenotypeFile.index] set, or as one of several

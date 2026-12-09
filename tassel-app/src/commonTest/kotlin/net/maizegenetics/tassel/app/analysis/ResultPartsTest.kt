@@ -3,9 +3,20 @@ package net.maizegenetics.tassel.app.analysis
 import kotlinx.coroutines.test.runTest
 import net.maizegenetics.tassel.analysis.genotypeSummary
 import net.maizegenetics.tassel.analysis.principalComponents
+import net.maizegenetics.tassel.app.data.readGenotypes
+import net.maizegenetics.tassel.app.data.readPhenotype
+import net.maizegenetics.tassel.app.testing.TextGenotypeFile
+import net.maizegenetics.tassel.app.testing.hapMapText
+import net.maizegenetics.tassel.app.testing.phenotypeText
+import net.maizegenetics.tassel.app.testing.testEngine
 import net.maizegenetics.tassel.app.testing.testTable
 import net.maizegenetics.tassel.app.testing.written
+import net.maizegenetics.tassel.association.AssociationTable
+import net.maizegenetics.tassel.association.reportParts
+import net.maizegenetics.tassel.dataset.DataSet
 import net.maizegenetics.tassel.distance.DistanceMatrix
+import net.maizegenetics.tassel.engine.RunRequest
+import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.phenotype.NumericAttribute
 import net.maizegenetics.tassel.phenotype.PhenotypeTable
 import net.maizegenetics.tassel.table.resultTable
@@ -139,6 +150,66 @@ class ResultPartsTest {
         assertEquals(1, parts.size)
         assertNull(parts[0].chart)
         assertEquals(phenotype.toDelimitedString(), written(parts[0].write))
+    }
+
+    /** `glm` on twelve taxa and three sites through a real engine, as the app runs it. */
+    private suspend fun glm(parameters: Map<String, String> = emptyMap()): AssociationTable {
+        val taxa = List(12) { "t$it" }
+        val genotypes = TextGenotypeFile(
+            "g.hmp.txt",
+            hapMapText(taxa, listOf("AAAAAACCCCCC", "ACACACACACAC", "AAAACCCCACAC")),
+        ).readGenotypes()
+        val values = listOf("1.5", "2.0", "2.5", "1.0", "3.0", "2.2", "4.1", "3.9", "5.2", "4.4", "NA", "4.8")
+        val phenotype = TextGenotypeFile("p.txt", phenotypeText(mapOf("EarHT" to values), taxa)).readPhenotype()
+        val engine = testEngine()
+        val handle = engine.put(DataSet.of(genotypes, phenotype))
+        return engine.result(
+            engine.run(RunRequest("glm", handle, parameters), ProgressReporter.None),
+        ) as AssociationTable
+    }
+
+    @Test
+    fun anAssociationResultIsOnePanePerReportNamedAndWrittenAsTheCliWritesThem() = runTest {
+        val result = glm(mapOf("report" to "both"))
+
+        val parts = resultParts(result, "g.glm")
+
+        assertEquals(
+            listOf("GLM Stats", "GLM Genotypes", "Association", "Association Effects"),
+            parts.map { it.title },
+        )
+        // tassel-cli's names for the same run with --output g.glm.
+        assertEquals(
+            listOf(
+                "g.glm.glm_stats.txt",
+                "g.glm.glm_genotypes.txt",
+                "g.glm.association.tsv",
+                "g.glm.association_effects.tsv",
+            ),
+            parts.map { it.fileName },
+        )
+        result.reportParts().zip(parts).forEach { (report, part) ->
+            assertEquals(buildString { report.write(this) }, written(part.write), report.name)
+            assertNull(part.chart)
+        }
+    }
+
+    @Test
+    fun anAssociationPaneShowsTheRowsTheReportWrites() = runTest {
+        for (part in resultParts(glm(), "g.glm")) {
+            val lines = written(part.write).lines().filter { it.isNotEmpty() }
+            val table = part.table
+
+            assertEquals(lines[0], table.columnNames.joinToString("\t"), part.title)
+            assertEquals(lines.size - 1, table.rowCount, part.title)
+            assertTrue(table.rowCount > 0, part.title)
+            // Read from the last row up, a column at a time, so the one-row cache is refilled and still right.
+            for (column in table.columnNames.indices) {
+                for (row in table.rowCount - 1 downTo 0) {
+                    assertEquals(lines[row + 1].split('\t')[column], table.cell(row, column), "${part.title} $row")
+                }
+            }
+        }
     }
 
     @Test
