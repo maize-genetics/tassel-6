@@ -14,6 +14,8 @@ import net.maizegenetics.tassel.phenotype.FactorAttribute
 import net.maizegenetics.tassel.phenotype.NumericAttribute
 import net.maizegenetics.tassel.phenotype.PhenotypeTable
 import net.maizegenetics.tassel.stats.model.Contrast
+import net.maizegenetics.tassel.stats.model.ModelFormula
+import net.maizegenetics.tassel.stats.model.ModelFormulaException
 import net.maizegenetics.tassel.stats.model.ModelSpec
 import net.maizegenetics.tassel.stats.model.ModelTerm
 
@@ -24,12 +26,80 @@ import net.maizegenetics.tassel.stats.model.ModelTerm
  *
  * A named list may also pick a numeric attribute of any type as a covariate, or a factor attribute as a factor. An empty
  * list means none.
+ *
+ * A [model] formula is the other way to say the same thing (tassel-6#208): its trait, and its numeric and factor
+ * attributes as covariates and factors, each in formula order. The three lists are then `null`; [associationSpec]
+ * refuses a mix rather than merge them.
  */
 internal data class AssociationSpec(
     val traits: List<String>? = null,
     val covariates: List<String>? = null,
     val factors: List<String>? = null,
-)
+    val model: ModelFormula? = null,
+) {
+    init {
+        require(model == null || (traits == null && covariates == null && factors == null)) {
+            "A model formula sets the trait, covariates, and factors; the lists must be null"
+        }
+    }
+}
+
+/**
+ * The [AssociationSpec] of `glm` or `mlm` from their `model`, `traits`, `covariates`, and `factors` parameters
+ * (tassel-6#208).
+ *
+ * A `model` takes the place of the three lists, so giving any of them with it is an error on that list: the two are
+ * never merged. The formula must contain `Marker`, since both analyses test a marker in every model, and keep the
+ * intercept, which both always fit. Whatever the formula's order, the model is fitted in TASSEL 5's order (the mean,
+ * the factors, the covariates, then the marker), and the marker test does not depend on it. The names are checked
+ * against the phenotype later, by [resolveRoles].
+ *
+ * @throws InvalidParametersException listing every problem, each against its parameter.
+ */
+internal fun associationSpec(
+    operation: String,
+    model: String?,
+    traits: List<String>?,
+    covariates: List<String>?,
+    factors: List<String>?,
+): AssociationSpec {
+    if (model == null) return AssociationSpec(traits, covariates, factors)
+    val problems = ArrayList<ParameterProblem>()
+    for ((parameter, value, what) in listOf(
+        Triple("traits", traits, "trait"),
+        Triple("covariates", covariates, "covariates"),
+        Triple("factors", factors, "factors"),
+    )) {
+        if (value != null) {
+            problems += ParameterProblem(
+                parameter,
+                "The model formula already names the $what; give either model or $parameter, not both",
+            )
+        }
+    }
+    val formula = try {
+        ModelFormula.parse(model)
+    } catch (e: ModelFormulaException) {
+        problems += ParameterProblem("model", e.message!!)
+        null
+    }
+    if (formula != null && !formula.hasMarker) {
+        problems += ParameterProblem(
+            "model",
+            "$operation tests a marker in every model, so the formula needs ${ModelFormula.MARKER}, as in " +
+                "'${formula.text.trim()} + ${ModelFormula.MARKER}'",
+        )
+    }
+    if (formula != null && !formula.intercept) {
+        problems += ParameterProblem(
+            "model",
+            "$operation fits an intercept in every model, as TASSEL 5 does, so the formula cannot remove it " +
+                "(column ${formula.interceptColumn})",
+        )
+    }
+    if (problems.isNotEmpty()) throw InvalidParametersException(operation, problems)
+    return AssociationSpec(model = formula)
+}
 
 /**
  * What a GLM or MLM run needs from its inputs (ADR-0026): the genotypes aligned with the phenotype by taxon name, the
@@ -183,6 +253,7 @@ internal fun resolveRoles(
     spec: AssociationSpec,
     operation: String = "association",
 ): AssociationRoles {
+    spec.model?.let { return resolveModel(phenotype, it, operation) }
     fun names(type: AttributeType) = phenotype.attributes(type).map { it.name }
     val traits = spec.traits ?: names(AttributeType.data)
     val covariates = spec.covariates ?: names(AttributeType.covariate)
@@ -226,4 +297,18 @@ internal fun resolveRoles(
     check("factors", "factor", factors, categorical, "factor", "a factor attribute")
     if (problems.isNotEmpty()) throw InvalidParametersException(operation, problems)
     return AssociationRoles(traits, covariates, factors)
+}
+
+/** The roles a model formula gives: its trait, and its covariates and factors in formula order. */
+private fun resolveModel(phenotype: PhenotypeTable, model: ModelFormula, operation: String): AssociationRoles {
+    val spec = try {
+        model.toModelSpec(phenotype)
+    } catch (e: ModelFormulaException) {
+        throw InvalidParametersException(operation, listOf(ParameterProblem("model", e.message!!)))
+    }
+    return AssociationRoles(
+        traits = listOf(spec.response),
+        covariates = spec.terms.filterIsInstance<ModelTerm.Covariate>().map { it.name },
+        factors = spec.terms.filterIsInstance<ModelTerm.Factor>().map { it.name },
+    )
 }

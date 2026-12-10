@@ -63,7 +63,8 @@ sealed class ModelTerm {
  * A linear model: a [response] attribute and an ordered list of [terms]. The order matters, because sequential sums
  * of squares add terms in it and a collinear term is aliased with the terms before it (R's convention).
  *
- * A formula string such as `Height ~ Marker + PC1` is an optional front end for later (tassel-6#208).
+ * A formula string such as `Height ~ Marker + PC1` is an optional front end: [ModelFormula] parses one and resolves it
+ * against a phenotype, and [toFormula] writes one (tassel-6#208).
  */
 data class ModelSpec(val response: String, val terms: List<ModelTerm>) {
     init {
@@ -77,4 +78,10 @@ data class ModelSpec(val response: String, val terms: List<ModelTerm>) {
 
     /** The spec with only the terms at [indices], in that order. */
     fun withTerms(indices: List<Int>): ModelSpec = ModelSpec(response, indices.map { terms[it] })
+
+    /**
+     * This spec as a model formula, such as `Height ~ Marker + PC1`, which [ModelFormula.parse] and
+     * [ModelFormula.toModelSpec] read back to it. See [ModelFormula.format] for the specs a formula cannot express.
+     */
+    fun toFormula(): String = ModelFormula.format(this)
 }

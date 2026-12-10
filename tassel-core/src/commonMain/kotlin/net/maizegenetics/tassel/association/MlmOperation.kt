@@ -43,6 +43,13 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
     val factors by stringList(
         help = "Categorical fixed effects; by default every `factor` attribute of the phenotype",
     )
+    val model by string(
+        help = "A model formula for one trait, instead of traits, covariates, and factors, such as " +
+            "'dpoll ~ Marker + Q1 + Q2'. Marker is required; every other term is a numeric attribute (a covariate) " +
+            "or a factor attribute. Quote a name that is not a plain word with backticks, as in `plant height`. " +
+            "-1 and interactions are not supported, and the terms are fitted in TASSEL 5's order whatever their " +
+            "order here",
+    )
     val encoding by enum(
         MarkerEncoding.genotype,
         help = "How a marker enters the model: genotype (each class a level, TASSEL 5's test), additive (copies of " +
@@ -112,7 +119,7 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
         }
         val data = AssociationData.of(
             DataSet(input.items.filter { it !is DistanceMatrix }),
-            AssociationSpec(traits(), covariates(), factors()),
+            associationSpec("mlm", model(), traits(), covariates(), factors()),
             progress,
             operation = "mlm",
         )
