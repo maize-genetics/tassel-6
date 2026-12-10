@@ -129,6 +129,11 @@ fun formField(parameter: ParameterDescriptor): FormField {
  * The app never parses or range-checks a value itself: it sends the text, and the engine's own `bind` decides. So
  * the form rejects exactly what the engine rejects, shows every problem at once, and needs no change when a spec's
  * range does. A remote engine would reach the same code by the same route.
+ *
+ * A field with more than one problem shows them all, one per line: `glm` names an unknown trait and a trait listed
+ * twice in the same `traits` list as two problems, and each message names the attributes the field may hold.
  */
-fun AnalysisForm.withProblems(invalid: InvalidParametersException): AnalysisForm =
-    copy(problems = invalid.problems.associate { it.parameter to it.message })
+fun AnalysisForm.withProblems(invalid: InvalidParametersException): AnalysisForm = copy(
+    problems = invalid.problems.groupBy({ it.parameter }, { it.message })
+        .mapValues { (_, messages) -> messages.joinToString("\n") },
+)

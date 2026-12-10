@@ -15,6 +15,7 @@ val bundleTutorialData = tasks.register<Sync>("bundleTutorialData") {
     from(rootProject.layout.projectDirectory.file("testdata/tutorial/mdp_genotype.hmp.txt"))
     from(rootProject.layout.projectDirectory.file("testdata/tutorial/mdp_traits.txt"))
     from(rootProject.layout.projectDirectory.file("testdata/tutorial/mdp_population_structure.txt"))
+    from(rootProject.layout.projectDirectory.file("testdata/tutorial/mdp_kinship.txt"))
     into(layout.buildDirectory.dir("generated/tutorialData"))
 }
 

@@ -114,6 +114,7 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
             DataSet(input.items.filter { it !is DistanceMatrix }),
             AssociationSpec(traits(), covariates(), factors()),
             progress,
+            operation = "mlm",
         )
         val options = MlmOptions(
             marker = MarkerOptions(

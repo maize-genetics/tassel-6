@@ -243,6 +243,15 @@ class GlmTest {
         assertContains(message(AssociationSpec(factors = listOf("q"))), "must be a factor")
         assertContains(message(AssociationSpec(covariates = listOf("env"))), "must be numeric")
         assertContains(message(AssociationSpec(traits = emptyList())), "no trait")
+
+        // Every problem at once, each on the parameter that holds the name, so a form shows it on that field (#201).
+        val invalid = assertFailsWith<InvalidParametersException> {
+            AssociationData.of(aligned, AssociationSpec(traits = listOf("nope"), factors = listOf("q", "gone")), "glm")
+        }
+        assertEquals("glm", invalid.operationId)
+        assertEquals(listOf("traits", "factors", "factors"), invalid.problems.map { it.parameter })
+        assertContains(invalid.problems[0].message, "its numeric attributes are ")
+        assertContains(invalid.problems[2].message, "its factor attributes are env")
     }
 
     @Test

@@ -23,8 +23,8 @@ internal data class AssociationSummary(
  * Read-only; make one with [AssociationTableBuilder]. Rows are in the order they were appended, which for a scan is
  * (trait, marker) order; reports write them trait by trait.
  *
- * The type is public because it is what `glm` and `mlm` return; a front end writes it through [reportParts], and its
- * columns stay internal until a front end needs them (tassel-6#200).
+ * The type is public because it is what `glm` and `mlm` return. A front end writes it through [reportParts] and shows
+ * each report through its [AssociationReportPart.table] (tassel-6#201); the columns themselves stay internal.
  */
 class AssociationTable internal constructor(
     private val columns: RecordColumns,

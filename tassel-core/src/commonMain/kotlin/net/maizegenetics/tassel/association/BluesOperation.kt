@@ -40,6 +40,11 @@ internal val bluesOperation = operation<PhenotypeTable, PhenotypeLmResult>(
     )
 
     run { input, _ ->
-        phenotypeLm(input, AssociationSpec(traits(), covariates(), factors()), PhenotypeLmOptions(atCovariateMeans()))
+        phenotypeLm(
+            input,
+            AssociationSpec(traits(), covariates(), factors()),
+            PhenotypeLmOptions(atCovariateMeans()),
+            operation = "blues",
+        )
     }
 }

@@ -105,8 +105,9 @@ private fun DatasetRow(dataset: Dataset, showing: Showing, checked: Boolean, onE
         },
         badge = {
             Column {
-                if (dataset.phenotype != null) {
-                    // One format, so no menu: a phenotype is always written as `<Phenotype>` text.
+                if (dataset.genotypes == null) {
+                    // One format, so no menu: a phenotype or a joined genotype and phenotype is written as
+                    // `<Phenotype>` text, and a kinship as TASSEL's square-matrix text.
                     TextButton(onClick = { onEvent(AppEvent.ExportDataset(dataset.id)) }) { Text("Export") }
                 } else {
                     TextButton(onClick = { exportMenu = true }) { Text("Export") }

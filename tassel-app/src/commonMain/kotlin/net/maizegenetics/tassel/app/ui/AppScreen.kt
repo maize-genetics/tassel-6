@@ -83,7 +83,7 @@ private fun Content(state: AppState, onEvent: (AppEvent) -> Unit) {
             GridHeader(dataset.name, dataset.dimensions)
             GenotypeGrid(dataset.genotypes!!, modifier = Modifier.fillMaxSize())
         }
-        dataset?.phenotype != null -> PhenotypePane(dataset)
+        dataset != null -> DatasetPane(dataset)
         else -> EmptyPane()
     }
 }

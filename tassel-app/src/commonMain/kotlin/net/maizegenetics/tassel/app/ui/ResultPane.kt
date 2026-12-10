@@ -74,7 +74,7 @@ fun ResultPane(result: AnalysisResult, part: Int, onEvent: (AppEvent) -> Unit, m
 }
 
 @Composable
-private fun ChartPane(chart: Chart, modifier: Modifier = Modifier) {
+internal fun ChartPane(chart: Chart, modifier: Modifier = Modifier) {
     when (chart) {
         is Chart.Heatmap -> KinshipHeatmap(chart, modifier)
         is Chart.Scatter -> PcaScatter(chart, modifier)
@@ -124,4 +124,4 @@ private fun Cell(text: String, header: Boolean) {
 }
 
 /** How much of the pane the picture takes when there is one. */
-private const val CHART_WEIGHT = 1.4f
+internal const val CHART_WEIGHT = 1.4f

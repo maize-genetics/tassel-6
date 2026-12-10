@@ -15,28 +15,34 @@ import net.maizegenetics.tassel.app.analysis.AnalysisEngine
 import net.maizegenetics.tassel.app.analysis.analysisForm
 import net.maizegenetics.tassel.app.analysis.resultParts
 import net.maizegenetics.tassel.app.analysis.withProblems
+import net.maizegenetics.tassel.app.data.FileContent
 import net.maizegenetics.tassel.app.data.GenotypeFile
 import net.maizegenetics.tassel.app.data.GenotypeFiles
 import net.maizegenetics.tassel.app.data.OpenPlan
 import net.maizegenetics.tassel.app.data.RegionSource
-import net.maizegenetics.tassel.app.data.isPhenotype
+import net.maizegenetics.tassel.app.data.kind
 import net.maizegenetics.tassel.app.data.openRegionSource
 import net.maizegenetics.tassel.app.data.readGenotypes
+import net.maizegenetics.tassel.app.data.readKinship
 import net.maizegenetics.tassel.app.data.readPhenotype
 import net.maizegenetics.tassel.app.data.resolveOpen
 import net.maizegenetics.tassel.app.data.validateRegion
 import net.maizegenetics.tassel.app.export.GenotypeExportFormat
 import net.maizegenetics.tassel.app.export.ResultFiles
+import net.maizegenetics.tassel.app.export.appendText
 import net.maizegenetics.tassel.app.export.genotypeFileName
 import net.maizegenetics.tassel.app.export.phenotypeFileName
 import net.maizegenetics.tassel.app.export.writeGenotype
 import net.maizegenetics.tassel.app.export.writePhenotype
 import net.maizegenetics.tassel.app.logAppMessage
 import net.maizegenetics.tassel.app.yieldToEventLoop
+import net.maizegenetics.tassel.association.AssociationTable
+import net.maizegenetics.tassel.distance.DistanceMatrix
 import net.maizegenetics.tassel.engine.DataHandle
 import net.maizegenetics.tassel.engine.RunRequest
 import net.maizegenetics.tassel.genotype.GenotypeTable
 import net.maizegenetics.tassel.io.parseVcfRegion
+import net.maizegenetics.tassel.join.GenotypePhenotype
 import net.maizegenetics.tassel.ops.InvalidParametersException
 import net.maizegenetics.tassel.ops.Progress
 import net.maizegenetics.tassel.ops.ProgressReporter
@@ -93,7 +99,13 @@ class AppViewModel internal constructor(
         when (event) {
             AppEvent.OpenTutorial -> open {
                 // Named, not sniffed: the tutorial is known, and in the browser a sniff would fetch it twice.
-                Picked(listOf(files.tutorial()), files.tutorialPhenotypes())
+                val phenotypes = files.tutorialPhenotypes()
+                val kinship = listOfNotNull(files.tutorialKinship())
+                Picked(
+                    listOf(files.tutorial()) + phenotypes + kinship,
+                    listOf(FileContent.Genotype) + phenotypes.map { FileContent.Phenotype } +
+                        kinship.map { FileContent.Matrix },
+                )
             }
             AppEvent.OpenFile -> open { files.choose()?.let { Picked(it) } }
             is AppEvent.SetRegion -> setRegion(event.text)
@@ -154,14 +166,18 @@ class AppViewModel internal constructor(
                 }
                 closeSession()
                 mutate { copy(region = null) }
-                // A phenotype is told from a genotype by its first line, so both can be opened together (the tutorial
-                // does). The genotype goes first and stays on screen; the phenotypes are added beneath it.
+                // A phenotype or a kinship is told from a genotype by its first lines, so all three can be opened
+                // together (the tutorial does). The genotype goes first and stays on screen; the phenotypes and then
+                // the matrices are added beneath it.
                 mutate {
                     val first = picked.files.firstOrNull()?.name.orEmpty()
                     copy(activity = Activity.Loading(first, Progress(0, 0, "Opening $first")))
                 }
-                val phenotypes = picked.phenotypes ?: picked.files.filter { it.isPhenotype() }
-                val genotypeFiles = picked.files - phenotypes.toSet()
+                val kinds = picked.kinds ?: picked.files.map { it.kind() }
+                fun ofKind(kind: FileContent) = picked.files.filterIndexed { index, _ -> kinds[index] == kind }
+                val phenotypes = ofKind(FileContent.Phenotype)
+                val matrices = ofKind(FileContent.Matrix)
+                val genotypeFiles = ofKind(FileContent.Genotype)
                 val plan = if (genotypeFiles.isEmpty()) null else resolveOpen(genotypeFiles)
                 if (plan != null) {
                     when (plan) {
@@ -207,7 +223,14 @@ class AppViewModel internal constructor(
                     add(name, table)
                     mutate { copy(activity = Activity.Idle) }
                 }
-                if (plan != null && phenotypes.isNotEmpty()) mutate { copy(showing = shownBefore) }
+                for (file in matrices) {
+                    name = file.name
+                    mutate { copy(activity = Activity.Loading(name, Progress(0, 0, "Opening $name"))) }
+                    val matrix = withContext(readContext) { file.readKinship(loadProgress()) }
+                    add(name, DatasetData.Kinship(matrix))
+                    mutate { copy(activity = Activity.Idle) }
+                }
+                if (plan != null && (phenotypes + matrices).isNotEmpty()) mutate { copy(showing = shownBefore) }
             } catch (failure: CancellationException) {
                 if (!published) {
                     opened?.close()
@@ -402,7 +425,10 @@ class AppViewModel internal constructor(
                 require(state.value.availableOperations.any { it.id == form.operationId }) {
                     "${form.operationId} does not take ${describe(selection)}"
                 }
-                val handle = if (selection.size == 1) {
+                // A `DataSet` operation always gets a DataSet, even of one genotype-phenotype pairing.
+                val takesDataSet = state.value.operations.firstOrNull { it.id == form.operationId }?.inputType ==
+                    DATASET_INPUT_TYPE
+                val handle = if (selection.size == 1 && !takesDataSet) {
                     val only = selection[0]
                     handles.getOrPut(only.id) { engine.put(only.data.value) }
                 } else {
@@ -433,9 +459,10 @@ class AppViewModel internal constructor(
         if (selection.size == 1) "a ${selection[0].inputType} dataset" else "${selection.size} datasets"
 
     /**
-     * Puts [output] where the user can see it: a genotype or phenotype table becomes another dataset in the tree,
-     * because that is what a filter, a transform, or a join produces and what the next analysis takes as input;
-     * everything else becomes a result node under the first dataset it was run on.
+     * Puts [output] where the user can see it: a genotype or phenotype table, a kinship, or a genotype-phenotype
+     * pairing becomes another dataset in the tree, because that is what a filter, a transform, `kinship`, or a join
+     * produces and what the next analysis takes as input; everything else becomes a result node under the first
+     * dataset it was run on.
      */
     private fun show(selection: List<Dataset>, operationId: String, output: Any) {
         val first = selection.first()
@@ -460,13 +487,24 @@ class AppViewModel internal constructor(
                 add("$source + $operationId", output.table)
                 return
             }
+            is DistanceMatrix -> {
+                add("$source + $operationId", DatasetData.Kinship(output))
+                return
+            }
+            is GenotypePhenotype -> {
+                add("$source + $operationId", DatasetData.GenotypePhenotype(output))
+                return
+            }
+            // Each warning already names the operation; the files are the reports a run streamed (tassel-6#209).
+            is AssociationTable -> {
+                output.warnings.forEach(::logAppMessage)
+                output.files.forEach { logAppMessage("$operationId wrote $it") }
+            }
         }
-        val result = AnalysisResult(
-            id = nextId++,
-            datasetId = first.id,
-            operationId = operationId,
-            parts = resultParts(output, baseName(source, operationId)),
-        )
+        val parts = resultParts(output, baseName(source, operationId))
+        // A run that streamed every report to files of its own (mlm's outputFile) has nothing left to show.
+        if (parts.isEmpty()) return
+        val result = AnalysisResult(id = nextId++, datasetId = first.id, operationId = operationId, parts = parts)
         mutate { copy(results = results + result, showing = Showing.Result(result.id, 0)) }
     }
 
@@ -481,14 +519,17 @@ class AppViewModel internal constructor(
 
     /**
      * Writes a dataset in [format]. The name is fixed before the save dialog, and the dialog does not
-     * choose the writer.
+     * choose the writer. Only genotypes have a [format]; the rest are TASSEL text: a phenotype as `<Phenotype>`, a
+     * kinship as the square matrix, and a genotype-phenotype pairing as its aligned phenotype, which is what
+     * `tassel-cli` writes for one.
      */
     private fun exportDataset(id: Long, format: GenotypeExportFormat) {
         val dataset = state.value.datasets.firstOrNull { it.id == id } ?: return
         val data = dataset.data
         val fileName = when (data) {
-            is DatasetData.Phenotypes -> phenotypeFileName(dataset.name)
             is DatasetData.Genotypes -> genotypeFileName(dataset.name, format)
+            is DatasetData.Phenotypes, is DatasetData.Kinship, is DatasetData.GenotypePhenotype ->
+                phenotypeFileName(dataset.name)
         }
         export?.cancel()
         export = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -497,6 +538,8 @@ class AppViewModel internal constructor(
                     when (data) {
                         is DatasetData.Phenotypes -> writePhenotype(data.table, sink)
                         is DatasetData.Genotypes -> writeGenotype(data.table, format, sink)
+                        is DatasetData.Kinship -> sink.appendText { data.matrix.writeDelimited(it) }
+                        is DatasetData.GenotypePhenotype -> writePhenotype(data.data.phenotype, sink)
                     }
                 }
             }
@@ -552,10 +595,10 @@ class AppViewModel internal constructor(
 }
 
 /**
- * What a file dialog or the tutorial handed over. [phenotypes] is null when [files] still has to be sniffed to tell
- * a phenotype from a genotype, and the phenotype files when the caller already knows which they are.
+ * What a file dialog or the tutorial handed over. [kinds] is null when [files] still have to be sniffed to tell a
+ * genotype from a phenotype or a matrix, and what each of [files] holds when the caller already knows.
  */
-private class Picked(val files: List<GenotypeFile>, val phenotypes: List<GenotypeFile>? = null)
+private class Picked(val files: List<GenotypeFile>, val kinds: List<FileContent>? = null)
 
 /** `mdp_genotype.kinship`, the stem `tassel-cli`'s `--output` would be given for the same run. */
 internal fun baseName(datasetName: String, operationId: String): String =

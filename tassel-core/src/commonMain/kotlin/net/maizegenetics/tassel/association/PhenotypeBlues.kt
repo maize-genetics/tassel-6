@@ -102,8 +102,9 @@ internal fun phenotypeLm(
     phenotype: PhenotypeTable,
     spec: AssociationSpec = AssociationSpec(),
     options: PhenotypeLmOptions = PhenotypeLmOptions(),
+    operation: String = "association",
 ): PhenotypeLmResult {
-    val roles = resolveRoles(phenotype, spec)
+    val roles = resolveRoles(phenotype, spec, operation)
     val taxonNames = phenotype.taxa.map { it.name }
     val taxonIndex = HashMap<String, Int>(taxonNames.size * 2).also { map ->
         taxonNames.forEachIndexed { index, name -> map[name] = index }

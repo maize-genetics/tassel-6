@@ -3,10 +3,12 @@ package net.maizegenetics.tassel.app.state
 import net.maizegenetics.tassel.app.analysis.AnalysisForm
 import net.maizegenetics.tassel.app.analysis.ResultPart
 import net.maizegenetics.tassel.app.export.GenotypeExportFormat
+import net.maizegenetics.tassel.distance.DistanceMatrix
 import net.maizegenetics.tassel.genotype.GenotypeTable
 import net.maizegenetics.tassel.ops.OperationDescriptor
 import net.maizegenetics.tassel.ops.Progress
 import net.maizegenetics.tassel.phenotype.PhenotypeTable
+import net.maizegenetics.tassel.join.GenotypePhenotype as JoinedGenotypePhenotype
 
 /**
  * What a [Dataset] holds. Each kind names the operation input type it satisfies, which is how the tree decides what
@@ -37,20 +39,43 @@ sealed interface DatasetData {
         override val dimensions: String
             get() = "${group(table.numberOfObservations)} observations x ${group(table.attributes.size)} attributes"
     }
+
+    /**
+     * A square matrix of taxa, such as a kinship: what `kinship` computes and what a TASSEL square-matrix file holds.
+     * MLM takes it beside the genotypes and phenotypes (ADR-0026).
+     */
+    data class Kinship(val matrix: DistanceMatrix) : DatasetData {
+        override val value: Any get() = matrix
+        override val inputType: String get() = "DistanceMatrix"
+        override val dimensions: String
+            get() = "${group(matrix.numberOfTaxa)} x ${group(matrix.numberOfTaxa)} taxa"
+    }
+
+    /**
+     * Genotypes aligned with a phenotype by taxon name, as `join-genotype-phenotype` makes them (ADR-0024). It is
+     * already the data an association runs on, so on its own it offers the `DataSet` operations too.
+     */
+    data class GenotypePhenotype(val data: JoinedGenotypePhenotype) : DatasetData {
+        override val value: Any get() = data
+        override val inputType: String get() = "GenotypePhenotype"
+        override val dimensions: String
+            get() = "${group(data.numberOfObservations)} observations x ${group(data.phenotype.attributes.size)} " +
+                "attributes, ${group(data.genotypes.numberOfSites)} sites"
+    }
 }
 
 /** One dataset in the data tree. [id] identifies it for the lifetime of the session. */
 data class Dataset(val id: Long, val name: String, val data: DatasetData) {
-    /** `281 taxa x 3,093 sites` or `281 observations x 4 attributes`, the subtitle the tree shows. */
+    /** `281 taxa x 3,093 sites`, `281 observations x 4 attributes`, or `277 x 277 taxa`, the subtitle the tree shows. */
     val dimensions: String get() = data.dimensions
 
     /** The operation input type this dataset satisfies on its own. */
     val inputType: String get() = data.inputType
 
-    /** The genotype table, or null for a phenotype. */
+    /** The genotype table, or null for anything else. */
     val genotypes: GenotypeTable? get() = (data as? DatasetData.Genotypes)?.table
 
-    /** The phenotype table, or null for a genotype. */
+    /** The phenotype table, or null for anything else. */
     val phenotype: PhenotypeTable? get() = (data as? DatasetData.Phenotypes)?.table
 }
 

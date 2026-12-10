@@ -8,10 +8,13 @@ package net.maizegenetics.tassel.association
  *   `mlm_statistics`, `MLM_effects_for_…` is `mlm_effects`, `MLM_compression_for_…` is `mlm_compression`, and
  *   `Residuals for EarHT.` is `residuals_EarHT`. The modern reports are `association` and `association_effects`.
  * @property extension `.txt` for a TASSEL 5 report, `.tsv` for a modern one.
+ * @property table The report's rows, for a front end that shows it rather than writes it (tassel-6#201). A modern
+ *   report's schema and provenance lines are written above the header and are not rows.
  */
 class AssociationReportPart internal constructor(
     val name: String,
     val extension: String,
+    val table: ReportTable,
     private val writer: (Appendable) -> Unit,
 ) {
     /** Writes the whole report to [out]. */
@@ -53,10 +56,18 @@ fun AssociationTable.reportParts(): List<AssociationReportPart> {
         if (report != AssociationReport.legacy) {
             val streamed = streamedReports(provenance.operation, parameters)
             if (!streamed.statistics) {
-                add(AssociationReportPart(MODERN_STATISTICS, MODERN_EXTENSION) { writeModernStatistics(it) })
+                add(
+                    AssociationReportPart(MODERN_STATISTICS, MODERN_EXTENSION, modernStatisticsTable()) {
+                        writeModernStatistics(it)
+                    },
+                )
             }
             if (!streamed.effects) {
-                add(AssociationReportPart(MODERN_EFFECTS, MODERN_EXTENSION) { writeModernEffects(it) })
+                add(
+                    AssociationReportPart(MODERN_EFFECTS, MODERN_EXTENSION, modernEffectsTable()) {
+                        writeModernEffects(it)
+                    },
+                )
             }
         }
     }
@@ -102,29 +113,42 @@ private fun AssociationTable.glmParts(parameters: Map<String, String>): List<Ass
     val streamed = streamedReports("glm", parameters)
     return buildList {
         if (!streamed.statistics) {
+            val table = glmStatisticsTable(layout, permutations, appendAddDom)
             add(
-                AssociationReportPart("glm_stats", LEGACY_EXTENSION) {
+                AssociationReportPart("glm_stats", LEGACY_EXTENSION, table) {
                     writeGlmStatistics(it, layout, permutations = permutations, appendAddDom = appendAddDom)
                 },
             )
         }
         if (!streamed.effects) {
-            add(AssociationReportPart("glm_genotypes", LEGACY_EXTENSION) { writeGlmEffects(it, layout) })
+            add(
+                AssociationReportPart("glm_genotypes", LEGACY_EXTENSION, glmEffectsTable(layout)) {
+                    writeGlmEffects(it, layout)
+                },
+            )
         }
     }
 }
 
 private fun AssociationTable.mlmParts(parameters: Map<String, String>): List<AssociationReportPart> = buildList {
-    add(AssociationReportPart("mlm_statistics", LEGACY_EXTENSION) { writeMlmStatistics(it) })
-    add(AssociationReportPart("mlm_effects", LEGACY_EXTENSION) { writeMlmEffects(it) })
+    add(AssociationReportPart("mlm_statistics", LEGACY_EXTENSION, mlmStatisticsTable()) { writeMlmStatistics(it) })
+    add(AssociationReportPart("mlm_effects", LEGACY_EXTENSION, mlmEffectsTable()) { writeMlmEffects(it) })
     val compression = parameters["compression"]
     if (compression != null && compression != MlmCompressionLevel.None.name) {
-        add(AssociationReportPart("mlm_compression", LEGACY_EXTENSION) { writeMlmCompression(it) })
+        add(
+            AssociationReportPart("mlm_compression", LEGACY_EXTENSION, mlmCompressionTable()) {
+                writeMlmCompression(it)
+            },
+        )
     }
     val names = ResidualNames()
     for (residuals in mlmResiduals()) {
         val name = names.next(residuals.attributes[1].name)
-        add(AssociationReportPart(name, LEGACY_EXTENSION) { residuals.writeDelimited(it) })
+        add(
+            AssociationReportPart(name, LEGACY_EXTENSION, phenotypeReportTable(residuals)) {
+                residuals.writeDelimited(it)
+            },
+        )
     }
 }
 
