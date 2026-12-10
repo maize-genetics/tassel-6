@@ -399,6 +399,44 @@ reported once.
 
 ![TASSEL 6 running Centered IBS on the tutorial data in a browser](../images/browser-kinship.png)
 
+## Manhattan and QQ plots at a million markers
+
+Measured on 2026-12-10 for #202, the same way as the browser table above: the production bundle
+(`./gradlew :tassel-app:wasmJsBrowserDistribution`, on `feature/202-manhattan-qq`) served at
+`http://127.0.0.1:8765`, a Chromium tab in the foreground on the same Mac whose idle frames were
+16.7 ms apart, viewport 1440 x 900 at a device pixel ratio of 2. The input is synthetic: a seeded
+HapMap of 1,000,000 biallelic sites on 10 chromosomes of 100,000 sites each, 48 homozygous taxa,
+and two traits (`EarHT`, `dpoll`) with a few causal sites plus noise. `glm` with
+`encoding = additive` writes 2,000,000 statistics rows; `EarHT` has 999,715 tested markers.
+
+Wall time runs from the frame that first shows the result pane, or from the click, to the last
+frame that changes a plot. The longest frame gap is measured as above, and anything past 100 ms
+reads as a freeze.
+
+| Step | Wall time | Longest frame gap | Frame gaps over 50 ms |
+|------|----------:|------------------:|----------------------:|
+| Both plots after `glm`, run 1 | 1,322 ms | 67 ms | 1 |
+| Both plots after `glm`, run 2 | 1,252 ms | 33 ms | 0 |
+| Switch trait to `dpoll` | 723 ms | 50 ms | 0 |
+| Switch trait back to `EarHT` | 714 ms | 50 ms | 0 |
+| Manhattan SVG export (1.22 MB) | 608 ms | 18 ms | 0 |
+| QQ SVG export (12.6 KB) | 718 ms | 18 ms | 0 |
+
+In run 1, reading the points from the result's columns took 532 ms in slices of 65,536 rows. The
+Manhattan plot then kept 19,566 of the 999,715 points at that size and finished painting at
+796 ms. The QQ plot finished sorting at 1,232 ms and was drawn by 1,271 ms. Before the read paused
+between slices, it ran as one 200 ms task, and the same step had a 216 ms gap. Switching traits
+rebuilds the trait's arrays during the click's composition, which is the 50 ms gap in those rows.
+The rest of each switch stays under 35 ms.
+
+![TASSEL 6 drawing a Manhattan and a QQ plot of 999,715 markers in a browser](../images/browser-manhattan-1m.png)
+
+The `glm` run that makes this result is not part of #202 and is not fast in a browser. On the
+same page, the first run took 77.5 s with a longest frame gap of 1,617 ms and 245 gaps over
+100 ms. A second run on the same page took 210 s, with one gap of 35.6 s and a 1,773 MB heap. Both
+runs had a gap of about 1.6 s just before the result appeared. The JVM CLI runs `glm` with
+additive encoding on this input in 54 s.
+
 ## What is not here
 
 - **1,000 x 1,000,000 sites.** Behind `--million`. TASSEL 5's PCA will not fit in a reasonable heap
