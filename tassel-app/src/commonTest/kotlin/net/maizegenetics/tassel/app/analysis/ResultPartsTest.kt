@@ -25,7 +25,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -52,7 +51,7 @@ class ResultPartsTest {
         assertEquals(1, parts.size)
         assertEquals("Overall Summary", parts[0].title)
         assertEquals("mdp.summary.txt", parts[0].fileName)
-        assertNull(parts[0].chart)
+        assertTrue(parts[0].charts.isEmpty())
         assertEquals(table.toDelimitedString(), written(parts[0].write))
     }
 
@@ -86,7 +85,7 @@ class ResultPartsTest {
         assertEquals("mdp.kinship.txt", parts[0].fileName)
         assertEquals(matrix.toDelimitedString(), written(parts[0].write))
 
-        val heatmap = assertIs<Chart.Heatmap>(parts[0].chart)
+        val heatmap = assertIs<Chart.Heatmap>(parts[0].charts.single())
         assertEquals(3, heatmap.size)
         assertEquals(listOf("B73", "Mo17", "CML247"), heatmap.labels)
         // The chart reads the matrix itself, in either order, so nothing is copied for it.
@@ -118,7 +117,7 @@ class ResultPartsTest {
         )
         assertEquals(result.principalComponents.toDelimitedString(), written(parts[0].write))
 
-        val scatter = assertIs<Chart.Scatter>(parts[0].chart)
+        val scatter = assertIs<Chart.Scatter>(parts[0].charts.single())
         assertEquals("PC1", scatter.xLabel)
         assertEquals("PC2", scatter.yLabel)
         assertEquals(4, scatter.x.size)
@@ -148,7 +147,7 @@ class ResultPartsTest {
         val parts = resultParts(phenotype, "mdp.pca")
 
         assertEquals(1, parts.size)
-        assertNull(parts[0].chart)
+        assertTrue(parts[0].charts.isEmpty())
         assertEquals(phenotype.toDelimitedString(), written(parts[0].write))
     }
 
@@ -190,8 +189,15 @@ class ResultPartsTest {
         )
         result.reportParts().zip(parts).forEach { (report, part) ->
             assertEquals(buildString { report.write(this) }, written(part.write), report.name)
-            assertNull(part.chart)
         }
+        // The statistics reports carry the Manhattan and QQ plots, all four over the one set of points.
+        assertEquals(listOf(2, 0, 2, 0), parts.map { it.charts.size })
+        val manhattans = listOf(parts[0], parts[2]).map { assertIs<Chart.Manhattan>(it.charts[0]).plots }
+        val qqs = listOf(parts[0], parts[2]).map { assertIs<Chart.QQ>(it.charts[1]).plots }
+        assertTrue((manhattans + qqs).all { it === manhattans[0] })
+        val trait = manhattans[0].traits().single()
+        assertEquals("EarHT", trait.trait)
+        assertEquals(3, trait.size)
     }
 
     @Test
