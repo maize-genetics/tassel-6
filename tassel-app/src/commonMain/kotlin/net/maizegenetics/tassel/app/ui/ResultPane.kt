@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,7 +37,7 @@ private val COLUMN_WIDTH = 120.dp
  */
 private const val MAX_COLUMNS = 24
 
-/** One finished analysis: a tab per pane, the pane's table, its picture if it has one, and the export button. */
+/** One finished analysis: a tab per pane, the pane's table, its pictures if it has any, and the export button. */
 @Composable
 fun ResultPane(result: AnalysisResult, part: Int, onEvent: (AppEvent) -> Unit, modifier: Modifier = Modifier) {
     val shown = result.parts.getOrNull(part) ?: return
@@ -64,20 +65,34 @@ fun ResultPane(result: AnalysisResult, part: Int, onEvent: (AppEvent) -> Unit, m
             )
             OutlinedButton(onClick = { onEvent(AppEvent.ExportResult) }) { Text("Export ${shown.fileName}") }
         }
-        val chart = shown.chart
-        if (chart != null) {
-            ChartPane(chart, modifier = Modifier.weight(CHART_WEIGHT).fillMaxWidth().padding(12.dp))
+        if (shown.charts.isNotEmpty()) {
+            ChartsPane(shown.charts, onEvent, modifier = Modifier.weight(CHART_WEIGHT).fillMaxWidth().padding(12.dp))
             HorizontalDivider()
         }
         ResultTablePane(shown.table, modifier = Modifier.weight(1f).fillMaxWidth())
     }
 }
 
+/**
+ * A part's pictures side by side. An association result's Manhattan and QQ plots share one [AssociationPane], which
+ * holds the trait they both show.
+ */
 @Composable
-internal fun ChartPane(chart: Chart, modifier: Modifier = Modifier) {
-    when (chart) {
-        is Chart.Heatmap -> KinshipHeatmap(chart, modifier)
-        is Chart.Scatter -> PcaScatter(chart, modifier)
+internal fun ChartsPane(charts: List<Chart>, onEvent: (AppEvent) -> Unit, modifier: Modifier = Modifier) {
+    val plots = charts.firstNotNullOfOrNull { (it as? Chart.Manhattan)?.plots ?: (it as? Chart.QQ)?.plots }
+    if (plots != null) {
+        AssociationPane(plots, onEvent, modifier)
+        return
+    }
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (chart in charts) {
+            val each = Modifier.weight(1f).fillMaxHeight()
+            when (chart) {
+                is Chart.Heatmap -> KinshipHeatmap(chart, each)
+                is Chart.Scatter -> PcaScatter(chart, each)
+                is Chart.Manhattan, is Chart.QQ -> Unit
+            }
+        }
     }
 }
 

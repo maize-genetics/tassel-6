@@ -12,9 +12,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import net.maizegenetics.tassel.analysis.PhenotypeTransformResult
 import net.maizegenetics.tassel.app.analysis.AnalysisEngine
+import net.maizegenetics.tassel.app.analysis.Chart
 import net.maizegenetics.tassel.app.analysis.analysisForm
 import net.maizegenetics.tassel.app.analysis.resultParts
 import net.maizegenetics.tassel.app.analysis.withProblems
+import net.maizegenetics.tassel.app.chart.PlotKind
+import net.maizegenetics.tassel.app.chart.TraitPoints
+import net.maizegenetics.tassel.app.chart.plotFileName
+import net.maizegenetics.tassel.app.chart.writePlotSvg
 import net.maizegenetics.tassel.app.data.FileContent
 import net.maizegenetics.tassel.app.data.GenotypeFile
 import net.maizegenetics.tassel.app.data.GenotypeFiles
@@ -133,6 +138,7 @@ class AppViewModel internal constructor(
                 copy(results = results.filterNot { it.id == event.id }, showing = showingAfterClose(event.id))
             }
             AppEvent.ExportResult -> exportResult()
+            is AppEvent.ExportPlot -> exportPlot(event.kind, event.trait)
             AppEvent.DismissFailure -> mutate { copy(activity = Activity.Idle) }
         }
     }
@@ -514,6 +520,26 @@ class AppViewModel internal constructor(
         export?.cancel()
         export = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             saving(part.fileName) { results.save(part.fileName, part.write) }
+        }
+    }
+
+    /**
+     * Writes the [kind] plot of trait [trait] of the shown association pane as SVG, drawn again at the export's own
+     * size. The points are read from the result, which the pane has already done, so this costs the drawing only.
+     */
+    private fun exportPlot(kind: PlotKind, trait: Int) {
+        val part = state.value.selectedPart ?: return
+        val plots = part.charts.firstNotNullOfOrNull { (it as? Chart.Manhattan)?.plots ?: (it as? Chart.QQ)?.plots }
+            ?: return
+        export?.cancel()
+        export = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val points = plots.traits().getOrNull(trait) ?: return@launch
+            val fileName = plotFileName(part.fileName, points.trait, kind)
+            saving(fileName) {
+                results.save(fileName) { sink ->
+                    sink.appendText { writePlotSvg(kind, TraitPoints.of(points), it) { yieldToEventLoop() } }
+                }
+            }
         }
     }
 

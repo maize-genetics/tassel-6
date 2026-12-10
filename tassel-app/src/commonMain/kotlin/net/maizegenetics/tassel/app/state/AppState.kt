@@ -2,6 +2,7 @@ package net.maizegenetics.tassel.app.state
 
 import net.maizegenetics.tassel.app.analysis.AnalysisForm
 import net.maizegenetics.tassel.app.analysis.ResultPart
+import net.maizegenetics.tassel.app.chart.PlotKind
 import net.maizegenetics.tassel.app.export.GenotypeExportFormat
 import net.maizegenetics.tassel.distance.DistanceMatrix
 import net.maizegenetics.tassel.genotype.GenotypeTable
@@ -251,6 +252,9 @@ sealed interface AppEvent {
 
     /** Write the shown pane of the shown result out in the TASSEL 5 text format. */
     data object ExportResult : AppEvent
+
+    /** Save the shown association pane's [kind] plot of trait [trait] (its index in the pane's menu) as SVG. */
+    data class ExportPlot(val kind: PlotKind, val trait: Int) : AppEvent
 
     /** Acknowledge a failure, returning the app to [Activity.Idle]. */
     data object DismissFailure : AppEvent
