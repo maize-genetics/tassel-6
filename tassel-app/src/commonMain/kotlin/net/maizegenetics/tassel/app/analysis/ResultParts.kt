@@ -6,9 +6,12 @@ import net.maizegenetics.tassel.analysis.PhenotypeSummary
 import net.maizegenetics.tassel.analysis.PhenotypeTransformResult
 import net.maizegenetics.tassel.analysis.PrincipalComponentsResult
 import net.maizegenetics.tassel.app.export.appendText
+import net.maizegenetics.tassel.app.yieldToEventLoop
+import net.maizegenetics.tassel.association.AssociationPlotPoints
 import net.maizegenetics.tassel.association.AssociationReportPart
 import net.maizegenetics.tassel.association.AssociationTable
 import net.maizegenetics.tassel.association.ReportTable
+import net.maizegenetics.tassel.association.plotPoints
 import net.maizegenetics.tassel.association.reportParts
 import net.maizegenetics.tassel.distance.DistanceMatrix
 import net.maizegenetics.tassel.genotype.GenotypeTable
@@ -55,22 +58,40 @@ sealed interface Chart {
 
         override fun hashCode(): Int = 31 * (31 * xLabel.hashCode() + yLabel.hashCode()) + x.contentHashCode()
     }
+
+    /** An association result's `-log10 p` along the genome, one trait at a time (tassel-6#202). */
+    class Manhattan(val plots: AssociationPlots) : Chart
+
+    /** The same `-log10 p` against the quantiles of no association, with lambda GC (tassel-6#202). */
+    class QQ(val plots: AssociationPlots) : Chart
 }
 
 /**
- * One pane of a result: a table to show, an optional picture, and the bytes to export.
+ * An association result's points for each trait ([AssociationPlotPoints]), read from the result the first time a plot
+ * asks for them, so a result whose statistics tab is never opened never pays for them. The Manhattan and QQ plots of
+ * one result share one, and with it the selected trait.
+ */
+class AssociationPlots(private val read: suspend () -> List<AssociationPlotPoints>) {
+    private var cached: List<AssociationPlotPoints>? = null
+
+    /** Every trait's points, read once. The read pauses between slices of rows (see `plotPoints`). */
+    suspend fun traits(): List<AssociationPlotPoints> = cached ?: read().also { cached = it }
+}
+
+/**
+ * One pane of a result: a table to show, pictures of it, and the bytes to export.
  *
  * @property title what the tab is called, which is the core type's own title where it has one.
  * @property fileName the name the save dialog offers, following `tassel-cli`'s extensions.
  * @property table the rows and columns to render.
- * @property chart a picture of the same data, or null.
+ * @property charts pictures of the same data, drawn side by side above the table; often none.
  * @property write fills a sink with the TASSEL 5 text of this part.
  */
 class ResultPart(
     val title: String,
     val fileName: String,
     val table: TableView,
-    val chart: Chart? = null,
+    val charts: List<Chart> = emptyList(),
     val write: (Sink) -> Unit,
 )
 
@@ -103,8 +124,11 @@ fun resultParts(result: Any, baseName: String): List<ResultPart> = when (result)
         phenotypePart(result.principalComponents, baseName, "pcs", scatterOf(result.principalComponents)),
     ) + result.tables.map { tablePart(it, baseName, partName(it.title)) }
     // glm and mlm: one pane per report, named and written as tassel-cli writes them (ADR-0027). A report the run
-    // streamed to a file of its own is not among them.
-    is AssociationTable -> result.reportParts().map { reportPart(it, baseName) }
+    // streamed to a file of its own is not among them. The statistics reports carry the plots.
+    is AssociationTable -> {
+        val plots = AssociationPlots { result.plotPoints { yieldToEventLoop() } }
+        result.reportParts().map { reportPart(it, baseName, plots) }
+    }
     else -> throw IllegalArgumentException(
         "no view for a ${result::class.simpleName} result; add one to resultParts()",
     )
@@ -121,7 +145,7 @@ private fun phenotypePart(table: PhenotypeTable, baseName: String, part: String?
     title = if (part == null) "Phenotype" else "Principal Components",
     fileName = fileName(baseName, part),
     table = PhenotypeTableView(table),
-    chart = chart,
+    charts = listOfNotNull(chart),
     write = { sink -> sink.appendText { table.writeDelimited(it) } },
 )
 
@@ -129,17 +153,24 @@ private fun matrixPart(matrix: DistanceMatrix, baseName: String) = ResultPart(
     title = matrix.annotations[DistanceMatrix.MATRIX_TYPE] ?: "Distance Matrix",
     fileName = fileName(baseName, null),
     table = DistanceMatrixView(matrix),
-    chart = heatmapOf(matrix),
+    charts = listOfNotNull(heatmapOf(matrix)),
     write = { sink -> sink.appendText { matrix.writeDelimited(it) } },
 )
 
-/** One report of an association result: its rows drawn as they come into view, its file written by the core writer. */
-private fun reportPart(report: AssociationReportPart, baseName: String) = ResultPart(
+/**
+ * One report of an association result: its rows drawn as they come into view, its file written by the core writer,
+ * and, for a statistics report, the Manhattan and QQ plots of [plots].
+ */
+private fun reportPart(report: AssociationReportPart, baseName: String, plots: AssociationPlots) = ResultPart(
     title = reportTitle(report),
     fileName = "$baseName.${report.name}${report.extension}",
     table = ReportTableView(report.table),
+    charts = if (report.name in STATISTICS_REPORTS) listOf(Chart.Manhattan(plots), Chart.QQ(plots)) else emptyList(),
     write = { sink -> sink.appendText { report.write(it) } },
 )
+
+/** The reports with a row per tested marker and its `p`, which TASSEL 5's Manhattan and QQ plugins ask for. */
+private val STATISTICS_REPORTS = setOf("glm_stats", "mlm_statistics", "association")
 
 /**
  * The tab's name: TASSEL 5's data set name without the input's name (`GLM_Stats_…` is `GLM Stats`), and a residuals

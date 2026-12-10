@@ -44,21 +44,24 @@ fun DatasetPane(dataset: Dataset, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        val chart = view.chart
-        if (chart != null) {
-            ChartPane(chart, modifier = Modifier.weight(CHART_WEIGHT).fillMaxWidth().padding(12.dp))
+        if (view.charts.isNotEmpty()) {
+            ChartsPane(
+                view.charts,
+                onEvent = {},
+                modifier = Modifier.weight(CHART_WEIGHT).fillMaxWidth().padding(12.dp),
+            )
             HorizontalDivider()
         }
         ResultTablePane(view.table, modifier = Modifier.weight(1f).fillMaxWidth())
     }
 }
 
-private class DatasetView(val table: TableView, val chart: Chart?)
+private class DatasetView(val table: TableView, val charts: List<Chart> = emptyList())
 
 /** Null for genotypes, which have their own grid. */
 private fun viewOf(data: DatasetData): DatasetView? = when (data) {
     is DatasetData.Genotypes -> null
-    is DatasetData.Phenotypes -> DatasetView(PhenotypeTableView(data.table), null)
-    is DatasetData.Kinship -> DatasetView(DistanceMatrixView(data.matrix), heatmapOf(data.matrix))
-    is DatasetData.GenotypePhenotype -> DatasetView(PhenotypeTableView(data.data.phenotype), null)
+    is DatasetData.Phenotypes -> DatasetView(PhenotypeTableView(data.table))
+    is DatasetData.Kinship -> DatasetView(DistanceMatrixView(data.matrix), listOfNotNull(heatmapOf(data.matrix)))
+    is DatasetData.GenotypePhenotype -> DatasetView(PhenotypeTableView(data.data.phenotype))
 }

@@ -109,6 +109,11 @@ class AssociationTable internal constructor(
     /** Effect rows trait by trait, each trait in append order. */
     internal fun effectOrder(): IntArray = traitMajor(effectCount) { effectColumns.traitCode(it) }
 
+    /** The record columns and their strings, for a pass that reads a few cells of many rows ([plotPoints]). */
+    internal val recordColumns: RecordColumns get() = columns
+
+    internal val stringDictionary: StringDictionary get() = strings
+
     private fun traitMajor(count: Int, traitCode: (Int) -> Int): IntArray {
         val rank = HashMap<Int, Int>()
         for (trait in traits) rank[strings.code(trait)] = rank.size
@@ -255,6 +260,20 @@ internal class RecordColumns {
     val size: Int get() = trait.size
 
     fun traitCode(row: Int): Int = trait[row]
+
+    // Single cells for a pass over many rows that needs a few columns, such as the plots' (tassel-6#202), so that
+    // pass does not rebuild a whole record per row.
+    fun markerIndexAt(row: Int): Int = markerIndex[row]
+
+    fun markerCodeAt(row: Int): Int = marker[row]
+
+    fun chromosomeCodeAt(row: Int): Int = chromosome[row]
+
+    fun positionAt(row: Int): Int = position[row]
+
+    fun isOkAt(row: Int): Boolean = status[row] == AssociationStatus.Ok.ordinal
+
+    fun log10PAt(row: Int): Double = log10P[row]
 
     fun add(r: AssociationRecord, strings: StringDictionary) {
         trait.add(strings.code(r.trait))
