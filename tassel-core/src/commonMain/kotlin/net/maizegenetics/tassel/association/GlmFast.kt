@@ -247,18 +247,26 @@ internal suspend fun <S> runBands(
     work: suspend (S, MarkerBlock, IntRange) -> Unit,
 ) {
     val bands = bands(count, states.size)
+    val loaders = List(bands.size) { if (it == 0) block else block.fork() }
+    runBands(bands) { w, band -> work(states[w], loaders[w], band) }
+}
+
+/**
+ * Runs [work] on each of [bands], passing its index, one coroutine per band on the caller's dispatcher; a single band
+ * runs inline. Used by [runBands] above and by FastAssociation, whose workers share a read-only site block.
+ */
+internal suspend fun runBands(bands: List<IntRange>, work: suspend (Int, IntRange) -> Unit) {
     if (bands.size == 1) {
-        work(states[0], block, bands[0])
+        work(0, bands[0])
         return
     }
-    val loaders = List(bands.size) { if (it == 0) block else block.fork() }
     coroutineScope {
-        bands.mapIndexed { w, band -> async { work(states[w], loaders[w], band) } }.awaitAll()
+        bands.mapIndexed { w, band -> async { work(w, band) } }.awaitAll()
     }
 }
 
 /** `0 until count` in up to [workers] contiguous, nearly equal runs, in order. */
-private fun bands(count: Int, workers: Int): List<IntRange> {
+internal fun bands(count: Int, workers: Int): List<IntRange> {
     val n = minOf(count, workers).coerceAtLeast(1)
     return (0 until n).map { (count * it / n) until (count * (it + 1) / n) }
 }
