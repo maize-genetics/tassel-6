@@ -37,13 +37,16 @@ internal const val MODERN_EXTENSION = ".tsv"
  * - `mlm`: `mlm_statistics`, `mlm_effects`, `mlm_compression` when `compression` is not `None` (TASSEL 5 makes it only
  *   then), and one `residuals_<trait>` phenotype for each trait whose null model was fit, in trait order. A trait name
  *   keeps letters, digits, `.`, `-`, and `_`; any other character becomes `_`.
+ * - `fast-association`: `fast_association` ([writeFastAssociation]), TASSEL 5's `Fast Association_…` data set. It has
+ *   no `report` parameter, so it has no modern reports.
  *
  * The modern reports are `association` ([writeModernStatistics]) and `association_effects` ([writeModernEffects]).
  *
  * A report that the kernel streamed to a file of its own (plan decision Q4, tassel-6#209) is left out, so a front end
  * never writes a second copy, and the table no longer holds its rows ([streamedReports]): `glm`'s statistics, TASSEL 5's
  * and the modern ones, when `saveToFile` and `siteFile` are set; its effects when `saveToFile` and `alleleFile` are;
- * and every `mlm` report when `outputFile` (TASSEL 5's `-mlmOutputFile`, under which it writes them all) is set.
+ * every `mlm` report when `outputFile` (TASSEL 5's `-mlmOutputFile`, under which it writes them all) is set; and the
+ * `fast-association` report when `writeToFile` and `outputFile` are (tassel-6#246).
  *
  * @see net.maizegenetics.analysis.association.AbstractFixedEffectLM.datumList
  * @see net.maizegenetics.analysis.association.CompressedMLMusingDoubleMatrix.solve
@@ -83,8 +86,9 @@ internal const val MODERN_EFFECTS = "association_effects"
 internal data class StreamedReports(val statistics: Boolean, val effects: Boolean)
 
 /**
- * What a `glm` or `mlm` run with these [parameters] streamed: `glm`'s statistics when `saveToFile` and `siteFile` are
- * set and its effects when `saveToFile` and `alleleFile` are; everything when `mlm`'s `outputFile` is set.
+ * What a `glm`, `mlm`, or `fast-association` run with these [parameters] streamed: `glm`'s statistics when
+ * `saveToFile` and `siteFile` are set and its effects when `saveToFile` and `alleleFile` are; everything when `mlm`'s
+ * `outputFile` is set, or `fast-association`'s `writeToFile` and `outputFile` both are.
  */
 internal fun streamedReports(operation: String, parameters: Map<String, String>): StreamedReports = when (operation) {
     "glm" -> {
@@ -92,6 +96,8 @@ internal fun streamedReports(operation: String, parameters: Map<String, String>)
         StreamedReports(saveToFile && parameters["siteFile"] != null, saveToFile && parameters["alleleFile"] != null)
     }
     "mlm" -> (parameters["outputFile"] != null).let { StreamedReports(it, it) }
+    FAST_ASSOCIATION ->
+        (parameters["writeToFile"] == "true" && parameters["outputFile"] != null).let { StreamedReports(it, it) }
     else -> StreamedReports(statistics = false, effects = false)
 }
 
@@ -99,6 +105,15 @@ private fun AssociationTable.legacyParts(parameters: Map<String, String>): List<
     when (provenance.operation) {
         "glm" -> glmParts(parameters)
         "mlm" -> if (parameters["outputFile"] != null) emptyList() else mlmParts(parameters)
+        FAST_ASSOCIATION -> if (streamedReports(FAST_ASSOCIATION, parameters).statistics) {
+            emptyList()
+        } else {
+            listOf(
+                AssociationReportPart(FAST_ASSOCIATION_REPORT, LEGACY_EXTENSION, fastAssociationReportTable()) {
+                    writeFastAssociation(it)
+                },
+            )
+        }
         else -> throw IllegalArgumentException("No TASSEL 5 report for a '${provenance.operation}' result")
     }
 

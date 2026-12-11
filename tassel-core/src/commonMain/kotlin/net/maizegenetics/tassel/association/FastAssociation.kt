@@ -30,12 +30,17 @@ internal const val FAST_ASSOCIATION = "fast-association"
  * @property missingGenotypes How a missing call enters the test (ADR-0026). The scan adjusts each marker once for every
  *   trait, so it cannot drop a marker's missing observations; [MissingGenotypes.imputeMean], the only policy, codes a
  *   missing call at the marker's mean, as TASSEL 5 does. It is named here so the configuration and the provenance say so.
- * @property blockSize Markers per site block: one progress step and one chunk of results.
+ * @property blockSize Markers per site block: one progress step.
+ * @property chunkRecords The most records a chunk of results holds when each worker has at most one marker
+ *   (tassel-6#246). A block is scanned in runs of `chunkRecords / traits` markers, and never fewer than one marker per
+ *   worker, each run sent as one chunk. A chunk therefore holds at most `max(chunkRecords, workers x traits)` records,
+ *   however many pairs the scan reports, and a streamed report buffers no more than that.
  */
 internal data class FastAssociationOptions(
     val maxP: Double = DEFAULT_MAX_P,
     val missingGenotypes: MissingGenotypes = MissingGenotypes.imputeMean,
     val blockSize: Int = MarkerSource.DEFAULT_MARKER_BLOCK_SIZE,
+    val chunkRecords: Int = DEFAULT_CHUNK_RECORDS,
 ) {
     init {
         require(maxP in 0.0..1.0) { "maxP must be between 0 and 1: $maxP" }
@@ -45,11 +50,15 @@ internal data class FastAssociationOptions(
                 "missingGenotypes = ${missingGenotypes.name}, use glm with encoding = additive"
         }
         require(blockSize > 0) { "blockSize must be positive: $blockSize" }
+        require(chunkRecords > 0) { "chunkRecords must be positive: $chunkRecords" }
     }
 
     companion object {
         /** TASSEL 5's default `MaxPValue`. */
         const val DEFAULT_MAX_P = 0.001
+
+        /** A whole block of the default 4,096 markers for up to 16 traits. */
+        const val DEFAULT_CHUNK_RECORDS = 65_536
     }
 }
 
@@ -156,9 +165,11 @@ internal class FastAssociationSummary(
  * - `F = r2 / (1 - r2) * errorDf` and `p` are TASSEL 5's, with `errorDf = n - rank - 1`, and are only computed for a
  *   pair that is reported.
  *
- * The markers of a block are split into up to [workers] contiguous bands, each scanned by its own worker from the shared,
- * read-only site block ([runBands]); a marker's records depend on nothing another marker does, and bands are joined in
- * marker order, so any [workers] gives the same records in the same order. Progress and cancellation are per block.
+ * A block is scanned in runs of markers small enough that a chunk stays within [FastAssociationOptions.chunkRecords]
+ * records, one chunk per run. The markers of a run are split into up to [workers] contiguous bands, each scanned by its
+ * own worker from the shared, read-only site block ([runBands]); a marker's records depend on nothing another marker
+ * does, and bands are joined in marker order, so any [workers] gives the same records in the same order. Progress is
+ * per block and cancellation per run.
  *
  * @throws IllegalArgumentException when no error degree of freedom is left, or a trait has no variation outside the
  *   base model (TASSEL 5 fails on a null trait).
@@ -177,34 +188,48 @@ internal suspend fun fastAssociation(
     val genotypes = input.data.genotypes
     val states = Array(workers) { FastWorker(plan) }
     val total = genotypes.numberOfSites.toLong()
+    // At most chunkRecords records per chunk, unless one marker per worker is already more.
+    val runLength = maxOf(options.chunkRecords / plan.traits.size, workers).coerceAtMost(options.blockSize)
     var done = 0L
     var sequence = 0
     progress.report(0L, total, FAST_ASSOCIATION)
     for (block in genotypes.siteBlocks(options.blockSize, plan.genotyped)) {
         val first = block.sites.first
         val count = block.sites.last - first + 1
-        val bands = bands(count, workers)
-        val outputs = Array(bands.size) { ArrayList<AssociationRecord>() }
-        runBands(bands) { w, band -> states[w].scan(block, first, band, outputs[w]) }
-        val records = ArrayList<AssociationRecord>(outputs.sumOf { it.size })
-        outputs.forEach { records.addAll(it) }
-        sink.accept(AssociationChunk(sequence++, records))
+        var start = 0
+        while (start < count) {
+            val length = minOf(runLength, count - start)
+            val offset = first + start
+            val bands = bands(length, workers)
+            val outputs = Array(bands.size) { ArrayList<AssociationRecord>() }
+            runBands(bands) { w, band -> states[w].scan(block, offset, band, outputs[w]) }
+            val records = ArrayList<AssociationRecord>(outputs.sumOf { it.size })
+            outputs.forEach { records.addAll(it) }
+            sink.accept(AssociationChunk(sequence++, records))
+            start += length
+        }
         done += count
         progress.report(done, total, FAST_ASSOCIATION)
     }
     return FastAssociationSummary(plan.errorDf, plan.minR2, states.sumOf { it.invariant })
 }
 
-/** [fastAssociation] into an in-memory [AssociationTable] with its provenance (ADR-0027). */
+/**
+ * [fastAssociation] into an [AssociationTable] with its provenance (ADR-0027). With [files], the report goes to a file
+ * as each chunk arrives ([FastAssociationReportStream], tassel-6#246) and the table keeps the counts and the provenance
+ * but no records; the file is deleted if the run fails.
+ */
 internal suspend fun fastAssociationTable(
     input: FastAssociationData,
     options: FastAssociationOptions = FastAssociationOptions(),
     parameters: Map<String, String> = emptyMap(),
     progress: ProgressReporter = ProgressReporter.None,
     workers: Int = associationWorkerCount(),
+    files: FastAssociationFiles? = null,
 ): AssociationTable {
     // The scan reports by the R^2 threshold itself, so the collector keeps every record it is sent.
-    val collector = AssociationCollector(1.0, MaxPRule.Glm, input.traits)
+    val stream = files?.let { FastAssociationReportStream.open(it) }
+    val collector = AssociationCollector(1.0, MaxPRule.Glm, input.traits, stream)
     var summary: FastAssociationSummary? = null
     return collector.collect(
         scan = { summary = fastAssociation(input, options, collector, progress, workers) },

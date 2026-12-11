@@ -38,6 +38,12 @@ internal class GlmFiles(
 internal class MlmFiles(val base: String, val report: AssociationReport = AssociationReport.legacy)
 
 /**
+ * Where `fast-association`'s `writeToFile` writes as it runs (tassel-6#246): TASSEL 5's report to [outputFile], with
+ * `.txt` added unless it already ends with `.txt` in any case, as TASSEL 5's `TableReportBuilder` names it.
+ */
+internal class FastAssociationFiles(val outputFile: String)
+
+/**
  * A sink that writes an association scan's reports to files as the chunks arrive (ADR-0027, tassel-6#209), behind the
  * `maxP` filter, so a report holds what the in-memory table would have and the table need not hold it. Every file is
  * flushed after each chunk, which is a site block.
@@ -258,6 +264,42 @@ internal class MlmReportStream private constructor(
         /** Creates the files of [files]; [compression] adds TASSEL 5's compression report. */
         fun open(files: MlmFiles, compression: Boolean): MlmReportStream =
             openStream { MlmReportStream(files, compression, it) }
+    }
+}
+
+/**
+ * `fast-association`'s report streamed to [FastAssociationFiles], as [writeFastAssociation] writes it and in full
+ * precision, as TASSEL 5's `writeToFile` writes it ([NumberForm.Full]). A chunk's rows go straight to the file, in the
+ * order the scan reports them, and the file is flushed after each chunk, so the stream holds no more than one chunk's
+ * rows ([FastAssociationOptions.chunkRecords]) however many pairs are reported. TASSEL 5 queues every row in an
+ * unbounded queue for its writer thread instead.
+ */
+internal class FastAssociationReportStream private constructor(
+    files: FastAssociationFiles,
+    private val opened: OpenedFiles,
+) : ReportStream {
+    private val report = opened.open(withTxt(files.outputFile), line(FAST_ASSOCIATION_HEADER))
+
+    override val streamsRecords = true
+    override val streamsEffects = true
+    override val files: List<String> get() = opened.paths
+
+    override suspend fun accept(chunk: AssociationChunk) {
+        report.write(
+            0,
+            buildString { for (r in chunk.records) appendLine(fastAssociationCells(r, NumberForm.Full), '\t') },
+        )
+        opened.flush()
+    }
+
+    override fun finish(provenance: AnalysisProvenance) = opened.finish { null }
+
+    override fun discard() = opened.discard()
+
+    companion object {
+        /** Creates the file of [files] and writes its header. */
+        fun open(files: FastAssociationFiles): FastAssociationReportStream =
+            openStream { FastAssociationReportStream(files, it) }
     }
 }
 
