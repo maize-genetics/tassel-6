@@ -213,7 +213,8 @@ internal class AssociationData private constructor(
             return AssociationData(data, traits, covariates, factors, sets, excluded)
         }
 
-        private suspend fun align(dataSet: DataSet, progress: ProgressReporter): GenotypePhenotype {
+        /** The one `GenotypePhenotype` of [dataSet], or its genotype table and phenotypes aligned with intersect rules. */
+        internal suspend fun align(dataSet: DataSet, progress: ProgressReporter): GenotypePhenotype {
             val pairs = dataSet.genotypePhenotypes()
             val genotypes = dataSet.genotypes()
             val phenotypes = dataSet.phenotypes()
