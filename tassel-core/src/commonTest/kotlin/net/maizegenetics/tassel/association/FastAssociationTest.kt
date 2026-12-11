@@ -16,6 +16,7 @@ import net.maizegenetics.tassel.testing.Tolerance
 import net.maizegenetics.tassel.testing.assertMatchesGolden
 import kotlin.math.abs
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -181,6 +182,79 @@ class FastAssociationTest {
         val allMissing = run(FastAssociationData.of(alignGenotypePhenotype(withZz, traits, JoinType.union)))
         assertEquals(37, absent.records.first().observations)
         assertEquals(allMissing.records.toList(), absent.records.toList())
+    }
+
+    /**
+     * The synthetic traits and two traits with no variation outside the base model (#246): `flat`, a constant large
+     * enough that `Q'` alone leaves it a residual norm above `1e-10` unless it is centered first, and `byGroup`, constant
+     * within each `grp` level.
+     */
+    private suspend fun withConstantTraits(join: JoinType = JoinType.intersect): FastAssociationData {
+        val level = mapOf("east" to "2", "west" to "5", "north" to "-1")
+        val lines = TestData.readText("association/fast_synthetic_traits.txt").trimEnd('\n').split('\n')
+        val traits = phenotypeText(
+            lines.mapIndexed { i, line ->
+                line + when (i) {
+                    0 -> ""
+                    1 -> "\tdata\tdata"
+                    2 -> "\tflat\tbyGroup"
+                    else -> "\t1000000\t" + level.getValue(line.split('\t')[4])
+                }
+            }.joinToString("\n", postfix = "\n"),
+        )
+        return FastAssociationData.of(alignGenotypePhenotype(inputs.synthetic(), traits, join))
+    }
+
+    /** A trait with no variation once the base model is fitted is not tested, and the other traits do not change. */
+    @Test
+    fun aTraitWithNoVariationIsNotTested() = runTest {
+        for (join in listOf(JoinType.intersect, JoinType.union)) {
+            val input = withConstantTraits(join)
+            assertEquals(listOf("y1", "y2", "y3", "flat", "byGroup"), input.traits)
+            val table = run(input)
+            assertEquals(run(synthetic(join)).records.toList(), table.records.toList(), "$join")
+            assertEquals(listOf("y1", "y2", "y3"), table.traits)
+            assertEquals(mapOf(NO_VARIATION to listOf("flat", "byGroup")), table.provenance.excludedTraits)
+            assertContains(table.provenance.headerLines(), "##excluded_traits.NoVariation=flat,byGroup")
+            assertTrue(table.provenance.model.endsWith("; traits=y1,y2,y3"), table.provenance.model)
+            val warning = "fast-association: 2 traits have no variation left once the mean, factors, and " +
+                "covariates are fitted, and were not tested: flat, byGroup"
+            assertEquals(listOf(warning), table.warnings)
+        }
+        // With no trait left to test, the run is refused.
+        val error = assertFailsWith<IllegalArgumentException> {
+            run(withConstantTraits().let { FastAssociationData.of(it.data, AssociationSpec(traits = listOf("flat"))) })
+        }
+        assertEquals(
+            "fast-association has no trait to test: flat has no variation left once the mean, factors, and " +
+                "covariates are fitted",
+            error.message,
+        )
+    }
+
+    @Test
+    fun traitListsShowTenNames() {
+        assertEquals("a, b", traitList(listOf("a", "b")))
+        val names = (1..12).map { "t$it" }
+        assertEquals("t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, and 2 more", traitList(names))
+    }
+
+    /** Replicates share their taxon's marker value, so testing them as independent observations is refused (#246). */
+    @Test
+    fun replicatedTaxaAreRefused() = runTest {
+        val rows = TestData.readText("association/fast_synthetic_traits.txt").trimEnd('\n').split('\n')
+        // S01 three times and S02 twice.
+        val replicated = phenotypeText((rows + rows[3] + rows[3] + rows[4]).joinToString("\n", postfix = "\n"))
+        val error = assertFailsWith<IllegalArgumentException> {
+            FastAssociationData.of(alignGenotypePhenotype(inputs.synthetic(), replicated, JoinType.intersect))
+        }
+        assertEquals(
+            "fast-association tests every observation as independent, so each taxon must have one: taxon 'S01' has " +
+                "3 observations, and 1 other taxon is replicated. Average the replicates with blues and test the " +
+                "means with fast-association, or use glm, which tests the marker against taxa within the marker, " +
+                "or mlm",
+            error.message,
+        )
     }
 
     @Test

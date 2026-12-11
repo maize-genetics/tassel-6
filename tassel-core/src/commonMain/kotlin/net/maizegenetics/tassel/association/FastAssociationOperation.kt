@@ -15,6 +15,10 @@ import net.maizegenetics.tassel.ops.operation
  *   rules, or one genotype-phenotype pairing. `traits`, `covariates`, and `factors` choose the attributes by name, and
  *   by default take every attribute of that type. Each chosen attribute must have a value for every observation
  *   tested, as in TASSEL 5; an incomplete one is refused with TASSEL 5's message.
+ * - **Replicated taxa** are refused, because the test counts every observation as independent; the message points to
+ *   `blues`, `glm`, and `mlm`. TASSEL 5 tests replicates as independent observations ([FastAssociationData]).
+ * - **A trait with no variation** once the covariates and factors are fitted is not tested, with a warning
+ *   ([AssociationTable.warnings]), and the run is refused if no trait is left. TASSEL 5 hangs on such a trait.
  * - **Missing genotypes.** `missingGenotypes` is `imputeMean`, the only policy: a missing call is coded at the marker's
  *   major-allele frequency (ADR-0026). `drop` is refused with a pointer to `glm` with `encoding = additive`.
  * - **`maxP`** (TASSEL 5's `MaxPValue`, default 0.001) keeps the pairs whose p-value is at most `maxP`; 1 keeps every
@@ -38,7 +42,8 @@ internal val fastAssociationOperation = operation<DataSet, AssociationTable>(
 ) {
     val traits by stringList(
         help = "The traits to analyze; by default every `data` attribute of the phenotype. Each must have a value " +
-            "for every observation",
+            "for every observation. A trait with no variation once the covariates and factors are fitted is not " +
+            "tested, with a warning",
     )
     val covariates by stringList(
         help = "Numeric fixed effects, fitted once for every trait; by default every `covariate` attribute of the " +

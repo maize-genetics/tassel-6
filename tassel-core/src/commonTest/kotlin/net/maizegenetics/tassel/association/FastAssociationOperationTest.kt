@@ -10,6 +10,7 @@ import kotlinx.io.readString
 import net.maizegenetics.tassel.dataset.DataSet
 import net.maizegenetics.tassel.io.HapMap
 import net.maizegenetics.tassel.ops.InvalidParametersException
+import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.ops.TasselOperations
 import net.maizegenetics.tassel.phenotype.PhenotypeFiles
 import net.maizegenetics.tassel.testing.SuspendLazy
@@ -42,6 +43,21 @@ class FastAssociationOperationTest {
         fun buffer(text: String) = Buffer().also { it.write(text.encodeToByteArray()) }
 
         suspend fun phenotype(text: String) = PhenotypeFiles.read(buffer(text)).table
+
+        /** The synthetic traits and `flat`, a trait with no variation. */
+        val flat = SuspendLazy {
+            val lines = TestData.readText("association/fast_synthetic_traits.txt").trimEnd('\n').split('\n')
+            phenotype(
+                lines.mapIndexed { i, line ->
+                    line + when (i) {
+                        0 -> ""
+                        1 -> "\tdata"
+                        2 -> "\tflat"
+                        else -> "\t1.5"
+                    }
+                }.joinToString("\n", postfix = "\n"),
+            )
+        }
     }
 
     private val directory = Path(SystemTemporaryDirectory, "tassel-246-${Random.nextLong().toULong()}")
@@ -205,28 +221,53 @@ class FastAssociationOperationTest {
     }
 
     @Test
-    fun aFailedScanLeavesNoFile() = runTest {
-        // A trait with no variation is refused once the base model is fitted, after the file is opened.
-        val lines = TestData.readText("association/fast_synthetic_traits.txt").trimEnd('\n').split('\n')
-        val flat = phenotype(
-            lines.mapIndexed { i, line ->
-                line + when (i) {
-                    0 -> ""
-                    1 -> "\tdata"
-                    2 -> "\tflat"
-                    else -> "\t1.5"
-                }
-            }.joinToString("\n", postfix = "\n"),
+    fun aTraitWithNoVariationIsLeftOutOfTheStreamWithAWarning() = runTest {
+        val streamed = run(
+            "maxP" to 1.0,
+            "writeToFile" to true,
+            "outputFile" to path("flat"),
+            input = DataSet.of(genotypes(), flat()),
         )
-        val error = assertFailsWith<IllegalArgumentException> {
-            run(
-                "traits" to listOf("y1", "flat"),
-                "writeToFile" to true,
-                "outputFile" to path("failed"),
-                input = DataSet.of(genotypes(), flat),
+        val withoutFlat = buildString { run("maxP" to 1.0).writeFastAssociation(this, NumberForm.Full) }
+        assertEquals(withoutFlat, read(path("flat.txt")))
+        val warning = "fast-association: 1 trait has no variation left once the mean, factors, and covariates are " +
+            "fitted, and was not tested: flat"
+        assertEquals(listOf(warning), streamed.warnings)
+    }
+
+    @Test
+    fun aFailedScanLeavesNoFile() = runTest {
+        // A scan that fails once the file has rows deletes it.
+        val input = FastAssociationData.of(DataSet.of(genotypes(), traits()))
+        var rowsWritten = 0
+        val failing = ProgressReporter { progress ->
+            if (progress.completed > 0) {
+                rowsWritten = read(path("failed.txt")).count { it == '\n' } - 1
+                error("stopped")
+            }
+        }
+        val stopped = assertFailsWith<IllegalStateException> {
+            fastAssociationTable(
+                input,
+                FastAssociationOptions(maxP = 1.0),
+                progress = failing,
+                files = FastAssociationFiles(path("failed")),
             )
         }
-        assertContains(error.message.orEmpty(), "The trait flat has no variation left")
+        assertEquals("stopped", stopped.message)
+        assertEquals(PAIRS, rowsWritten)
+        assertEquals(emptyList(), left())
+
+        // A run refused when the base model is fitted, here because no trait varies, opens no file.
+        val refused = assertFailsWith<IllegalArgumentException> {
+            run(
+                "traits" to listOf("flat"),
+                "writeToFile" to true,
+                "outputFile" to path("refused"),
+                input = DataSet.of(genotypes(), flat()),
+            )
+        }
+        assertContains(refused.message.orEmpty(), "has no trait to test: flat has no variation left")
         assertEquals(emptyList(), left())
     }
 }

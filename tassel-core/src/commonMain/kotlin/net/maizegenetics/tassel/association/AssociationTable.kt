@@ -47,7 +47,8 @@ class AssociationTable internal constructor(
      * the reason, or else how many tests failed. TASSEL 5's reports have no row for a failed test; the modern report
      * lists each one with its reason. A `glm` `siteFile` or `alleleFile` without `saveToFile` is also a warning, because
      * TASSEL 5 ignores it and so does TASSEL 6 (tassel-6#209), as is a `fast-association` `outputFile` without
-     * `writeToFile` (tassel-6#246).
+     * `writeToFile` (tassel-6#246). So are the traits `fast-association` does not test because they have no variation
+     * outside the base model (tassel-6#246).
      */
     val warnings: List<String>
         get() = buildList {
@@ -71,6 +72,13 @@ class AssociationTable internal constructor(
                             "only with saveToFile, as in TASSEL 5; nothing was written there",
                     )
                 }
+            }
+            provenance.excludedTraits[NO_VARIATION]?.let { traits ->
+                add(
+                    "$operation: ${if (traits.size == 1) "1 trait has" else "${traits.size} traits have"} no " +
+                        "variation left once the mean, factors, and covariates are fitted, and " +
+                        "${if (traits.size == 1) "was" else "were"} not tested: ${traitList(traits)}",
+                )
             }
             val ignoredOutputFile = parameters["writeToFile"] != "true" && parameters["outputFile"] != null
             if (operation == FAST_ASSOCIATION && ignoredOutputFile) {
