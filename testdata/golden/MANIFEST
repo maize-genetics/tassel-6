@@ -28,6 +28,10 @@
 # the whole-file rel value. Per ADR-0029 the names, Chr, Pos, Obs, minorObs, and *_df columns are
 # exact (a count that differs is far outside any rel 1e-8), and a p below 1e-300 or printed 0.0 is
 # compared as log10 p; the loader applies both, because this file holds one tolerance per file.
+# A FastAssociation report (fast-association-*) is also a rounded file and a .full.txt twin, compared by
+# (Trait, Marker) because TASSEL 5 writes its rows in thread-scheduling order. Trait, Marker, Chr, Pos, and
+# df are exact and r2 and p are within the twin's rel value; [fast-association-columns] states these rules
+# for the test to apply.
 
 [tassel5]
 version = 5.2.98
@@ -59,6 +63,8 @@ association/glm_phenotype_only.txt = hand-built, see golden/glm-phenotype-only/R
 association/mlm_synthetic_traits.txt = hand-built, see golden/mlm-synthetic/README.md
 association/mlm_synthetic_kinship.txt = hand-built, see golden/mlm-synthetic/README.md
 association/mlm_synthetic_kinship_singular.txt = hand-built, see golden/mlm-synthetic/README.md
+association/mdp_genotype_chr9_10_nomissing.hmp.txt = dataFiles/CandidateTests/mdp_genotype_chr9_10_nomissing.hmp.txt
+association/fast_synthetic_traits.txt = hand-built, see golden/fast-association-synthetic/README.md
 
 [hapmap]
 description = HapMap export of the tutorial HapMap (reader and writer round trip)
@@ -476,6 +482,61 @@ golden/mlm-t5-expected/MLM_effects_nocomp_nop3d.txt = exact
 golden/mlm-t5-expected/MLM_residuals_nocomp_nop3d.txt = exact
 golden/mlm-t5-expected/earht.txt = exact
 golden/mlm-t5-expected/kinship_chr9_10.txt = abs 1e-6
+
+[fast-association-tutorial]
+description = FastMultithreadedAssociationPlugin, three traits + Q1 + Q2 (-excludeLastTrait drops Q3): on TASSEL 5's own test inputs (chr 9 and 10 HapMap without missing calls, mdp_traits_nomissing) unfiltered and at the default MaxPValue 0.001, and unfiltered on the tutorial chr 9 and 10 HapMap, which has missing calls
+command = tassel5 -fork1 -h association/mdp_genotype_chr9_10_nomissing.hmp.txt -fork2 -t phenotype/mdp_traits_nomissing.txt -fork3 -q tutorial/mdp_population_structure.txt -excludeLastTrait -combine4 -input1 -input2 -input3 -intersect -FastMultithreadedAssociationPlugin -MaxPValue 1 -maxThreads 2 -endPlugin -export golden/fast-association-tutorial/complete.max-p-1 -runfork1 -runfork2 -runfork3
+command = tassel5 -fork1 -h association/mdp_genotype_chr9_10_nomissing.hmp.txt -fork2 -t phenotype/mdp_traits_nomissing.txt -fork3 -q tutorial/mdp_population_structure.txt -excludeLastTrait -combine4 -input1 -input2 -input3 -intersect -FastMultithreadedAssociationPlugin -MaxPValue 1 -maxThreads 2 -writeToFile true -outputFile golden/fast-association-tutorial/complete.max-p-1.full -endPlugin -runfork1 -runfork2 -runfork3
+golden/fast-association-tutorial/complete.max-p-1.txt = format rows-unordered
+golden/fast-association-tutorial/complete.max-p-1.full.txt = rel 1e-8 rows-unordered
+command = tassel5 -fork1 -h association/mdp_genotype_chr9_10_nomissing.hmp.txt -fork2 -t phenotype/mdp_traits_nomissing.txt -fork3 -q tutorial/mdp_population_structure.txt -excludeLastTrait -combine4 -input1 -input2 -input3 -intersect -FastMultithreadedAssociationPlugin -maxThreads 2 -endPlugin -export golden/fast-association-tutorial/complete.default -runfork1 -runfork2 -runfork3
+command = tassel5 -fork1 -h association/mdp_genotype_chr9_10_nomissing.hmp.txt -fork2 -t phenotype/mdp_traits_nomissing.txt -fork3 -q tutorial/mdp_population_structure.txt -excludeLastTrait -combine4 -input1 -input2 -input3 -intersect -FastMultithreadedAssociationPlugin -maxThreads 2 -writeToFile true -outputFile golden/fast-association-tutorial/complete.default.full -endPlugin -runfork1 -runfork2 -runfork3
+golden/fast-association-tutorial/complete.default.txt = format rows-unordered
+golden/fast-association-tutorial/complete.default.full.txt = rel 1e-8 rows-unordered
+command = tassel5 -fork1 -h tutorial/mdp_genotype_chr9_10.hmp.txt -fork2 -t phenotype/mdp_traits_nomissing.txt -fork3 -q tutorial/mdp_population_structure.txt -excludeLastTrait -combine4 -input1 -input2 -input3 -intersect -FastMultithreadedAssociationPlugin -MaxPValue 1 -maxThreads 2 -endPlugin -export golden/fast-association-tutorial/missing.max-p-1 -runfork1 -runfork2 -runfork3
+command = tassel5 -fork1 -h tutorial/mdp_genotype_chr9_10.hmp.txt -fork2 -t phenotype/mdp_traits_nomissing.txt -fork3 -q tutorial/mdp_population_structure.txt -excludeLastTrait -combine4 -input1 -input2 -input3 -intersect -FastMultithreadedAssociationPlugin -MaxPValue 1 -maxThreads 2 -writeToFile true -outputFile golden/fast-association-tutorial/missing.max-p-1.full -endPlugin -runfork1 -runfork2 -runfork3
+golden/fast-association-tutorial/missing.max-p-1.txt = format rows-unordered
+golden/fast-association-tutorial/missing.max-p-1.full.txt = rel 1e-8 rows-unordered
+
+[fast-association-synthetic]
+description = FastMultithreadedAssociationPlugin on synthetic inputs: a phenotype for 36 of 40 genotyped taxa (three traits, a factor, two covariates), missing calls, an invariant marker, a multiallelic site, an indel; intersect and union joins
+command = tassel5 -fork1 -h association/glm_synthetic.hmp.txt -fork2 -r association/fast_synthetic_traits.txt -combine3 -input1 -input2 -intersect -FastMultithreadedAssociationPlugin -MaxPValue 1 -maxThreads 2 -endPlugin -export golden/fast-association-synthetic/intersect.max-p-1 -runfork1 -runfork2
+command = tassel5 -fork1 -h association/glm_synthetic.hmp.txt -fork2 -r association/fast_synthetic_traits.txt -combine3 -input1 -input2 -intersect -FastMultithreadedAssociationPlugin -MaxPValue 1 -maxThreads 2 -writeToFile true -outputFile golden/fast-association-synthetic/intersect.max-p-1.full -endPlugin -runfork1 -runfork2
+golden/fast-association-synthetic/intersect.max-p-1.txt = format rows-unordered
+golden/fast-association-synthetic/intersect.max-p-1.full.txt = rel 1e-8 rows-unordered
+command = tassel5 -fork1 -h association/glm_synthetic.hmp.txt -fork2 -r association/fast_synthetic_traits.txt -combine3 -input1 -input2 -union -FastMultithreadedAssociationPlugin -MaxPValue 1 -maxThreads 2 -endPlugin -export golden/fast-association-synthetic/union.max-p-1 -runfork1 -runfork2
+command = tassel5 -fork1 -h association/glm_synthetic.hmp.txt -fork2 -r association/fast_synthetic_traits.txt -combine3 -input1 -input2 -union -FastMultithreadedAssociationPlugin -MaxPValue 1 -maxThreads 2 -writeToFile true -outputFile golden/fast-association-synthetic/union.max-p-1.full -endPlugin -runfork1 -runfork2
+golden/fast-association-synthetic/union.max-p-1.txt = format rows-unordered
+golden/fast-association-synthetic/union.max-p-1.full.txt = rel 1e-8 rows-unordered
+command = tassel5 -fork1 -h association/glm_synthetic.hmp.txt -fork2 -r association/fast_synthetic_traits.txt -combine3 -input1 -input2 -intersect -FastMultithreadedAssociationPlugin -maxThreads 2 -endPlugin -export golden/fast-association-synthetic/intersect.default -runfork1 -runfork2
+command = tassel5 -fork1 -h association/glm_synthetic.hmp.txt -fork2 -r association/fast_synthetic_traits.txt -combine3 -input1 -input2 -intersect -FastMultithreadedAssociationPlugin -maxThreads 2 -writeToFile true -outputFile golden/fast-association-synthetic/intersect.default.full -endPlugin -runfork1 -runfork2
+golden/fast-association-synthetic/intersect.default.txt = format rows-unordered
+golden/fast-association-synthetic/intersect.default.full.txt = rel 1e-8 rows-unordered
+golden/fast-association-synthetic/README.md = exact
+
+[fast-association-missing-covariate]
+description = FastMultithreadedAssociationPlugin with a missing covariate value (c1 for S07, glm_synthetic_traits) fails in TASSEL 5; no output files
+command = tassel5 -fork1 -h association/glm_synthetic.hmp.txt -fork2 -r association/glm_synthetic_traits.txt -combine3 -input1 -input2 -intersect -FastMultithreadedAssociationPlugin -maxThreads 2 -endPlugin -export golden/fast-association-missing-covariate/never_written -runfork1 -runfork2
+error = There is missing data in the covariate c1
+
+[fast-association-missing-trait]
+description = FastMultithreadedAssociationPlugin with missing trait values (the tutorial mdp_traits) fails in TASSEL 5; no output files
+command = tassel5 -fork1 -h tutorial/mdp_genotype_chr9_10.hmp.txt -fork2 -t tutorial/mdp_traits.txt -combine3 -input1 -input2 -intersect -FastMultithreadedAssociationPlugin -maxThreads 2 -endPlugin -export golden/fast-association-missing-trait/never_written -runfork1 -runfork2
+error = There is missing data in the phenotype dpoll
+
+[fast-association-columns]
+description = Column rules for the fast-association-* reports (ADR-0029, tassel-6#244); the file tolerance applies to the rest of the row
+key = Trait,Marker
+column.Trait = exact
+column.Marker = exact
+column.Chr = exact
+column.Pos = exact
+column.df = exact
+column.r2 = rel 1e-8
+column.p = rel 1e-8
+small_p = a p below 1e-300 or written 0.0 is compared as log10 p within abs 1e-6
+default_max_p = 0.001
+departures = none
 
 [glm-departures]
 description = Departures of the TASSEL 6 GLM from TASSEL 5 (ADR-0029, tassel-6#191): cells GlmGoldenTest sets aside

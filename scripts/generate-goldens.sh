@@ -112,6 +112,14 @@ for f in "${PHENOTYPE_INPUTS[@]}"; do
   cp "$CACHE/dataFiles/$f" "$TESTDATA/phenotype/$(basename "$f")"
 done
 
+# The chr 9 and 10 HapMap without missing calls that TASSEL 5's FastMultithreadedAssociationPluginTest reads, from the
+# same tarball (#244).
+ASSOCIATION_INPUTS=(CandidateTests/mdp_genotype_chr9_10_nomissing.hmp.txt)
+mkdir -p "$TESTDATA/association"
+for f in "${ASSOCIATION_INPUTS[@]}"; do
+  cp "$CACHE/dataFiles/$f" "$TESTDATA/association/$(basename "$f")"
+done
+
 # Synthetic HapMap for the VCF-export edge cases. This file is an input, not a golden;
 # the VCF TASSEL 5 writes from it is the golden. Two characters per call, and TASSEL 5
 # reads the second character as the first allele, so CA is genotype A/C. Sites stay in
@@ -250,6 +258,10 @@ manifest \
   "# the whole-file rel value. Per ADR-0029 the names, Chr, Pos, Obs, minorObs, and *_df columns are" \
   "# exact (a count that differs is far outside any rel 1e-8), and a p below 1e-300 or printed 0.0 is" \
   "# compared as log10 p; the loader applies both, because this file holds one tolerance per file." \
+  "# A FastAssociation report (fast-association-*) is also a rounded file and a .full.txt twin, compared by" \
+  "# (Trait, Marker) because TASSEL 5 writes its rows in thread-scheduling order. Trait, Marker, Chr, Pos, and" \
+  "# df are exact and r2 and p are within the twin's rel value; [fast-association-columns] states these rules" \
+  "# for the test to apply." \
   "" \
   "[tassel5]" \
   "version = $TASSEL5_VERSION" \
@@ -276,6 +288,10 @@ manifest "association/glm_phenotype_only.txt = hand-built, see golden/glm-phenot
 for f in mlm_synthetic_traits.txt mlm_synthetic_kinship.txt mlm_synthetic_kinship_singular.txt; do
   manifest "association/$f = hand-built, see golden/mlm-synthetic/README.md"
 done
+for f in "${ASSOCIATION_INPUTS[@]}"; do
+  manifest "association/$(basename "$f") = dataFiles/$f"
+done
+manifest "association/fast_synthetic_traits.txt = hand-built, see golden/fast-association-synthetic/README.md"
 
 echo "Generating goldens with TASSEL $TASSEL5_VERSION (Java $JAVA_MAJOR)"
 
@@ -722,6 +738,121 @@ for r in statistics effects residuals; do
 done
 output "$E/earht.txt" exact
 output "$E/kinship_chr9_10.txt" "abs 1e-6"
+
+# --- FastAssociation (FastMultithreadedAssociationPlugin), issue #244 ----------------------------------------------
+# The additive one-df scan for many traits: the factors and covariates are projected out of every trait once, each
+# marker is coded as its major-allele dosage / 2 less the major-allele frequency (a missing call is 0, its mean), and
+# the report holds R^2 and its p (Trait, Marker, Chr, Pos, df, r2, p). Each run is kept rounded as -export writes it
+# (`format`) and at full precision as -writeToFile writes it (Double.toString, so no shadow class is needed).
+# -maxThreads 2 gives one site tester and the report thread, so rows come out marker by marker with traits in column
+# order; with more testers the order follows thread scheduling, so both files are compared by (Trait, Marker), which
+# `rows-unordered` does here because that pair is unique and leads the row. Two checks run on every golden and are not
+# recorded as commands: the in-memory report exported through tassel5-full is identical to the -writeToFile file, and a
+# run with four testers (-maxThreads 5) writes the same rows.
+FAST_NUMBER="rel 1e-8"
+FAST_REL="$FAST_NUMBER rows-unordered"
+FAST_CHECK="$CACHE/fast-association"
+
+# fast_run NAME [PLUGIN-ARGS...]: uses FAST_PRE and FAST_POST (the forks, the join, and the -runfork flags) and FAST_DIR;
+# writes golden/<section>/NAME.txt and NAME.full.txt.
+fast_run() {
+  local name="$1" dir="$FAST_DIR"
+  shift
+  local plugin=(-FastMultithreadedAssociationPlugin "$@")
+  tassel5 "${FAST_PRE[@]}" "${plugin[@]}" -maxThreads 2 -endPlugin -export "$dir/$name" "${FAST_POST[@]}"
+  tassel5 "${FAST_PRE[@]}" "${plugin[@]}" -maxThreads 2 -writeToFile true -outputFile "$dir/$name.full" -endPlugin \
+    "${FAST_POST[@]}"
+  output "$dir/$name.txt" "format rows-unordered"
+  output "$dir/$name.full.txt" "$FAST_REL"
+  rm -rf "$FAST_CHECK"
+  mkdir -p "$FAST_CHECK"
+  run_tassel5 "$CLASSPATH_FULL" "${FAST_PRE[@]}" "${plugin[@]}" -maxThreads 2 -endPlugin \
+    -export "$FAST_CHECK/export" "${FAST_POST[@]}"
+  cmp -s "$FAST_CHECK/export.txt" "$TESTDATA/$dir/$name.full.txt" ||
+    die "$name: the in-memory report at full precision differs from the -writeToFile report"
+  run_tassel5 "$CLASSPATH_PLAIN" "${FAST_PRE[@]}" "${plugin[@]}" -maxThreads 5 -writeToFile true \
+    -outputFile "$FAST_CHECK/threads" -endPlugin "${FAST_POST[@]}"
+  cmp -s <(sort "$FAST_CHECK/threads.txt") <(sort "$TESTDATA/$dir/$name.full.txt") ||
+    die "$name: four site testers wrote different rows"
+}
+
+FAST_TRAITS=phenotype/mdp_traits_nomissing.txt
+FAST_DIR=golden/fast-association-tutorial
+section fast-association-tutorial "FastMultithreadedAssociationPlugin, three traits + Q1 + Q2 (-excludeLastTrait drops Q3): on TASSEL 5's own test inputs (chr 9 and 10 HapMap without missing calls, mdp_traits_nomissing) unfiltered and at the default MaxPValue 0.001, and unfiltered on the tutorial chr 9 and 10 HapMap, which has missing calls"
+FAST_POST=(-runfork1 -runfork2 -runfork3)
+FAST_PRE=(-fork1 -h "$A/mdp_genotype_chr9_10_nomissing.hmp.txt" -fork2 -t "$FAST_TRAITS" -fork3 -q "$Q" -excludeLastTrait
+  -combine4 -input1 -input2 -input3 -intersect)
+fast_run complete.max-p-1 -MaxPValue 1
+fast_run complete.default
+FAST_PRE=(-fork1 -h "$H910" -fork2 -t "$FAST_TRAITS" -fork3 -q "$Q" -excludeLastTrait
+  -combine4 -input1 -input2 -input3 -intersect)
+fast_run missing.max-p-1 -MaxPValue 1
+
+# Synthetic: the GLM synthetic genotypes (40 taxa) and three traits, a factor, and two covariates on 36 of the taxa; see
+# golden/fast-association-synthetic/README.md. -intersect filters the genotype table to those 36 taxa before the major
+# allele and its frequency are counted; -union keeps all 40, so a missing call is imputed at the frequency of taxa that
+# have no phenotype.
+FAST_DIR=golden/fast-association-synthetic
+section fast-association-synthetic "FastMultithreadedAssociationPlugin on synthetic inputs: a phenotype for 36 of 40 genotyped taxa (three traits, a factor, two covariates), missing calls, an invariant marker, a multiallelic site, an indel; intersect and union joins"
+FAST_POST=(-runfork1 -runfork2)
+for join in intersect union; do
+  FAST_PRE=(-fork1 -h "$SYN" -fork2 -r "$A/fast_synthetic_traits.txt" -combine3 -input1 -input2 "-$join")
+  fast_run "$join.max-p-1" -MaxPValue 1
+done
+FAST_PRE=(-fork1 -h "$SYN" -fork2 -r "$A/fast_synthetic_traits.txt" -combine3 -input1 -input2 -intersect)
+fast_run intersect.default
+cp "$ROOT/scripts/golden/fast-association-synthetic-README.md" "$GOLDEN/fast-association-synthetic/README.md"
+output golden/fast-association-synthetic/README.md exact
+
+# FastAssociation refuses a missing factor, covariate, or trait value among the joined observations (it checks them in
+# that order, before any marker). Nothing is written, so these runs are allowed to fail; the section records the command
+# and TASSEL 5's message, and the script fails if the message changes.
+# fast_refuses NAME DESCRIPTION MESSAGE: uses FAST_PRE and FAST_POST.
+fast_refuses() {
+  local name="$1" description="$2" message="$3" log="$CACHE/$1.log" error
+  local args=("${FAST_PRE[@]}" -FastMultithreadedAssociationPlugin -maxThreads 2 -endPlugin
+    -export "golden/$name/never_written" "${FAST_POST[@]}")
+  section "$name" "$description"
+  manifest "command = tassel5 ${args[*]}"
+  if (cd "$TESTDATA" && "$JAVA" -Xmx4g -cp "$CLASSPATH_PLAIN" net.maizegenetics.pipeline.TasselPipeline -maxThreads 4 \
+    "${args[@]}") >"$log" 2>&1; then
+    die "$name: TASSEL 5 did not fail; see $log"
+  fi
+  cat "$log" >>"$LOG"
+  error="$(grep -m1 'AbstractPlugin - There is missing data' "$log" | sed 's/^.*AbstractPlugin - //')"
+  [[ "$error" == "$message" ]] || die "$name: expected '$message', TASSEL 5 said '$error'; see $log"
+  [[ -z "$(ls -A "$GOLDEN/$name")" ]] || die "$name: TASSEL 5 wrote output"
+  manifest "error = $error"
+  rmdir "$GOLDEN/$name"
+}
+FAST_POST=(-runfork1 -runfork2)
+FAST_PRE=(-fork1 -h "$SYN" -fork2 -r "$A/glm_synthetic_traits.txt" -combine3 -input1 -input2 -intersect)
+fast_refuses fast-association-missing-covariate \
+  "FastMultithreadedAssociationPlugin with a missing covariate value (c1 for S07, glm_synthetic_traits) fails in TASSEL 5; no output files" \
+  "There is missing data in the covariate c1"
+FAST_PRE=(-fork1 -h "$H910" -fork2 -t "$TR" -combine3 -input1 -input2 -intersect)
+fast_refuses fast-association-missing-trait \
+  "FastMultithreadedAssociationPlugin with missing trait values (the tutorial mdp_traits) fails in TASSEL 5; no output files" \
+  "There is missing data in the phenotype dpoll"
+
+# One tolerance per file cannot say that Pos is exact while r2 is relative, so the column rules of every FastAssociation
+# report are recorded here (ADR-0029) for FastAssociationReferenceTest and the port (#245) to apply. A p below 1e-300 or
+# written as 0.0 is compared as log10 p, as for GLM. No column departs from TASSEL 5 on purpose.
+manifest \
+  "" \
+  "[fast-association-columns]" \
+  "description = Column rules for the fast-association-* reports (ADR-0029, tassel-6#244); the file tolerance applies to the rest of the row" \
+  "key = Trait,Marker" \
+  "column.Trait = exact" \
+  "column.Marker = exact" \
+  "column.Chr = exact" \
+  "column.Pos = exact" \
+  "column.df = exact" \
+  "column.r2 = $FAST_NUMBER" \
+  "column.p = $FAST_NUMBER" \
+  "small_p = a p below 1e-300 or written 0.0 is compared as log10 p within abs 1e-6" \
+  "default_max_p = 0.001" \
+  "departures = none"
 
 # The cells of the GLM goldens where TASSEL 6 departs from TASSEL 5 on purpose (ADR-0029, #191), as a reviewed list of
 # rules; GlmGoldenTest sets exactly these cells aside. Appended as it is so regeneration keeps it.
