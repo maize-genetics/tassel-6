@@ -70,6 +70,21 @@ $T transform-phenotype --input testdata/tutorial/mdp_traits.txt --log natural --
 $T join-phenotypes --input testdata/tutorial/mdp_traits.txt --input testdata/tutorial/mdp_population_structure.txt --output joined
 ```
 
+Association scans repeat `--input` the same way: genotypes, phenotypes, and covariates in one run,
+matched by content. `fast-association` is TASSEL 5's `FastMultithreadedAssociationPlugin`: each
+marker's additive dosage tested against every trait, keeping the pairs with p at most `--max-p`
+(0.001 by default). For a panel with many traits, `--write-to-file` writes the rows to
+`--output-file` as the scan runs instead of holding them in memory:
+
+```bash
+$T fast-association --input testdata/tutorial/mdp_genotype_chr9_10.hmp.txt \
+  --input testdata/phenotype/mdp_traits_nomissing.txt --input testdata/tutorial/mdp_population_structure.txt \
+  --covariates Q1,Q2 --output fast                                     # fast.fast_association.txt
+$T fast-association --input testdata/tutorial/mdp_genotype_chr9_10.hmp.txt \
+  --input testdata/phenotype/mdp_traits_nomissing.txt --input testdata/tutorial/mdp_population_structure.txt \
+  --covariates Q1,Q2 --max-p 1 --write-to-file --output-file all       # all.txt, every pair
+```
+
 Every subcommand and every one of its options is generated from an operation spec, so `--help` is
 always current and the CLI, the UI's parameter forms, and the future language bindings cannot drift
 apart.

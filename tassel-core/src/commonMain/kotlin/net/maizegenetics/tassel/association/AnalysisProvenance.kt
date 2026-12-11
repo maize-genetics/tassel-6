@@ -21,6 +21,8 @@ internal data class AnalysisInput(
  * @property permutations The permutation count and per-trait experiment-wise thresholds, or null.
  * @property excludedObservations Observations excluded, by reason.
  * @property excludedMarkers Markers excluded, by reason.
+ * @property excludedTraits Traits selected and not tested, by reason, each list in trait order: `fast-association`'s
+ *   traits with no variation outside the base model ([NO_VARIATION], tassel-6#246).
  */
 internal data class AnalysisProvenance(
     val operation: String,
@@ -33,6 +35,7 @@ internal data class AnalysisProvenance(
     val permutations: PermutationSummary? = null,
     val excludedObservations: Map<String, Int> = emptyMap(),
     val excludedMarkers: Map<String, Int> = emptyMap(),
+    val excludedTraits: Map<String, List<String>> = emptyMap(),
 ) {
     /**
      * The `##key=value` header lines, as `DistanceMatrix` writes annotations. Line breaks and tabs in a value become
@@ -70,6 +73,7 @@ internal data class AnalysisProvenance(
         }
         for ((reason, count) in excludedObservations) add(line("excluded_observations.$reason", count.toString()))
         for ((reason, count) in excludedMarkers) add(line("excluded_markers.$reason", count.toString()))
+        for ((reason, traits) in excludedTraits) add(line("excluded_traits.$reason", traits.joinToString(",")))
     }
 
     private fun line(key: String, value: String): String =

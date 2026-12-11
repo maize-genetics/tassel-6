@@ -30,12 +30,17 @@ internal const val FAST_ASSOCIATION = "fast-association"
  * @property missingGenotypes How a missing call enters the test (ADR-0026). The scan adjusts each marker once for every
  *   trait, so it cannot drop a marker's missing observations; [MissingGenotypes.imputeMean], the only policy, codes a
  *   missing call at the marker's mean, as TASSEL 5 does. It is named here so the configuration and the provenance say so.
- * @property blockSize Markers per site block: one progress step and one chunk of results.
+ * @property blockSize Markers per site block: one progress step.
+ * @property chunkRecords The most records a chunk of results holds when each worker has at most one marker
+ *   (tassel-6#246). A block is scanned in runs of `chunkRecords / traits` markers, and never fewer than one marker per
+ *   worker, each run sent as one chunk. A chunk therefore holds at most `max(chunkRecords, workers x traits)` records,
+ *   however many pairs the scan reports, and a streamed report buffers no more than that.
  */
 internal data class FastAssociationOptions(
     val maxP: Double = DEFAULT_MAX_P,
     val missingGenotypes: MissingGenotypes = MissingGenotypes.imputeMean,
     val blockSize: Int = MarkerSource.DEFAULT_MARKER_BLOCK_SIZE,
+    val chunkRecords: Int = DEFAULT_CHUNK_RECORDS,
 ) {
     init {
         require(maxP in 0.0..1.0) { "maxP must be between 0 and 1: $maxP" }
@@ -45,11 +50,15 @@ internal data class FastAssociationOptions(
                 "missingGenotypes = ${missingGenotypes.name}, use glm with encoding = additive"
         }
         require(blockSize > 0) { "blockSize must be positive: $blockSize" }
+        require(chunkRecords > 0) { "chunkRecords must be positive: $chunkRecords" }
     }
 
     companion object {
         /** TASSEL 5's default `MaxPValue`. */
         const val DEFAULT_MAX_P = 0.001
+
+        /** A whole block of the default 4,096 markers for up to 16 traits. */
+        const val DEFAULT_CHUNK_RECORDS = 65_536
     }
 }
 
@@ -63,6 +72,11 @@ internal data class FastAssociationOptions(
  * TASSEL 5; a missing value is refused before the scan with TASSEL 5's message, factors checked first, then covariates,
  * then traits, each in model order. An observation with no genotype row (a phenotype-only taxon in a union) stays in the
  * set: TASSEL 5 reads it as a missing call at every marker.
+ *
+ * Each taxon must have one observation (tassel-6#246). The test counts every observation as independent, but a taxon's
+ * replicates share its marker value and its genetic background, so replicates would make p too small. TASSEL 5 tests
+ * them as independent; TASSEL 6 refuses them, before the missing values, and points to `blues` (the taxon means, then
+ * `fast-association`), `glm` (the marker tested against taxa within the marker, ADR-0026), and `mlm`.
  *
  * @property data The aligned genotypes and phenotype. Its genotyped taxa, `genotypeTaxonIndices()`, are the taxa each
  *   marker's major allele and frequency come from: the taxa TASSEL 5's joined genotype table holds, which are the
@@ -98,9 +112,11 @@ internal class FastAssociationData private constructor(
         ): FastAssociationData = of(AssociationData.align(dataSet, progress), spec)
 
         /**
-         * Selects traits and fixed effects of [data] by [spec] and checks that they are complete.
+         * Selects traits and fixed effects of [data] by [spec] and checks that each taxon has one observation and that
+         * the traits and fixed effects are complete.
          *
-         * @throws IllegalArgumentException naming the first incomplete factor, covariate, or trait.
+         * @throws IllegalArgumentException naming a replicated taxon, or the first incomplete factor, covariate, or
+         *   trait.
          */
         fun of(data: GenotypePhenotype, spec: AssociationSpec = AssociationSpec()): FastAssociationData {
             val phenotype = data.phenotype
@@ -109,6 +125,19 @@ internal class FastAssociationData private constructor(
             val observations = (0 until data.numberOfObservations)
                 .filter { row -> values.any { !it.isMissing(row) } }
                 .toIntArray()
+            val replicated = observations.asIterable().groupingBy { phenotype.taxon(it) }.eachCount()
+                .filterValues { it > 1 }
+            require(replicated.isEmpty()) {
+                val (taxon, count) = replicated.entries.first()
+                val more = when (val others = replicated.size - 1) {
+                    0 -> ""
+                    1 -> ", and 1 other taxon is replicated"
+                    else -> ", and $others other taxa are replicated"
+                }
+                "$FAST_ASSOCIATION tests every observation as independent, so each taxon must have one: taxon " +
+                    "'$taxon' has $count observations$more. Average the replicates with blues and test the means " +
+                    "with $FAST_ASSOCIATION, or use glm, which tests the marker against taxa within the marker, or mlm"
+            }
             // TASSEL 5's testMissingDataInTheBaseModel: factors, covariates, then the traits it calls phenotypes.
             for ((role, names) in listOf("factor" to factors, "covariate" to covariates, "phenotype" to traits)) {
                 for (name in names) {
@@ -137,7 +166,21 @@ internal class FastAssociationSummary(
     val minR2: Double,
     /** Markers with nothing left once the base model is projected out (TASSEL 5: "probably invariant"). */
     val invariantMarkers: Int,
+    /** Traits with nothing left once the base model is projected out, in their order: not tested. */
+    val constantTraits: List<String> = emptyList(),
 )
+
+/**
+ * The provenance reason ([AnalysisProvenance.excludedTraits]) for a trait with no variation left once the mean, the
+ * factors, and the covariates are fitted, which `fast-association` does not test (tassel-6#246).
+ */
+internal const val NO_VARIATION = "NoVariation"
+
+/** At most [shown] of [names], comma-separated, then how many more there are. */
+internal fun traitList(names: List<String>, shown: Int = 10): String {
+    val listed = names.take(shown).joinToString(", ")
+    return if (names.size <= shown) listed else "$listed, and ${names.size - shown} more"
+}
 
 /**
  * TASSEL 5's FastAssociation (tassel-6#245): the 1-df additive test of the major-allele dosage of every marker against
@@ -146,8 +189,11 @@ internal class FastAssociationSummary(
  * their order within a marker; only pairs whose `r2` reaches [FastAssociationSummary.minR2] get a record.
  *
  * - The base model (the mean, the factors, the covariates) is factored once ([DesignMatrix], with the GLM's aliasing
- *   rule), and each trait is rotated by `Q'` once and kept as its unit-length residual: TASSEL 5 centers each trait,
- *   projects out the base, and scales it.
+ *   rule), and each trait is centered, rotated by `Q'` once, and kept as its unit-length residual: TASSEL 5 centers each
+ *   trait, projects out the base, and scales it.
+ * - A trait whose residual norm is below `1e-10` has no variation outside the base model. It is not tested, and is
+ *   listed in [FastAssociationSummary.constantTraits]; the other traits' records do not depend on it (tassel-6#246).
+ *   TASSEL 5 fails on such a trait: its worker threads stop on a null trait and the run hangs.
  * - A marker is coded once per observation as `x = (copies of the major allele) / 2 - (major-allele frequency)`, with
  *   `0` for a fully missing call `N/N`, so the call is imputed at the frequency; the major allele and its frequency
  *   ([AlleleStats], TASSEL 5's order) are counted over the genotyped taxa of [FastAssociationData.data], whether or not
@@ -156,12 +202,14 @@ internal class FastAssociationSummary(
  * - `F = r2 / (1 - r2) * errorDf` and `p` are TASSEL 5's, with `errorDf = n - rank - 1`, and are only computed for a
  *   pair that is reported.
  *
- * The markers of a block are split into up to [workers] contiguous bands, each scanned by its own worker from the shared,
- * read-only site block ([runBands]); a marker's records depend on nothing another marker does, and bands are joined in
- * marker order, so any [workers] gives the same records in the same order. Progress and cancellation are per block.
+ * A block is scanned in runs of markers small enough that a chunk stays within [FastAssociationOptions.chunkRecords]
+ * records, one chunk per run. The markers of a run are split into up to [workers] contiguous bands, each scanned by its
+ * own worker from the shared, read-only site block ([runBands]); a marker's records depend on nothing another marker
+ * does, and bands are joined in marker order, so any [workers] gives the same records in the same order. Progress is
+ * per block and cancellation per run.
  *
- * @throws IllegalArgumentException when no error degree of freedom is left, or a trait has no variation outside the
- *   base model (TASSEL 5 fails on a null trait).
+ * @throws IllegalArgumentException when no error degree of freedom is left, or no trait has variation outside the base
+ *   model.
  * @see net.maizegenetics.analysis.association.FastMultithreadedAssociationPlugin
  * @see net.maizegenetics.stats.linearmodels.SolveByOrthogonalizing
  */
@@ -171,43 +219,68 @@ internal suspend fun fastAssociation(
     sink: AssociationSink,
     progress: ProgressReporter = ProgressReporter.None,
     workers: Int = associationWorkerCount(),
+): FastAssociationSummary = scanPlan(FastPlan(input, options), options, sink, progress, workers)
+
+/** The scan of [fastAssociation], once [plan] has fitted the base model and adjusted the traits. */
+private suspend fun scanPlan(
+    plan: FastPlan,
+    options: FastAssociationOptions,
+    sink: AssociationSink,
+    progress: ProgressReporter,
+    workers: Int,
 ): FastAssociationSummary {
     require(workers > 0) { "workers must be positive: $workers" }
-    val plan = FastPlan(input, options)
-    val genotypes = input.data.genotypes
+    val genotypes = plan.data.genotypes
     val states = Array(workers) { FastWorker(plan) }
     val total = genotypes.numberOfSites.toLong()
+    // At most chunkRecords records per chunk, unless one marker per worker is already more.
+    val runLength = maxOf(options.chunkRecords / plan.traits.size, workers).coerceAtMost(options.blockSize)
     var done = 0L
     var sequence = 0
     progress.report(0L, total, FAST_ASSOCIATION)
     for (block in genotypes.siteBlocks(options.blockSize, plan.genotyped)) {
         val first = block.sites.first
         val count = block.sites.last - first + 1
-        val bands = bands(count, workers)
-        val outputs = Array(bands.size) { ArrayList<AssociationRecord>() }
-        runBands(bands) { w, band -> states[w].scan(block, first, band, outputs[w]) }
-        val records = ArrayList<AssociationRecord>(outputs.sumOf { it.size })
-        outputs.forEach { records.addAll(it) }
-        sink.accept(AssociationChunk(sequence++, records))
+        var start = 0
+        while (start < count) {
+            val length = minOf(runLength, count - start)
+            val offset = first + start
+            val bands = bands(length, workers)
+            val outputs = Array(bands.size) { ArrayList<AssociationRecord>() }
+            runBands(bands) { w, band -> states[w].scan(block, offset, band, outputs[w]) }
+            val records = ArrayList<AssociationRecord>(outputs.sumOf { it.size })
+            outputs.forEach { records.addAll(it) }
+            sink.accept(AssociationChunk(sequence++, records))
+            start += length
+        }
         done += count
         progress.report(done, total, FAST_ASSOCIATION)
     }
-    return FastAssociationSummary(plan.errorDf, plan.minR2, states.sumOf { it.invariant })
+    return FastAssociationSummary(plan.errorDf, plan.minR2, states.sumOf { it.invariant }, plan.constantTraits)
 }
 
-/** [fastAssociation] into an in-memory [AssociationTable] with its provenance (ADR-0027). */
+/**
+ * [fastAssociation] into an [AssociationTable] with its provenance (ADR-0027). With [files], the report goes to a file
+ * as each chunk arrives ([FastAssociationReportStream], tassel-6#246) and the table keeps the counts and the provenance
+ * but no records; the file is deleted if the run fails. The base model is fitted before the file is opened, so a run
+ * refused there leaves no file. Traits that are not tested are listed in the provenance under [NO_VARIATION], which
+ * makes them an [AssociationTable.warnings] entry.
+ */
 internal suspend fun fastAssociationTable(
     input: FastAssociationData,
     options: FastAssociationOptions = FastAssociationOptions(),
     parameters: Map<String, String> = emptyMap(),
     progress: ProgressReporter = ProgressReporter.None,
     workers: Int = associationWorkerCount(),
+    files: FastAssociationFiles? = null,
 ): AssociationTable {
+    val plan = FastPlan(input, options)
     // The scan reports by the R^2 threshold itself, so the collector keeps every record it is sent.
-    val collector = AssociationCollector(1.0, MaxPRule.Glm, input.traits)
+    val stream = files?.let { FastAssociationReportStream.open(it) }
+    val collector = AssociationCollector(1.0, MaxPRule.Glm, plan.traits, stream)
     var summary: FastAssociationSummary? = null
     return collector.collect(
-        scan = { summary = fastAssociation(input, options, collector, progress, workers) },
+        scan = { summary = scanPlan(plan, options, collector, progress, workers) },
         finish = {
             val scan = checkNotNull(summary)
             val excludedMarkers = mapOf(SkipReason.NotEstimable.name to scan.invariantMarkers).filterValues { it > 0 }
@@ -226,9 +299,10 @@ internal suspend fun fastAssociationTable(
                             observations = input.data.numberOfObservations,
                         ),
                     ),
-                    model = describeFastModel(input, options, scan),
+                    model = describeFastModel(input, plan.traits, options, scan),
                     excludedObservations = input.excludedObservations,
                     excludedMarkers = excludedMarkers,
+                    excludedTraits = mapOf(NO_VARIATION to scan.constantTraits).filterValues { it.isNotEmpty() },
                 ),
             )
         },
@@ -237,6 +311,7 @@ internal suspend fun fastAssociationTable(
 
 private fun describeFastModel(
     input: FastAssociationData,
+    traits: List<String>,
     options: FastAssociationOptions,
     scan: FastAssociationSummary,
 ) = buildString {
@@ -249,7 +324,7 @@ private fun describeFastModel(
     append(" genotyped taxa)")
     append("; error_df=").append(scan.errorDf)
     append("; min_r2=").append(scan.minR2)
-    append("; traits=").append(input.traits.joinToString(","))
+    append("; traits=").append(traits.joinToString(","))
 }
 
 /**
@@ -258,10 +333,21 @@ private fun describeFastModel(
  */
 private const val INVARIANT_NORM = 1e-10
 
-/** The base model factored once and every trait adjusted for it, shared read-only by the workers. */
+/**
+ * The base model factored once and every trait adjusted for it, shared read-only by the workers. Built before a report
+ * file is opened, so a refusal here leaves no file.
+ *
+ * @throws IllegalArgumentException when no error degree of freedom is left, or no trait has variation outside the base
+ *   model.
+ */
 private class FastPlan(input: FastAssociationData, options: FastAssociationOptions) {
     val data = input.data
-    val traits = input.traits
+
+    /** The traits tested: those of [input] with variation outside the base model, in their order. */
+    val traits: List<String>
+
+    /** The traits of [input] with no variation outside the base model (TASSEL 5 fails on them), in their order. */
+    val constantTraits: List<String>
     val observations = input.observations
     val n = observations.size
 
@@ -303,22 +389,38 @@ private class FastPlan(input: FastAssociationData, options: FastAssociationOptio
         minR2 = minimumR2(options.maxP, errorDf)
 
         val length = n - rank
-        residuals = DenseMatrix(length, traits.size)
+        val tested = ArrayList<String>(input.traits.size)
+        val constant = ArrayList<String>()
+        val columns = DenseMatrix(length, input.traits.size).data
         val y = DoubleArray(n)
-        traits.forEachIndexed { t, name ->
+        for (name in input.traits) {
             val values = data.phenotype.attribute(name) as NumericAttribute
             for (i in 0 until n) y[i] = values.value(observations[i])
+            // Centered first, as TASSEL 5 centers it. Q' leaves rounding of the order of eps * |y| in the residual, so
+            // an uncentered constant trait of 1e4 or more would pass the absolute bound below as scaled noise.
+            val mean = y.sum() / n
+            for (i in 0 until n) y[i] -= mean
             qr.applyQt(y)
             var sum = 0.0
             for (i in rank until n) sum += y[i] * y[i]
             val norm = sqrt(sum)
-            require(norm >= INVARIANT_NORM) {
-                "The trait $name has no variation left once the mean, factors, and covariates are fitted, so " +
-                    "$FAST_ASSOCIATION cannot test it; leave it out of traits"
+            if (norm < INVARIANT_NORM) {
+                constant += name
+                continue
             }
-            val offset = t * length
-            for (i in 0 until length) residuals.data[offset + i] = y[rank + i] / norm
+            val offset = tested.size * length
+            for (i in 0 until length) columns[offset + i] = y[rank + i] / norm
+            tested += name
         }
+        require(tested.isNotEmpty()) {
+            "$FAST_ASSOCIATION has no trait to test: ${traitList(constant)} " +
+                "${if (constant.size == 1) "has" else "have"} no variation left once the mean, factors, and " +
+                "covariates are fitted"
+        }
+        traits = tested
+        constantTraits = constant
+        val used = length * tested.size
+        residuals = DenseMatrix(length, tested.size, if (used == columns.size) columns else columns.copyOf(used))
     }
 
     /**

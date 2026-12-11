@@ -6,6 +6,7 @@ package net.maizegenetics.tassel.association
  *
  * A sibling of `kinshipWorkerCount` (ADR-0020): `association` does not call into `distance`. Results do not depend on
  * this count (ADR-0025): each marker is fitted by one worker from inputs no other marker changes, and results are put
- * back in table order. It is not an operation-spec parameter.
+ * back in table order. `glm` and `mlm` do not expose it; `fast-association` takes TASSEL 5's `maxThreads`, which can
+ * only lower it.
  */
 internal expect fun associationWorkerCount(): Int

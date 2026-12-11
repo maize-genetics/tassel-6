@@ -36,8 +36,9 @@ class AssociationTable internal constructor(
     /** For MLM, each trait's null model (or why it failed), in trait order; empty for GLM. */
     internal val mixedModels: List<MixedModelSummary> = emptyList(),
     /**
-     * The files the run wrote its reports to as it ran (`glm`'s `saveToFile`, `mlm`'s `outputFile`, tassel-6#209), in
-     * the order they were opened; the table holds none of their rows, and [reportParts] leaves their reports out.
+     * The files the run wrote its reports to as it ran (`glm`'s `saveToFile`, `mlm`'s `outputFile`, tassel-6#209;
+     * `fast-association`'s `writeToFile`, tassel-6#246), in the order they were opened; the table holds none of their
+     * rows, and [reportParts] leaves their reports out.
      */
     val files: List<String> = emptyList(),
 ) {
@@ -45,7 +46,9 @@ class AssociationTable internal constructor(
      * What a front end should tell the user about the run (tassel-6#200): each trait whose MLM null model failed, with
      * the reason, or else how many tests failed. TASSEL 5's reports have no row for a failed test; the modern report
      * lists each one with its reason. A `glm` `siteFile` or `alleleFile` without `saveToFile` is also a warning, because
-     * TASSEL 5 ignores it and so does TASSEL 6 (tassel-6#209).
+     * TASSEL 5 ignores it and so does TASSEL 6 (tassel-6#209), as is a `fast-association` `outputFile` without
+     * `writeToFile` (tassel-6#246). So are the traits `fast-association` does not test because they have no variation
+     * outside the base model (tassel-6#246).
      */
     val warnings: List<String>
         get() = buildList {
@@ -69,6 +72,20 @@ class AssociationTable internal constructor(
                             "only with saveToFile, as in TASSEL 5; nothing was written there",
                     )
                 }
+            }
+            provenance.excludedTraits[NO_VARIATION]?.let { traits ->
+                add(
+                    "$operation: ${if (traits.size == 1) "1 trait has" else "${traits.size} traits have"} no " +
+                        "variation left once the mean, factors, and covariates are fitted, and " +
+                        "${if (traits.size == 1) "was" else "were"} not tested: ${traitList(traits)}",
+                )
+            }
+            val ignoredOutputFile = parameters["writeToFile"] != "true" && parameters["outputFile"] != null
+            if (operation == FAST_ASSOCIATION && ignoredOutputFile) {
+                add(
+                    "$FAST_ASSOCIATION: outputFile is written only with writeToFile, as in TASSEL 5; nothing was " +
+                        "written there",
+                )
             }
         }
 

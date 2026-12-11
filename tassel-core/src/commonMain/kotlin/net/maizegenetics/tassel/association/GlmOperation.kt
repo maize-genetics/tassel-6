@@ -13,7 +13,10 @@ internal enum class GlmGenotypeComponent { Genotype, ReferenceProbability }
 @Suppress("ktlint:standard:enum-entry-name-case")
 internal enum class AssociationReport { legacy, modern, both }
 
-/** What to do with a missing genotype. Only `drop` is implemented: the marker's test omits the observation. */
+/**
+ * What to do with a missing genotype. `glm` and `mlm` implement only `drop`: the marker's test omits the observation.
+ * `fast-association` implements only `imputeMean`: the call is coded at the marker's mean (tassel-6#245).
+ */
 @Suppress("ktlint:standard:enum-entry-name-case")
 internal enum class MissingGenotypes { drop, imputeMean }
 

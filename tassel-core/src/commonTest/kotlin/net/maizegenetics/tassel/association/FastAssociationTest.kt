@@ -16,6 +16,7 @@ import net.maizegenetics.tassel.testing.Tolerance
 import net.maizegenetics.tassel.testing.assertMatchesGolden
 import kotlin.math.abs
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -23,9 +24,8 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * `fast-association` (#245) against TASSEL 5's FastAssociation goldens and the independent OLS fit (#244). The report
- * here is TASSEL 5's compact one (`Trait Marker Chr Pos df r2 p`), written from the records; the operation's own writer
- * is #246.
+ * `fast-association` (#245) against TASSEL 5's FastAssociation goldens and the independent OLS fit (#244), through the
+ * report the operation writes (`Trait Marker Chr Pos df r2 p`, [writeFastAssociation], #246).
  */
 class FastAssociationTest {
     private class Inputs {
@@ -65,20 +65,7 @@ class FastAssociationTest {
             PhenotypeFiles.read(Buffer().also { it.write(text.encodeToByteArray()) }).table
 
         fun report(table: AssociationTable, form: NumberForm): String = buildString {
-            append("Trait\tMarker\tChr\tPos\tdf\tr2\tp\n")
-            for (r in table.records) {
-                val cells =
-                    listOf(
-                        r.trait,
-                        r.marker,
-                        r.chromosome,
-                        "${r.position}",
-                        "1",
-                        form.format(r.rSquared),
-                        form.format(r.p),
-                    )
-                append(cells.joinToString("\t")).append('\n')
-            }
+            table.writeFastAssociation(this, form)
         }
     }
 
@@ -151,15 +138,31 @@ class FastAssociationTest {
         }
     }
 
-    /** Workers split each block into bands and the bands are joined in order, so any split gives the same records. */
+    /**
+     * Workers split each run of a block's markers into bands and the bands are joined in order, so any split gives the
+     * same records.
+     */
     @Test
     fun workersAndBlockSizesGiveTheSameRecords() = runTest(timeout = HEAVY) {
         for (input in listOf(synthetic(), synthetic(JoinType.union), tutorial(inputs.chr9and10()))) {
             val one = run(input, workers = 1).records.toList()
             assertTrue(one.isNotEmpty())
-            for ((workers, blockSize) in listOf(3 to 7, 8 to 1, 2 to 10_000, 16 to 5)) {
-                val options = UNFILTERED.copy(blockSize = blockSize)
-                assertEquals(one, run(input, options, workers).records.toList(), "workers $workers, block $blockSize")
+            val splits = listOf(
+                Triple(3, 7, FastAssociationOptions.DEFAULT_CHUNK_RECORDS),
+                Triple(8, 1, FastAssociationOptions.DEFAULT_CHUNK_RECORDS),
+                Triple(2, 10_000, FastAssociationOptions.DEFAULT_CHUNK_RECORDS),
+                Triple(16, 5, FastAssociationOptions.DEFAULT_CHUNK_RECORDS),
+                // Runs of a few markers within each block: one per worker, or chunkRecords / traits.
+                Triple(1, 10_000, 1),
+                Triple(3, 50, 20),
+            )
+            for ((workers, blockSize, chunkRecords) in splits) {
+                val options = UNFILTERED.copy(blockSize = blockSize, chunkRecords = chunkRecords)
+                assertEquals(
+                    one,
+                    run(input, options, workers).records.toList(),
+                    "workers $workers, block $blockSize, chunk $chunkRecords",
+                )
             }
         }
     }
@@ -179,6 +182,79 @@ class FastAssociationTest {
         val allMissing = run(FastAssociationData.of(alignGenotypePhenotype(withZz, traits, JoinType.union)))
         assertEquals(37, absent.records.first().observations)
         assertEquals(allMissing.records.toList(), absent.records.toList())
+    }
+
+    /**
+     * The synthetic traits and two traits with no variation outside the base model (#246): `flat`, a constant large
+     * enough that `Q'` alone leaves it a residual norm above `1e-10` unless it is centered first, and `byGroup`, constant
+     * within each `grp` level.
+     */
+    private suspend fun withConstantTraits(join: JoinType = JoinType.intersect): FastAssociationData {
+        val level = mapOf("east" to "2", "west" to "5", "north" to "-1")
+        val lines = TestData.readText("association/fast_synthetic_traits.txt").trimEnd('\n').split('\n')
+        val traits = phenotypeText(
+            lines.mapIndexed { i, line ->
+                line + when (i) {
+                    0 -> ""
+                    1 -> "\tdata\tdata"
+                    2 -> "\tflat\tbyGroup"
+                    else -> "\t1000000\t" + level.getValue(line.split('\t')[4])
+                }
+            }.joinToString("\n", postfix = "\n"),
+        )
+        return FastAssociationData.of(alignGenotypePhenotype(inputs.synthetic(), traits, join))
+    }
+
+    /** A trait with no variation once the base model is fitted is not tested, and the other traits do not change. */
+    @Test
+    fun aTraitWithNoVariationIsNotTested() = runTest {
+        for (join in listOf(JoinType.intersect, JoinType.union)) {
+            val input = withConstantTraits(join)
+            assertEquals(listOf("y1", "y2", "y3", "flat", "byGroup"), input.traits)
+            val table = run(input)
+            assertEquals(run(synthetic(join)).records.toList(), table.records.toList(), "$join")
+            assertEquals(listOf("y1", "y2", "y3"), table.traits)
+            assertEquals(mapOf(NO_VARIATION to listOf("flat", "byGroup")), table.provenance.excludedTraits)
+            assertContains(table.provenance.headerLines(), "##excluded_traits.NoVariation=flat,byGroup")
+            assertTrue(table.provenance.model.endsWith("; traits=y1,y2,y3"), table.provenance.model)
+            val warning = "fast-association: 2 traits have no variation left once the mean, factors, and " +
+                "covariates are fitted, and were not tested: flat, byGroup"
+            assertEquals(listOf(warning), table.warnings)
+        }
+        // With no trait left to test, the run is refused.
+        val error = assertFailsWith<IllegalArgumentException> {
+            run(withConstantTraits().let { FastAssociationData.of(it.data, AssociationSpec(traits = listOf("flat"))) })
+        }
+        assertEquals(
+            "fast-association has no trait to test: flat has no variation left once the mean, factors, and " +
+                "covariates are fitted",
+            error.message,
+        )
+    }
+
+    @Test
+    fun traitListsShowTenNames() {
+        assertEquals("a, b", traitList(listOf("a", "b")))
+        val names = (1..12).map { "t$it" }
+        assertEquals("t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, and 2 more", traitList(names))
+    }
+
+    /** Replicates share their taxon's marker value, so testing them as independent observations is refused (#246). */
+    @Test
+    fun replicatedTaxaAreRefused() = runTest {
+        val rows = TestData.readText("association/fast_synthetic_traits.txt").trimEnd('\n').split('\n')
+        // S01 three times and S02 twice.
+        val replicated = phenotypeText((rows + rows[3] + rows[3] + rows[4]).joinToString("\n", postfix = "\n"))
+        val error = assertFailsWith<IllegalArgumentException> {
+            FastAssociationData.of(alignGenotypePhenotype(inputs.synthetic(), replicated, JoinType.intersect))
+        }
+        assertEquals(
+            "fast-association tests every observation as independent, so each taxon must have one: taxon 'S01' has " +
+                "3 observations, and 1 other taxon is replicated. Average the replicates with blues and test the " +
+                "means with fast-association, or use glm, which tests the marker against taxa within the marker, " +
+                "or mlm",
+            error.message,
+        )
     }
 
     @Test
@@ -202,5 +278,6 @@ class FastAssociationTest {
         assertFailsWith<IllegalArgumentException> { FastAssociationOptions(missingGenotypes = MissingGenotypes.drop) }
         assertFailsWith<IllegalArgumentException> { FastAssociationOptions(maxP = 1.5) }
         assertFailsWith<IllegalArgumentException> { FastAssociationOptions(blockSize = 0) }
+        assertFailsWith<IllegalArgumentException> { FastAssociationOptions(chunkRecords = 0) }
     }
 }
