@@ -23,9 +23,8 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * `fast-association` (#245) against TASSEL 5's FastAssociation goldens and the independent OLS fit (#244). The report
- * here is TASSEL 5's compact one (`Trait Marker Chr Pos df r2 p`), written from the records; the operation's own writer
- * is #246.
+ * `fast-association` (#245) against TASSEL 5's FastAssociation goldens and the independent OLS fit (#244), through the
+ * report the operation writes (`Trait Marker Chr Pos df r2 p`, [writeFastAssociation], #246).
  */
 class FastAssociationTest {
     private class Inputs {
@@ -65,20 +64,7 @@ class FastAssociationTest {
             PhenotypeFiles.read(Buffer().also { it.write(text.encodeToByteArray()) }).table
 
         fun report(table: AssociationTable, form: NumberForm): String = buildString {
-            append("Trait\tMarker\tChr\tPos\tdf\tr2\tp\n")
-            for (r in table.records) {
-                val cells =
-                    listOf(
-                        r.trait,
-                        r.marker,
-                        r.chromosome,
-                        "${r.position}",
-                        "1",
-                        form.format(r.rSquared),
-                        form.format(r.p),
-                    )
-                append(cells.joinToString("\t")).append('\n')
-            }
+            table.writeFastAssociation(this, form)
         }
     }
 
@@ -151,15 +137,31 @@ class FastAssociationTest {
         }
     }
 
-    /** Workers split each block into bands and the bands are joined in order, so any split gives the same records. */
+    /**
+     * Workers split each run of a block's markers into bands and the bands are joined in order, so any split gives the
+     * same records.
+     */
     @Test
     fun workersAndBlockSizesGiveTheSameRecords() = runTest(timeout = HEAVY) {
         for (input in listOf(synthetic(), synthetic(JoinType.union), tutorial(inputs.chr9and10()))) {
             val one = run(input, workers = 1).records.toList()
             assertTrue(one.isNotEmpty())
-            for ((workers, blockSize) in listOf(3 to 7, 8 to 1, 2 to 10_000, 16 to 5)) {
-                val options = UNFILTERED.copy(blockSize = blockSize)
-                assertEquals(one, run(input, options, workers).records.toList(), "workers $workers, block $blockSize")
+            val splits = listOf(
+                Triple(3, 7, FastAssociationOptions.DEFAULT_CHUNK_RECORDS),
+                Triple(8, 1, FastAssociationOptions.DEFAULT_CHUNK_RECORDS),
+                Triple(2, 10_000, FastAssociationOptions.DEFAULT_CHUNK_RECORDS),
+                Triple(16, 5, FastAssociationOptions.DEFAULT_CHUNK_RECORDS),
+                // Runs of a few markers within each block: one per worker, or chunkRecords / traits.
+                Triple(1, 10_000, 1),
+                Triple(3, 50, 20),
+            )
+            for ((workers, blockSize, chunkRecords) in splits) {
+                val options = UNFILTERED.copy(blockSize = blockSize, chunkRecords = chunkRecords)
+                assertEquals(
+                    one,
+                    run(input, options, workers).records.toList(),
+                    "workers $workers, block $blockSize, chunk $chunkRecords",
+                )
             }
         }
     }
@@ -202,5 +204,6 @@ class FastAssociationTest {
         assertFailsWith<IllegalArgumentException> { FastAssociationOptions(missingGenotypes = MissingGenotypes.drop) }
         assertFailsWith<IllegalArgumentException> { FastAssociationOptions(maxP = 1.5) }
         assertFailsWith<IllegalArgumentException> { FastAssociationOptions(blockSize = 0) }
+        assertFailsWith<IllegalArgumentException> { FastAssociationOptions(chunkRecords = 0) }
     }
 }
