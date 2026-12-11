@@ -142,3 +142,10 @@ files = mlm-null.tsv holds one row per null model: observations, taxa, rank, del
 command = Rscript /work/scripts/mlm-fixtures.R /work/out/models /work/testdata
 oracle/models/mlm-null.tsv = rel 1e-6
 oracle/models/mlm-null-profile.tsv = rel 1e-10
+
+[r-fast-association]
+description = independent OLS fits of TASSEL 5's FastAssociation marker tests (tassel-6#244): every trait and marker of the unfiltered fast-association-tutorial and fast-association-synthetic goldens, fitted as lm(y ~ factors + covariates + x) with anova(), with x coded as TASSEL 5 codes a marker (major-allele copies / 2 less the major-allele frequency of the joined taxa, a missing call 0)
+inputs = testdata/association/ (mdp_genotype_chr9_10_nomissing.hmp.txt, glm_synthetic.hmp.txt, fast_synthetic_traits.txt), testdata/tutorial/ (mdp_genotype_chr9_10.hmp.txt, mdp_population_structure.txt without Q3), testdata/phenotype/mdp_traits_nomissing.txt; trait and covariate values rounded to 32-bit floats as TASSEL stores them
+files = fast-association.tests.tsv holds one row per run, trait, and marker: chromosome, position, observations, missing calls, called alleles, error df, partial r2, F, p, and log10 p; a marker with no variation outside the base model has no row
+command = Rscript /work/scripts/fast-association-fixtures.R /work/out/models /work/testdata
+oracle/models/fast-association.tests.tsv = rel 1e-10

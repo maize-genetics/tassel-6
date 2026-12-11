@@ -9,6 +9,8 @@
 #     (tassel-6#191); it reads the hand-built inputs in testdata/association/;
 #   * an independent base-R REML fit of every MLM null model in the TASSEL 5 goldens, from mlm-fixtures.R
 #     (tassel-6#196); it reads the tutorial, replicate, and synthetic inputs under testdata/.
+#   * an independent OLS fit of every marker test in the unfiltered TASSEL 5 FastAssociation goldens, from
+#     fast-association-fixtures.R (tassel-6#244); it reads the tutorial, phenotype, and association inputs under testdata/.
 # Output is deterministic: running the script twice gives byte-identical files. Nothing outside
 # testdata/oracle/ is modified. Run by people regenerating fixtures, never by CI or Gradle.
 #
@@ -111,6 +113,7 @@ run_python "python /work/scripts/tails.py /work/out/tails/log-sf.tsv"
 run_r Rscript /work/scripts/lm-fixtures.R /work/out/r
 run_r Rscript /work/scripts/glm-fixtures.R /work/out/models /work/association
 run_r Rscript /work/scripts/mlm-fixtures.R /work/out/models /work/testdata
+run_r Rscript /work/scripts/fast-association-fixtures.R /work/out/models /work/testdata
 
 PYTHON_VERSION="$(run_python "python --version" | tr -d '\r')"
 MPMATH_INSTALLED="$(run_python "python -c 'import mpmath; print(mpmath.__version__)'" | tr -d '\r')"
@@ -131,6 +134,9 @@ GLM_TOLERANCE="rel 1e-10"
 # optimum in log10(delta); variance components then agree to about 1e-7, inside ADR-0029's MLM starting tolerance.
 MLM_TOLERANCE="rel 1e-6"
 MLM_PROFILE_TOLERANCE="rel 1e-10" # l(delta) at fixed delta: a function value, no optimizer
+# FastAssociation: TASSEL 5's projection and this lm() fit agreed to 5.5e-12 relative on r2 and p when the fixture was
+# made (tassel-6#244), the worst on p near 1 in the tutorial runs.
+FAST_ASSOCIATION_TOLERANCE="rel 1e-10"
 
 : >"$MANIFEST"
 manifest \
@@ -225,7 +231,14 @@ manifest \
   "files = mlm-null.tsv holds one row per null model: observations, taxa, rank, delta, genetic and residual variance, heritability, REML log-likelihood, boundary; mlm-null-profile.tsv holds l(delta) for each model at delta = 1e-5, 1e-4, ..., 1e5" \
   "command = Rscript /work/scripts/mlm-fixtures.R /work/out/models /work/testdata" \
   "oracle/models/mlm-null.tsv = $MLM_TOLERANCE" \
-  "oracle/models/mlm-null-profile.tsv = $MLM_PROFILE_TOLERANCE"
+  "oracle/models/mlm-null-profile.tsv = $MLM_PROFILE_TOLERANCE" \
+  "" \
+  "[r-fast-association]" \
+  "description = independent OLS fits of TASSEL 5's FastAssociation marker tests (tassel-6#244): every trait and marker of the unfiltered fast-association-tutorial and fast-association-synthetic goldens, fitted as lm(y ~ factors + covariates + x) with anova(), with x coded as TASSEL 5 codes a marker (major-allele copies / 2 less the major-allele frequency of the joined taxa, a missing call 0)" \
+  "inputs = testdata/association/ (mdp_genotype_chr9_10_nomissing.hmp.txt, glm_synthetic.hmp.txt, fast_synthetic_traits.txt), testdata/tutorial/ (mdp_genotype_chr9_10.hmp.txt, mdp_population_structure.txt without Q3), testdata/phenotype/mdp_traits_nomissing.txt; trait and covariate values rounded to 32-bit floats as TASSEL stores them" \
+  "files = fast-association.tests.tsv holds one row per run, trait, and marker: chromosome, position, observations, missing calls, called alleles, error df, partial r2, F, p, and log10 p; a marker with no variation outside the base model has no row" \
+  "command = Rscript /work/scripts/fast-association-fixtures.R /work/out/models /work/testdata" \
+  "oracle/models/fast-association.tests.tsv = $FAST_ASSOCIATION_TOLERANCE"
 
 # --- Publish ------------------------------------------------------------------
 
