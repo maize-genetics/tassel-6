@@ -147,11 +147,13 @@ internal fun markerTests(records: Sequence<AssociationRecord>): Sequence<MarkerT
  * TASSEL 5's GLM writes a row for every marker it tests, for a monomorphic one (marker df 0), and for one with nothing
  * to test after the fixed effects (`NotEstimable`: marker df 0 or error df 0), but never for a marker its filters
  * (`biallelicOnly`, `minClassSize`) drop. Its MLM drops a `NotEstimable` marker without a row. The other skip reasons
- * are TASSEL 6's and have no row.
+ * are TASSEL 6's and have no row. A GLM marker of a trait the fixed effects fit exactly ([GLM_EXACT_FIT]) keeps the row
+ * TASSEL 5 writes for it, with `NaN` where TASSEL 5 writes rounding (tassel-6#253); MLM's failed records have none.
  */
 internal fun AssociationRecord.reportedByTassel5(): Boolean = status == AssociationStatus.Ok ||
     skipReason == SkipReason.Monomorphic ||
-    (model == AssociationModel.Glm && skipReason == SkipReason.NotEstimable)
+    (model == AssociationModel.Glm && skipReason == SkipReason.NotEstimable) ||
+    (model == AssociationModel.Glm && status == AssociationStatus.Failed && message == GLM_EXACT_FIT)
 
 /**
  * Writes TASSEL 5's GLM genotype-effects report, one row per effect, trait by trait: `Trait, Marker, Chr, Pos, Obs,
