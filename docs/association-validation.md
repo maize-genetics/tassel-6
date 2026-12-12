@@ -14,7 +14,7 @@ and run on every core target (jvm, wasmJs on Node, the native targets) as part o
 | `SimulationValidationTest` | Known effects recovered; null tests holding their size at 0.05 and 0.001 |
 | `CrossPlatformValidationTest` | One simulated analysis gives the same results on every target |
 | `BoundedMemoryValidationTest` | Genotypes read only by site block, sinks fed one bounded chunk per block, `maxP` runs keep only what passes |
-| `KnownDefectsValidationTest` | The behavior a fix must reach for defects this suite found, ignored until each issue is fixed |
+| `KnownDefectsValidationTest` | The behavior a fix must reach for defects this suite found, ignored until each issue is fixed and kept as a regression test after |
 
 ## Running it
 
@@ -81,7 +81,7 @@ are listed after the new ones.
 | Missing phenotypes | `EdgeCaseValidationTest.aMissingPhenotypeIsTheSameAsADeletedObservation`; `GlmTest.rolesFollowTassel5AndMissingValuesGiveEachTraitItsOwnObservations` |
 | Missing covariates | `EdgeCaseValidationTest.aMissingCovariateDropsTheObservationForEveryTrait` |
 | Missing genotypes | `EdgeCaseValidationTest.aMissingGenotypeDropsTheObservationFromThatMarkerOnly`; `MlmTest.aGenotypeTestIsTheGlsFitOfTheKeptRows`, `everyDroppedRowStrategyIsUsedAndAgrees`; `GlmFastTest.matchesTheReferenceOnRandomDesignsWithMissingGenotypes` |
-| Monomorphic alleles | `EdgeCaseValidationTest.monomorphicMarkersAreSkippedWithTheirReason`, `alleleFrequenciesAndMonomorphismAreJudgedOnEachTraitsOwnObservations`; `GlmTest.filteredAndMonomorphicMarkersAreSkippedWithReasonsAndCounted`; `KnownDefectsValidationTest.mlmSkipsAMonomorphicMarkerUnderEveryEncoding` (ignored, #255) |
+| Monomorphic alleles | `EdgeCaseValidationTest.monomorphicMarkersAreSkippedWithTheirReason`, `alleleFrequenciesAndMonomorphismAreJudgedOnEachTraitsOwnObservations`; `GlmTest.filteredAndMonomorphicMarkersAreSkippedWithReasonsAndCounted`; `KnownDefectsValidationTest.mlmSkipsAMonomorphicMarkerUnderEveryEncoding` (#255, fixed) |
 | Rare alleles | `EdgeCaseValidationTest.aRareAlleleIsTestedAndFilteredByCountOrFrequency`; `GenotypeMarkerSourceTest.minMafAndMinMacUseTheAnalysisObservations`, `minClassSizeSetsSmallClassesToMissingOrSkipsTheSite` |
 | Multiallelic sites | `EdgeCaseValidationTest.aMultiallelicSiteGetsTheOmnibusTestAndNoAlleleCountTest`; `GlmOracleTest.allelesAreCountedByCopyAtAMultiallelicSiteLikeR`; `GenotypeMarkerSourceTest.multiallelicSitesAreSkippedOrExpandedNeverCollapsed` |
 | Heterozygous sites | `EdgeCaseValidationTest.aHeterozygoteIsOneClassWhateverItsPhaseAndOneAlleleCopy`; `GenotypeMarkerSourceTest.genotypeClassesMergePhasedHeterozygotesAndDropMissingCalls`; `GlmTest.oneWayAnovaByHand` |
@@ -106,7 +106,7 @@ Each has an issue and an ignored test in `KnownDefectsValidationTest` that the f
 |---|---|
 | #253 | GLM tests rounding noise when the fixed effects fit a trait exactly (a constant trait gets `F = 0.57, p = 0.60`), and reports a marker that fits the trait exactly as `F = 6.8e31, p = 8.6e-64` with a negative `dom_F` instead of a perfect fit. Needs a decision on the zero-residual tolerance |
 | #254 | GLM records a marker with no estimable column or no error df as `Ok` with `NaN` statistics; MLM records `Skipped(NotEstimable)` |
-| #255 | MLM under `additive` and `additive-dominance` records a monomorphic or all-heterozygous marker as `Failed` instead of `Skipped(Monomorphic)` |
+| #255 | Fixed. MLM under `additive` and `additive-dominance` recorded a monomorphic or all-heterozygous marker as `Failed` (a fit of 0 observations) instead of `Skipped(Monomorphic)`; it now records `Skipped(Monomorphic)` under P3D and EachMarker, as GLM does |
 
 ## Updating the cross-platform pins
 

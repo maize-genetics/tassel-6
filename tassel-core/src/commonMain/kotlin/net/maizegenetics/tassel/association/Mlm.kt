@@ -186,8 +186,10 @@ internal class MixedModelSummary(
  * Per marker, as `CompressedMLMusingDoubleMatrix.testMarkerUsingP3D`: `MarkerR2` by Buse (1973), the marker's sum of
  * squares over `(y - mean)' V^-1 (y - mean)` with the arithmetic mean of the kept rows; and for a `genotype` marker whose
  * classes are exactly hom, hom, het, the additive and dominance contrasts `(b1 - b2) / 2` and `-(b1 + b2) / 2` with their
- * 1-df Wald F. A monomorphic marker is reported with 0 df and `MarkerR2` 0, as TASSEL 5 reports it. Degrees of freedom
- * are ranks, not column counts, so an aliased marker column is left out and a marker with none left is `NotEstimable`.
+ * 1-df Wald F. A monomorphic `genotype` marker is reported with 0 df and `MarkerR2` 0, as TASSEL 5 reports it; under
+ * the additive encodings it has no allele-count contrast and is `Skipped(Monomorphic)` with no fit, as in GLM. Degrees
+ * of freedom are ranks, not column counts, so an aliased marker column is left out and a marker with none left is
+ * `NotEstimable`.
  *
  * Under EachMarker (TASSEL 5's `EMMAforDoubleMatrix` per marker, ADR-0028) the null model's eigenbasis is reused: the
  * marker's kept columns and its dropped rows' indicators join `X` in the rotated REML function, so TASSEL 5's search
@@ -485,7 +487,15 @@ private class SpectrumHolder(val rotation: MixedModelRotation) {
 private class EncodedMarker(
     val marker: Int,
     val position: Position,
-    /** Null when encoded; [SkipReason.Monomorphic] with [kept] set for a monomorphic `genotype` marker. */
+    /**
+     * Whether the marker is fitted: it is encoded, or it is a monomorphic `genotype` marker, which TASSEL 5 reports with
+     * no marker degrees of freedom. Any other marker is recorded as skipped for [skip], with no fit.
+     */
+    val tested: Boolean,
+    /**
+     * Null when encoded. Otherwise why the marker is not tested: for a [tested] marker, [SkipReason.Monomorphic] with
+     * [kept] set; for any other, the marker source's reason, with [kept] empty.
+     */
     val skip: SkipReason?,
     /** Kept observations, as positions in the trait's set. */
     val kept: IntArray,
@@ -879,6 +889,7 @@ private class MlmWorker(private val scan: MlmScan, cacheDoubles: Long) {
         return EncodedMarker(
             marker,
             position,
+            tested,
             if (tested) (if (loaded) null else SkipReason.Monomorphic) else c.skip,
             kept,
             c.minorObs,
@@ -956,7 +967,9 @@ private class MlmWorker(private val scan: MlmScan, cacheDoubles: Long) {
         )
         // P3D's variance components hold for every marker; EachMarker's exist only once the marker's REML has run.
         val record = if (scan.reestimate) unestimated else scan.nullComponents.applyTo(unestimated)
-        if (e.skip != null && e.skip != SkipReason.Monomorphic) {
+        // A marker that is not tested is skipped for the marker source's reason. That includes a monomorphic marker
+        // under the additive encodings, which has no allele-count contrast and no kept rows to fit (tassel-6#255).
+        if (!e.tested) {
             records += record.copy(status = AssociationStatus.Skipped, skipReason = e.skip)
             return
         }
