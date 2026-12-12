@@ -86,9 +86,9 @@ are listed after the new ones.
 | Multiallelic sites | `EdgeCaseValidationTest.aMultiallelicSiteGetsTheOmnibusTestAndNoAlleleCountTest`; `GlmOracleTest.allelesAreCountedByCopyAtAMultiallelicSiteLikeR`; `GenotypeMarkerSourceTest.multiallelicSitesAreSkippedOrExpandedNeverCollapsed` |
 | Heterozygous sites | `EdgeCaseValidationTest.aHeterozygoteIsOneClassWhateverItsPhaseAndOneAlleleCopy`; `GenotypeMarkerSourceTest.genotypeClassesMergePhasedHeterozygotesAndDropMissingCalls`; `GlmTest.oneWayAnovaByHand` |
 | Collinear covariates | `EdgeCaseValidationTest.aCollinearCovariateIsAliasedAndLeavesEveryTestUnchanged`; `GlmOracleTest.aNearCollinearCovariateIsAliasedLikeR`; `NullMixedModelTest.aliasedFixedEffectsAreReportedAndLeftOut` |
-| Rank-deficient designs | `EdgeCaseValidationTest.aRankDeficientMarkerCountsOnlyItsEstimableColumns`; `MlmTest.aMarkerAliasedWithAFactorIsNotEstimable`; `KnownDefectsValidationTest.glmRecordsAMarkerWithNothingToTestAsNotEstimable` (ignored, #254) |
+| Rank-deficient designs | `EdgeCaseValidationTest.aRankDeficientMarkerCountsOnlyItsEstimableColumns`; `MlmTest.aMarkerAliasedWithAFactorIsNotEstimable`; `GlmTest.aMarkerWithNothingToTestIsNotEstimableUnderEveryEncoding`; `KnownDefectsValidationTest.glmRecordsAMarkerWithNothingToTestAsNotEstimable` (#254, fixed) |
 | Zero residual variance | `EdgeCaseValidationTest.aResponseTheFixedEffectsFitExactlyFailsTheMixedModelWithItsReason` (MLM); `KnownDefectsValidationTest.glmGivesNoPValueForATraitTheFixedEffectsFitExactly`, `glmReportsAnExactMarkerFitAsAPerfectFit` (GLM, ignored, #253) |
-| Insufficient df | `EdgeCaseValidationTest.noResidualDegreesOfFreedomLeavesNothingToTest`; `KnownDefectsValidationTest.glmRecordsAMarkerWithNothingToTestAsNotEstimable` (ignored, #254) |
+| Insufficient df | `EdgeCaseValidationTest.noResidualDegreesOfFreedomLeavesNothingToTest`; `GlmTest.aMarkerWithNothingToTestIsNotEstimableUnderEveryEncoding`; `KnownDefectsValidationTest.glmRecordsAMarkerWithNothingToTestAsNotEstimable` (#254, fixed) |
 | Singular and non-PSD kinship | `EdgeCaseValidationTest.aSingularKinshipFitsAndAnIndefiniteOneFailsEveryRecordWithoutFallingBackToGlm`; `NullMixedModelTest.aSingularSemidefiniteKinshipFitsAndRecordsTassel5sBend`, `anIndefiniteKinshipFailsByDefaultAndFitsOnlyWhereTheCovarianceIsPositiveDefiniteWhenAccepted`; `MlmTest.aFailedNullModelGivesFailedRecordsAndNeverAGlm` |
 | Boundary variance solutions | `EdgeCaseValidationTest.boundaryVarianceSolutionsAreFlaggedOnEveryRecordOfTheTrait`; `NullMixedModelTest.aGeneticResponseOnTheLeadingProjectedDirectionPinsDeltaAtTheLowerEnd`, `aResponseOnTheTrailingProjectedDirectionPinsDeltaAtTheUpperEnd` |
 | `p < 1e-300` | `EdgeCaseValidationTest.pValuesBelow1e300KeepAFiniteLog10PThatMatchesTheTTest`; `LogTailTest` (against the `mpmath` oracle) |
@@ -105,7 +105,7 @@ Each has an issue and an ignored test in `KnownDefectsValidationTest` that the f
 | Issue | Behavior today |
 |---|---|
 | #253 | GLM tests rounding noise when the fixed effects fit a trait exactly (a constant trait gets `F = 0.57, p = 0.60`), and reports a marker that fits the trait exactly as `F = 6.8e31, p = 8.6e-64` with a negative `dom_F` instead of a perfect fit. Needs a decision on the zero-residual tolerance |
-| #254 | GLM records a marker with no estimable column or no error df as `Ok` with `NaN` statistics; MLM records `Skipped(NotEstimable)` |
+| #254 | Fixed. GLM recorded a marker with no estimable column or no error df as `Ok` with `NaN` statistics, where MLM records `Skipped(NotEstimable)`; it now records `Skipped(NotEstimable)` in both kernels under every encoding, and TASSEL 5's compatible report keeps the marker's row |
 | #255 | Fixed. MLM under `additive` and `additive-dominance` recorded a monomorphic or all-heterozygous marker as `Failed` (a fit of 0 observations) instead of `Skipped(Monomorphic)`; it now records `Skipped(Monomorphic)` under P3D and EachMarker, as GLM does |
 
 ## Updating the cross-platform pins

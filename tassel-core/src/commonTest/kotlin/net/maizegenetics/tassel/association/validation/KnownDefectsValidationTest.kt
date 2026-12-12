@@ -97,11 +97,11 @@ class KnownDefectsValidationTest {
     }
 
     /**
-     * tassel-6#254: a marker with no estimable column (its classes are the factor's levels) or with no
-     * error degree of freedom left is not tested. MLM records it as `Skipped(NotEstimable)` (ADR-0027); GLM records it
-     * as `Ok` with `NaN` statistics. TASSEL 5's compatible report keeps its row with marker df 0 either way.
+     * tassel-6#254 (fixed): a marker with no estimable column (its classes are the factor's levels) or with no
+     * error degree of freedom left is not tested. GLM records it as `Skipped(NotEstimable)`, as MLM does (ADR-0027);
+     * before the fix GLM recorded it as `Ok` with `NaN` statistics. TASSEL 5's compatible report keeps its row
+     * (marker df 0, or error df 0) either way.
      */
-    @Ignore // tassel-6#254
     @Test
     fun glmRecordsAMarkerWithNothingToTestAsNotEstimable() = runTest {
         val taxa = (0 until 10).map { "T$it" }

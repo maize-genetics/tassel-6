@@ -75,6 +75,9 @@ internal enum class GlmKernel {
  * - With replicated taxa, which TASSEL 5 refuses, the model adds taxa nested within the marker and the marker is tested
  *   against that term's mean square ([TAXA_WITHIN_MARKER]), per decision Q1 and ADR-0026. Allele effects come from the
  *   model without the taxa term.
+ * - A marker with nothing to test, under any encoding, because none of its columns is estimable after the fixed effects
+ *   or no error degree of freedom is left, is reported with the statistics TASSEL 5 writes for it (`NaN`, on marker df
+ *   0 or error df 0) as `Skipped(NotEstimable)` records (ADR-0027), as MLM reports it (tassel-6#254).
  *
  * Reports progress after each site block, which is also where an engine cancels the run.
  *
@@ -286,7 +289,13 @@ internal class GlmRecords(private val options: GlmOptions) {
         skipReason = columns.skip,
     )
 
-    /** The records of a marker [isTested] says is tested. [taxa] counts the distinct taxa among its observations. */
+    /**
+     * The records of a marker [isTested] says is tested. [taxa] counts the distinct taxa among its observations.
+     *
+     * A marker with nothing to test, because none of its columns is estimable after the fixed effects or because no
+     * error degree of freedom is left, keeps the statistics TASSEL 5 reports for it (marker df 0, or error df 0, and
+     * `NaN` statistics) but every one of its records is `Skipped(NotEstimable)` (ADR-0027), as MLM records it.
+     */
     fun tested(
         id: GlmMarkerId,
         columns: MarkerColumns,
@@ -297,9 +306,15 @@ internal class GlmRecords(private val options: GlmOptions) {
         records: MutableList<AssociationRecord>,
         effects: MutableList<AssociationEffect>,
     ) {
-        val context = Context(id, columns, taxa, message, fits)
+        val marker = fits.fit(GlmBlock.Marker)
+        val skip = when {
+            !loaded -> SkipReason.Monomorphic
+            marker.df < 1 || marker.errorDf < 1 -> SkipReason.NotEstimable
+            else -> null
+        }
+        val context = Context(id, columns, taxa, message, marker, fits, skip)
         when (encoding) {
-            MarkerEncoding.genotype -> genotype(context, monomorphic = !loaded, records, effects)
+            MarkerEncoding.genotype -> genotype(context, records, effects)
             MarkerEncoding.dosage -> dosage(context, records, effects)
             MarkerEncoding.additive -> additive(context, records)
             MarkerEncoding.additiveDominance -> additiveDominance(context, records)
@@ -311,21 +326,22 @@ internal class GlmRecords(private val options: GlmOptions) {
         val columns: MarkerColumns,
         val taxa: Int,
         val message: String,
+        /** The fit of the [GlmBlock.Marker] block, which [fits] must not be asked for again. */
+        val marker: GlmBlockFit,
+        /** Fits of the other blocks. */
         val fits: GlmBlockFits,
+        /** Why every record of the marker is skipped, or null when it is tested. */
+        val skip: SkipReason?,
     ) {
         val n: Int get() = columns.size
+        val status: AssociationStatus get() = if (skip == null) AssociationStatus.Ok else AssociationStatus.Skipped
     }
 
     // --- genotype -------------------------------------------------------------------------------------------------
 
-    private fun genotype(
-        c: Context,
-        monomorphic: Boolean,
-        records: MutableList<AssociationRecord>,
-        effects: MutableList<AssociationEffect>,
-    ) {
+    private fun genotype(c: Context, records: MutableList<AssociationRecord>, effects: MutableList<AssociationEffect>) {
         val k = c.columns.numberOfClasses
-        val full = c.fits.fit(GlmBlock.Marker)
+        val full = c.marker
         val test = full.test()
 
         // add_F and dom_F: the base model plus a copy count per allele but the last (DiscreteSitesFELM).
@@ -376,8 +392,8 @@ internal class GlmRecords(private val options: GlmOptions) {
             errorMeanSquare = full.errorSs / full.errorDf,
             modelDf = full.modelDf.toDouble(),
             modelMeanSquare = full.modelSs / full.modelDf,
-            status = if (monomorphic) AssociationStatus.Skipped else AssociationStatus.Ok,
-            skipReason = if (monomorphic) SkipReason.Monomorphic else null,
+            status = c.status,
+            skipReason = c.skip,
             message = c.message,
         )
         records += main
@@ -440,7 +456,7 @@ internal class GlmRecords(private val options: GlmOptions) {
     // --- dosage ---------------------------------------------------------------------------------------------------
 
     private fun dosage(c: Context, records: MutableList<AssociationRecord>, effects: MutableList<AssociationEffect>) {
-        val block = c.fits.fit(GlmBlock.Marker)
+        val block = c.marker
         val estimates = block.estimates
         val test = block.test()
         records += AssociationRecord(
@@ -465,6 +481,8 @@ internal class GlmRecords(private val options: GlmOptions) {
             errorMeanSquare = block.errorSs / block.errorDf,
             modelDf = block.modelDf.toDouble(),
             modelMeanSquare = block.modelSs / block.modelDf,
+            status = c.status,
+            skipReason = c.skip,
             message = c.message,
         )
         effects += AssociationEffect(
@@ -482,7 +500,7 @@ internal class GlmRecords(private val options: GlmOptions) {
 
     private fun additive(c: Context, records: MutableList<AssociationRecord>) {
         val labels = c.columns.columnLabels
-        val block = c.fits.fit(GlmBlock.Marker)
+        val block = c.marker
         val single = labels.size == 1
         records += encodedRecord(
             c,
@@ -498,7 +516,7 @@ internal class GlmRecords(private val options: GlmOptions) {
 
     private fun additiveDominance(c: Context, records: MutableList<AssociationRecord>) {
         val labels = c.columns.columnLabels
-        val full = c.fits.fit(GlmBlock.Marker)
+        val full = c.marker
         val additive = c.fits.fit(GlmBlock.Additive)
         // As TASSEL 5: add against the additive model's own error, dom against the full model's. Effects are the full
         // model's coefficients.
@@ -576,6 +594,8 @@ internal class GlmRecords(private val options: GlmOptions) {
             errorMeanSquare = block.errorSs / block.errorDf,
             modelDf = block.modelDf.toDouble(),
             modelMeanSquare = block.modelSs / block.modelDf,
+            status = c.status,
+            skipReason = c.skip,
             message = c.message,
         )
     }
