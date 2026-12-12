@@ -10,6 +10,7 @@ import net.maizegenetics.tassel.ops.ParameterDescriptor
 import net.maizegenetics.tassel.ops.StringListParameterDescriptor
 import net.maizegenetics.tassel.ops.StringParameterDescriptor
 import net.maizegenetics.tassel.ops.TasselOperations
+import net.maizegenetics.tassel.simulate.simulateGenotypes
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals

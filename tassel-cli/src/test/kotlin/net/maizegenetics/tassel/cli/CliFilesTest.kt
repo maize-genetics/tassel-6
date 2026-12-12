@@ -10,6 +10,7 @@ import net.maizegenetics.tassel.analysis.genotypeSummary
 import net.maizegenetics.tassel.distance.centeredIbs
 import net.maizegenetics.tassel.io.Bcf
 import net.maizegenetics.tassel.io.decompressing
+import net.maizegenetics.tassel.simulate.simulateGenotypes
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import kotlin.io.path.exists
