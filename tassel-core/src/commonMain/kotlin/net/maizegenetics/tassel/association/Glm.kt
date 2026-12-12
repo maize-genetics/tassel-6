@@ -95,7 +95,8 @@ internal enum class GlmKernel {
  *   model without the taxa term.
  * - A marker with nothing to test, under any encoding, because none of its columns is estimable after the fixed effects
  *   or no error degree of freedom is left, is reported with the statistics TASSEL 5 writes for it (`NaN`, on marker df
- *   0 or error df 0) as `Skipped(NotEstimable)` records (ADR-0027), as MLM reports it (tassel-6#254).
+ *   0 or error df 0) as `Skipped(NotEstimable)` (ADR-0027), as MLM reports it (tassel-6#254). An `add_F` test that
+ *   keeps degrees of freedom and an error df of its own is still `Ok`.
  *
  * Reports progress after each site block, which is also where an engine cancels the run.
  *
@@ -327,7 +328,8 @@ internal class GlmRecords(private val options: GlmOptions) {
      *
      * A marker with nothing to test, because none of its columns is estimable after the fixed effects or because no
      * error degree of freedom is left, keeps the statistics TASSEL 5 reports for it (marker df 0, or error df 0, and
-     * `NaN` statistics) but every one of its records is `Skipped(NotEstimable)` (ADR-0027), as MLM records it.
+     * `NaN` statistics), but its omnibus record is `Skipped(NotEstimable)` (ADR-0027), as MLM records it. So is each of
+     * its other tests, except one that has degrees of freedom and an error df of its own ([Context.skipOf]).
      *
      * When the base model fits the trait exactly over the marker's observations ([GlmBlockFit.baseFitsExactly]), what
      * is left for the marker is rounding, so no record of the marker is tested: each is `Failed` with [GLM_EXACT_FIT],
@@ -396,12 +398,23 @@ internal class GlmRecords(private val options: GlmOptions) {
         val marker: GlmBlockFit,
         /** Fits of the other blocks. */
         val fits: GlmBlockFits,
-        /** Why every record of the marker is skipped, or null when it is tested. */
+        /** Why the marker's omnibus record is skipped, or null when it is tested. */
         val skip: SkipReason?,
     ) {
         val n: Int get() = columns.size
-        val status: AssociationStatus get() = if (skip == null) AssociationStatus.Ok else AssociationStatus.Skipped
+
+        /**
+         * The skip reason of the marker's record of a test on [df] and [errorDf] degrees of freedom. A marker with
+         * nothing to test can still have a test with both: `add_F`, on the additive model's own error, when the full
+         * model leaves no error df (three taxa in three classes). That test is `Ok`; the others have the marker's
+         * [skip].
+         */
+        fun skipOf(df: Int, errorDf: Int): SkipReason? =
+            if (skip == SkipReason.NotEstimable && df >= 1 && errorDf >= 1) null else skip
     }
+
+    private fun statusOf(skip: SkipReason?): AssociationStatus =
+        if (skip == null) AssociationStatus.Ok else AssociationStatus.Skipped
 
     // --- genotype -------------------------------------------------------------------------------------------------
 
@@ -458,17 +471,21 @@ internal class GlmRecords(private val options: GlmOptions) {
             errorMeanSquare = full.errorSs / full.errorDf,
             modelDf = full.modelDf.toDouble(),
             modelMeanSquare = full.modelSs / full.modelDf,
-            status = c.status,
+            status = statusOf(c.skip),
             skipReason = c.skip,
             message = c.message,
         )
         records += main
         if (additive != null) {
+            val addSkip = c.skipOf(additive.df, additive.errorDf)
+            val domSkip = c.skipOf(full.df - additive.df, full.errorDf)
             records += main.copy(
                 test = AssociationTestKind.Additive,
                 statistic = addTest.f,
                 numeratorDf = additive.df.toDouble(),
                 denominatorDf = additive.errorDf.toDouble(),
+                status = statusOf(addSkip),
+                skipReason = addSkip,
                 p = addTest.p,
                 log10P = addTest.log10P,
                 effect = addEffect,
@@ -483,6 +500,8 @@ internal class GlmRecords(private val options: GlmOptions) {
                 statistic = domTest.f,
                 numeratorDf = (full.df - additive.df).toDouble(),
                 denominatorDf = full.errorDf.toDouble(),
+                status = statusOf(domSkip),
+                skipReason = domSkip,
                 p = domTest.p,
                 log10P = domTest.log10P,
                 effect = domEffect,
@@ -547,7 +566,7 @@ internal class GlmRecords(private val options: GlmOptions) {
             errorMeanSquare = block.errorSs / block.errorDf,
             modelDf = block.modelDf.toDouble(),
             modelMeanSquare = block.modelSs / block.modelDf,
-            status = c.status,
+            status = statusOf(c.skip),
             skipReason = c.skip,
             message = c.message,
         )
@@ -613,6 +632,8 @@ internal class GlmRecords(private val options: GlmOptions) {
         effectAllele: String,
         singleAllele: Boolean,
     ): AssociationRecord {
+        // The dominance record's block is the full model: when it has nothing to test, neither has the dominance test.
+        val skip = c.skipOf(block.df, block.errorDf)
         val copies = if (singleAllele) c.columns.column(0).sumOfFirst(c.n) else Double.NaN
         val alleles = 2.0 * c.n
         val comparison = c.columns.comparisonAllele
@@ -660,8 +681,8 @@ internal class GlmRecords(private val options: GlmOptions) {
             errorMeanSquare = block.errorSs / block.errorDf,
             modelDf = block.modelDf.toDouble(),
             modelMeanSquare = block.modelSs / block.modelDf,
-            status = c.status,
-            skipReason = c.skip,
+            status = statusOf(skip),
+            skipReason = skip,
             message = c.message,
         )
     }

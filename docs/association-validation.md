@@ -105,7 +105,7 @@ Each has an issue and an ignored test in `KnownDefectsValidationTest` that the f
 | Issue | Behavior today |
 |---|---|
 | #253 | Fixed. GLM tested rounding noise when the fixed effects fit a trait exactly (a constant trait got `F = 0.57, p = 0.60`), and reported a marker that fits the trait exactly as `F = 6.8e31, p = 8.6e-64` with a negative `dom_F` instead of a perfect fit. A residual sum of squares at most `1e-13` times the observations' `Σy²` (`GLM_ZERO_RESIDUAL`) now counts as zero: such a trait's records are `Failed` ("the fixed effects fit the trait exactly"), as MLM fails it, and keep TASSEL 5's row with `NaN` statistics; such a marker is a perfect fit, `F = Infinity, p = 0`, in both kernels and the permutation null |
-| #254 | Fixed. GLM recorded a marker with no estimable column or no error df as `Ok` with `NaN` statistics, where MLM records `Skipped(NotEstimable)`; it now records `Skipped(NotEstimable)` in both kernels under every encoding, and TASSEL 5's compatible report keeps the marker's row |
+| #254 | Fixed. GLM recorded a marker with no estimable column or no error df as `Ok` with `NaN` statistics, where MLM records `Skipped(NotEstimable)`; it now records `Skipped(NotEstimable)` in both kernels under every encoding (an `add_F` on the additive model's own error that keeps an error df stays `Ok`), and TASSEL 5's compatible report keeps the marker's row |
 | #255 | Fixed. MLM under `additive` and `additive-dominance` recorded a monomorphic or all-heterozygous marker as `Failed` (a fit of 0 observations) instead of `Skipped(Monomorphic)`; it now records `Skipped(Monomorphic)` under P3D and EachMarker, as GLM does |
 
 ## Updating the cross-platform pins
