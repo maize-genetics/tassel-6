@@ -147,7 +147,7 @@ class AssociationCliTest {
             files(directory),
         )
         val statistics = outputText(directory.resolve("m.association.tsv")).lines()
-        assertEquals("#schema=association/2", statistics[0])
+        assertEquals("#schema=association/3", statistics[0])
         assertTrue("##operation=glm" in statistics, statistics.take(12).toString())
         assertTrue("##parameter.report=modern" in statistics, statistics.take(30).toString())
         assertEquals(

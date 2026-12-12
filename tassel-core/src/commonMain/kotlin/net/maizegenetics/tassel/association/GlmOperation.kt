@@ -4,6 +4,7 @@ import net.maizegenetics.tassel.dataset.DataSet
 import net.maizegenetics.tassel.io.systemFileSystemAvailable
 import net.maizegenetics.tassel.ops.FileKind
 import net.maizegenetics.tassel.ops.operation
+import net.maizegenetics.tassel.stats.PValueCorrection
 import kotlin.random.Random
 
 /** Which genotype data `glm` tests (TASSEL 5's `genotypeComponent`). `AlleleProbability` is broken in TASSEL 5 and not ported. */
@@ -96,6 +97,14 @@ internal val glmOperation = operation<DataSet, AssociationTable>(
         range = 0.0..1.0,
         legacy = "maxP",
         help = "Only results with p <= maxP will be reported. Default = 1.0.",
+    )
+    val correction by enum(
+        PValueCorrection.none,
+        help = "Adjust each trait's p-values for the markers tested: bonferroni, or bh (Benjamini and Hochberg's " +
+            "false discovery rate), as R's p.adjust does, from log10 p so that p-values too small for a double keep " +
+            "their order. Each kind of test (genotype, additive, dominance) is adjusted on its own over every marker " +
+            "the trait was tested at, maxP or not. The values are in the modern report's p_adjusted and " +
+            "log10_p_adjusted columns (report = modern or both); TASSEL 5's reports have no place for them",
     )
     val minMaf by double(
         default = 0.0,
@@ -221,6 +230,7 @@ internal val glmOperation = operation<DataSet, AssociationTable>(
             ),
             appendAddDom = appendAddDom(),
             maxP = maxP(),
+            correction = correction(),
         )
         val parameters = values.toMap().mapNotNull { (name, value) -> value?.let { name to it.toString() } }.toMap()
         val permutation = if (permute()) {

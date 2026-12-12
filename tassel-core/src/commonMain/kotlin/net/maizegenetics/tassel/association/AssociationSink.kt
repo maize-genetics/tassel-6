@@ -2,6 +2,7 @@ package net.maizegenetics.tassel.association
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import net.maizegenetics.tassel.stats.PValueCorrection
 
 /**
  * The results of one unit of work, normally one site block for one trait. [sequence] numbers the chunks of a scan from
@@ -160,6 +161,10 @@ private class TeeSink(private val first: AssociationSink, private val second: As
  * filter into an in-memory table. Call [finish] once every producer is done. [traits] fixes the order reports list traits in
  * (the order of the analysis), which a `maxP` filter that drops every row of the first trait would otherwise change.
  *
+ * With [genomicInflation], every record also goes through a [MultipleTestingSink] before the `maxP` filter, so each
+ * trait's lambda GC and the [correction] are over every test of the run (tassel-6#207). `fast-association` has neither:
+ * its kernel drops the pairs above its `maxP` before they reach the collector.
+ *
  * With a [stream], the filtered chunks also go to files as they arrive (tassel-6#209), and the table keeps only what the
  * stream does not write: the counts, the provenance, and MLM's null models always, and the records or effects only
  * when they are not streamed, so its memory does not grow with the markers. Call [discard] if the run fails.
@@ -167,15 +172,19 @@ private class TeeSink(private val first: AssociationSink, private val second: As
 internal class AssociationCollector(
     maxP: Double = 1.0,
     rule: MaxPRule = MaxPRule.Glm,
-    traits: List<String> = emptyList(),
+    private val traits: List<String> = emptyList(),
     private val stream: ReportStream? = null,
+    correction: PValueCorrection = PValueCorrection.none,
+    genomicInflation: Boolean = true,
 ) : AssociationSink {
     private val table = TableSink(
         AssociationTableBuilder().also { it.reserveTraits(traits) },
         keepRecords = stream?.streamsRecords != true,
         keepEffects = stream?.streamsEffects != true,
     )
-    private val counting = CountingSink(MaxPSink(maxP, rule, if (stream == null) table else TeeSink(table, stream)))
+    private val filtered = MaxPSink(maxP, rule, if (stream == null) table else TeeSink(table, stream))
+    private val testing = if (genomicInflation) MultipleTestingSink(correction, filtered) else null
+    private val counting = CountingSink(testing ?: filtered)
     private val ordered = OrderedAssociationSink(counting)
 
     override suspend fun accept(chunk: AssociationChunk) = ordered.accept(chunk)
@@ -185,8 +194,10 @@ internal class AssociationCollector(
         mixedModels: List<MixedModelSummary> = emptyList(),
     ): AssociationTable {
         ordered.finish()
-        stream?.finish(provenance)
-        return table.builder.build(provenance, counting.summary, mixedModels, stream?.files.orEmpty())
+        val multipleTesting = testing?.finish(traits)
+        stream?.finish(provenance, multipleTesting)
+        val summary = counting.summary.copy(inflation = multipleTesting?.inflation.orEmpty())
+        return table.builder.build(provenance, summary, mixedModels, stream?.files.orEmpty(), multipleTesting)
     }
 
     /** Deletes what the stream wrote, after a failed or cancelled run. */

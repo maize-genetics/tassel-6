@@ -1,5 +1,7 @@
 package net.maizegenetics.tassel.association
 
+import kotlin.math.pow
+
 /** Which model produced a result. */
 internal enum class AssociationModel { Glm, Mlm }
 
@@ -40,6 +42,9 @@ internal enum class VarianceEstimation {
  *
  * `modelDf` and the three mean squares carry TASSEL 5's `model_df`, `marker_MS`, `error_MS`, and `model_MS` so the
  * compatible GLM report can be written from the table. They are `NaN` outside GLM.
+ *
+ * `log10PAdjusted` is the run's multiple-testing correction of `log10P` ([MultipleTesting], tassel-6#207), which the
+ * table fills in once every record is in; `NaN` without a correction or for a test that is not counted.
  */
 internal data class AssociationRecord(
     // Identity.
@@ -73,6 +78,7 @@ internal data class AssociationRecord(
     val denominatorDf: Double = Double.NaN,
     val p: Double = Double.NaN,
     val log10P: Double = Double.NaN,
+    val log10PAdjusted: Double = Double.NaN,
     val rSquared: Double = Double.NaN,
     val markerMeanSquare: Double = Double.NaN,
     val errorMeanSquare: Double = Double.NaN,
@@ -102,6 +108,9 @@ internal data class AssociationRecord(
             "skipReason must be set exactly when the status is Skipped: $status, $skipReason"
         }
     }
+
+    /** `10^log10PAdjusted`: the adjusted p, which is 0 where it underflows and `log10PAdjusted` stays finite. */
+    val pAdjusted: Double get() = 10.0.pow(log10PAdjusted)
 }
 
 /**

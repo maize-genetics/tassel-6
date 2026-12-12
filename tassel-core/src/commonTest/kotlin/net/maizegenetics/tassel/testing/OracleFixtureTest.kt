@@ -31,10 +31,10 @@ class OracleFixtureTest {
             assertTrue(TestData.readText(path).isNotEmpty(), "$path is empty")
         }
         // NIST, the tails grid, the lm smoke fixture, the lm designs, the GLM fixtures (tassel-6#191), MLM (#196),
-        // FastAssociation (#244), then the external tools (#205): sites.tsv per fixture, PLINK 2 per GLM trait, and
-        // GCTA's output, its REML log, and GEMMA's output per MLM trait.
+        // FastAssociation (#244), p.adjust and lambda GC (#207), then the external tools (#205): sites.tsv per fixture,
+        // PLINK 2 per GLM trait, and GCTA's output, its REML log, and GEMMA's output per MLM trait.
         val toolFiles = (1 + 3) + (1 + 2) + (1 + 3 * 3) + (1 + 3 * 3)
-        assertEquals(11 * 2 + 1 + 4 + 9 * 4 + 8 + 6 + 2 + 1 + toolFiles, manifest.outputs.size)
+        assertEquals(11 * 2 + 1 + 4 + 9 * 4 + 8 + 6 + 2 + 1 + 4 + toolFiles, manifest.outputs.size)
     }
 
     @Test

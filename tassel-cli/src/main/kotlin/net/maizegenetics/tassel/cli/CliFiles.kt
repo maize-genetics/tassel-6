@@ -429,9 +429,11 @@ internal fun outputParts(
     )
     // The reports the run's `report` parameter asks for, named after TASSEL 5's data sets (glm_stats, mlm_effects, ...)
     // or the modern association.tsv. A report the kernel streamed to its own file (glm's saveToFile, mlm's outputFile,
-    // fast-association's writeToFile) is already written and is not among them (plan Q4, #209).
+    // fast-association's writeToFile) is already written and is not among them (plan Q4, #209). Each trait's lambda GC
+    // is a note (#207).
     is AssociationTable -> {
         result.files.forEach { CliLog.info("wrote $it") }
+        result.notes.forEach(CliLog::info)
         result.warnings.forEach(CliLog::warn)
         result.reportParts().map { report ->
             OutputPart(report.name, report.extension) { report.write(SinkAppendable(it)) }

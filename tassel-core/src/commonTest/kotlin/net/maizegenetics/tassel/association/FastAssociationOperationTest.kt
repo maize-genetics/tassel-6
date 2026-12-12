@@ -176,7 +176,7 @@ class FastAssociationOperationTest {
                 }
             }
             fastAssociation(input, unfiltered.copy(chunkRecords = chunkRecords), sink, workers = workers)
-            stream.finish(AnalysisProvenance(FAST_ASSOCIATION))
+            stream.finish(AnalysisProvenance(FAST_ASSOCIATION), testing = null)
             assertTrue(largest <= bound, "chunkRecords $chunkRecords, $workers workers: a chunk of $largest records")
             assertTrue(chunks > 1)
             assertEquals(PAIRS, rows)

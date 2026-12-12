@@ -11,6 +11,7 @@ import net.maizegenetics.tassel.filter.SiteFilter
 import net.maizegenetics.tassel.filter.filterSites
 import net.maizegenetics.tassel.genotype.GenotypeTable
 import net.maizegenetics.tassel.io.systemFileSystemAvailable
+import net.maizegenetics.tassel.stats.PValueCorrection
 import net.maizegenetics.tassel.stats.mixed.MixedModelInputs
 import net.maizegenetics.tassel.stats.mixed.NullModelOptions
 import net.maizegenetics.tassel.testing.SuspendLazy
@@ -64,8 +65,9 @@ class AssociationFilesTest {
     fun streamedGlmReportsAreTheInMemoryReports() = runTest(timeout = HEAVY) {
         val data = tutorialData(tutorial)
         val source = GenotypeMarkerSource.of(data.data)
-        // Small blocks, so every report is many chunks and the second and third traits go through spill files.
-        val options = GlmOptions(appendAddDom = true, blockSize = 200)
+        // Small blocks, so every report is many chunks and the second and third traits go through spill files. BH puts
+        // adjusted p-values in the modern statistics, which the stream fills in at the end (tassel-6#207).
+        val options = GlmOptions(appendAddDom = true, blockSize = 200, correction = PValueCorrection.bh)
         val parameters = mapOf("report" to "both", "appendAddDom" to "true")
         val memory = glmTable(data, source, options, parameters)
         val files = GlmFiles(path("sites"), path("alleles.TXT"), AssociationReport.both)
@@ -87,6 +89,8 @@ class AssociationFilesTest {
         )
         assertEquals(buildString { memory.writeModernEffects(this) }, read(path("alleles.tsv")))
         assertTrue(memory.size > 9000 && memory.effectCount > 0, "the tutorial is tested: ${memory.size} records")
+        assertTrue(memory.records.count { it.log10PAdjusted.isFinite() } > 9000, "BH adjusts the tutorial's tests")
+        assertEquals(3, memory.summary.inflation.size)
 
         // The table keeps the counts and the provenance, not the rows.
         assertEquals(0, streamed.size)
@@ -132,6 +136,7 @@ class AssociationFilesTest {
             compression = MlmCompression.Custom(2.0),
             maxP = 0.5,
             blockSize = 100,
+            correction = PValueCorrection.bonferroni,
         )
         val parameters = mapOf("report" to "both", "compression" to "Custom")
         val memory = mlmTable(data, kinship, source, options, parameters)
@@ -161,6 +166,7 @@ class AssociationFilesTest {
             assertEquals(buildString { phenotype.writeDelimited(this) }, read(path(names[5 + i])))
         }
         assertTrue(memory.size > 1000, "the tutorial is tested: ${memory.size} records")
+        assertTrue(memory.records.any { it.log10PAdjusted < 0.0 }, "Bonferroni adjusts the MLM tests")
 
         assertEquals(0, streamed.size)
         assertEquals(0, streamed.effectCount)

@@ -6,6 +6,7 @@ import net.maizegenetics.tassel.distance.KinshipValidation
 import net.maizegenetics.tassel.io.systemFileSystemAvailable
 import net.maizegenetics.tassel.ops.FileKind
 import net.maizegenetics.tassel.ops.operation
+import net.maizegenetics.tassel.stats.PValueCorrection
 import net.maizegenetics.tassel.stats.mixed.NullModelOptions
 
 /** TASSEL 5's `-mlmVarCompEst`: variance components from the null model once (P3D) or at every marker. */
@@ -91,6 +92,14 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
         legacy = "mlmMaxP",
         help = "Only markers with p <= maxP are reported; markers with no p are kept, as TASSEL 5 keeps them",
     )
+    val correction by enum(
+        PValueCorrection.none,
+        help = "Adjust each trait's p-values for the markers tested: bonferroni, or bh (Benjamini and Hochberg's " +
+            "false discovery rate), as R's p.adjust does, from log10 p so that p-values too small for a double keep " +
+            "their order. Each kind of test (genotype, additive, dominance) is adjusted on its own over every marker " +
+            "the trait was tested at, maxP or not. The values are in the modern report's p_adjusted and " +
+            "log10_p_adjusted columns (report = modern or both); TASSEL 5's reports have no place for them",
+    )
     val kinshipTolerance by double(
         default = KinshipValidation.DEFAULT_TOLERANCE,
         range = 0.0..1.0,
@@ -141,6 +150,7 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
                 MlmCompressionLevel.Custom -> MlmCompression.Custom(customCompression())
             },
             maxP = maxP(),
+            correction = correction(),
         )
         val parameters = values.toMap().mapNotNull { (name, value) -> value?.let { name to it.toString() } }.toMap()
         val files = outputFile()?.let { MlmFiles(it, report()) }

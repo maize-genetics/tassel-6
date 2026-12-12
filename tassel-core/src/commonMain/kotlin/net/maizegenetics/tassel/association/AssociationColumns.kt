@@ -23,6 +23,13 @@ internal class DoubleColumn {
 
     operator fun get(index: Int): Double = segments[index ushr COLUMN_SEGMENT_SHIFT][index and SEGMENT_MASK]
 
+    operator fun set(index: Int, value: Double) {
+        require(index in 0 until size) { "Cell $index of $size" }
+        segments[index ushr COLUMN_SEGMENT_SHIFT][index and SEGMENT_MASK] = value
+    }
+
+    fun toArray(): DoubleArray = DoubleArray(size) { get(it) }
+
     fun seal() {
         val used = size and SEGMENT_MASK
         if (used != 0) segments[segments.size - 1] = segments[segments.size - 1].copyOf(used)

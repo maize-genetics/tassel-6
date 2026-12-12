@@ -153,6 +153,16 @@ files = fast-association.tests.tsv holds one row per run, trait, and marker: chr
 command = Rscript /work/scripts/fast-association-fixtures.R /work/out/models /work/testdata
 oracle/models/fast-association.tests.tsv = rel 1e-10
 
+[r-p-adjust]
+description = R's p.adjust(p, "bonferroni") and p.adjust(p, "BH"), and lambda GC as qchisq(median(p), 1, lower.tail = FALSE) / qchisq(0.5, 1), for TASSEL 6's multiple-testing corrections (tassel-6#207); NA is an untested marker, which p.adjust leaves out of n and median leaves out
+inputs = families of p-values made in the script (seed 207, Mersenne-Twister): uniform, null mixed with strong signals, spread over 1e-300 to 1, ties with several p = 1, a single test, and untested markers; testdata/golden/glm-tutorial/mdp_traits.stats.full.txt, whose p column is adjusted trait by trait
+files = p-adjust.tsv and glm-tutorial.p-adjust.tsv hold each p with its Bonferroni and BH adjustments, p-adjust.lambda.tsv and glm-tutorial.lambda.tsv each family's or trait's tested count, median p, and lambda GC; every p made here is written with %.17g and reads back as the same double
+command = Rscript /work/scripts/p-adjust-fixtures.R /work/out/models /work/testdata
+oracle/models/p-adjust.tsv = rel 1e-12
+oracle/models/p-adjust.lambda.tsv = rel 1e-10
+oracle/models/glm-tutorial.p-adjust.tsv = rel 1e-8
+oracle/models/glm-tutorial.lambda.tsv = rel 1e-8
+
 [external-tools]
 description = PLINK 2, GCTA, and GEMMA, the reference implementations TASSEL 6's additive GLM, P3D MLM, and EachMarker MLM are checked against (tassel-6#205, plan decision Q8); x86-64 Linux release binaries, pinned by sha256, run under linux/amd64 (emulated on an arm64 host) with one thread and MKL's reproducible code path, so a run with --tools rewrites testdata/oracle/tools/ byte for byte
 platform = linux/amd64

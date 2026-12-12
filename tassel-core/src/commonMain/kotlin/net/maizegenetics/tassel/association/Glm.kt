@@ -6,6 +6,7 @@ import net.maizegenetics.tassel.math.DenseMatrix
 import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.ops.report
 import net.maizegenetics.tassel.position.Position
+import net.maizegenetics.tassel.stats.PValueCorrection
 import net.maizegenetics.tassel.stats.StudentTDistribution
 import net.maizegenetics.tassel.stats.fTestLog10PValue
 import net.maizegenetics.tassel.stats.fTestPValue
@@ -28,6 +29,8 @@ internal data class GlmOptions(
     val appendAddDom: Boolean = false,
     val maxP: Double = 1.0,
     val blockSize: Int = MarkerSource.DEFAULT_MARKER_BLOCK_SIZE,
+    /** The multiple-testing correction of each trait's p-values (tassel-6#207). */
+    val correction: PValueCorrection = PValueCorrection.none,
 ) {
     init {
         require(maxP in 0.0..1.0) { "maxP must be between 0 and 1: $maxP" }
@@ -193,9 +196,10 @@ internal suspend fun glmTable(
             permutations = nullDistribution != null,
             appendAddDom = options.appendAddDom,
             provenance = provenance,
+            correction = options.correction,
         )
     }
-    val collector = AssociationCollector(options.maxP, MaxPRule.Glm, data.traits, stream)
+    val collector = AssociationCollector(options.maxP, MaxPRule.Glm, data.traits, stream, options.correction)
     val sink = if (nullDistribution == null) collector else PermutationPSink(nullDistribution, collector)
     return collector.collect(
         scan = {

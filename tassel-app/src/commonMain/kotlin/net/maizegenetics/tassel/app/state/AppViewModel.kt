@@ -501,8 +501,10 @@ class AppViewModel internal constructor(
                 add("$source + $operationId", DatasetData.GenotypePhenotype(output))
                 return
             }
-            // Each warning already names the operation; the files are the reports a run streamed (tassel-6#209).
+            // Each warning and note (lambda GC, tassel-6#207) already names the operation; the files are the reports a
+            // run streamed (tassel-6#209).
             is AssociationTable -> {
+                output.notes.forEach(::logAppMessage)
                 output.warnings.forEach(::logAppMessage)
                 output.files.forEach { logAppMessage("$operationId wrote $it") }
             }
