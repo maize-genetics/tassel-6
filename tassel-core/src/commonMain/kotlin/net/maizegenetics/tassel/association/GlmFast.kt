@@ -145,7 +145,9 @@ internal suspend fun glm(
  * kept observations, so missing calls, aliased columns, and every encoding behave as in [glm]. The permuted response is the
  * shuffled residual alone, without TASSEL 5's fitted values added back: they lie in the base model's column space,
  * which the marker test projects out, so the p-values are the same. The statistic is the marker's omnibus test (the
- * first record of [glm]); a marker with no test degrees of freedom has no p and leaves the minimum alone.
+ * first record of [glm]); a marker with no test degrees of freedom has no p and leaves the minimum alone. The
+ * zero-residual rule ([GLM_ZERO_RESIDUAL]) is the observed fit's, on the observed trait's `Σy²`: a permuted fit the
+ * marker explains exactly has `p = 0`, and a trait the base model fits exactly has no p (tassel-6#253).
  *
  * Minimums are merged by the smallest value, which does not depend on the order or the number of workers, so any [workers]
  * gives the same distribution. Replicated taxa are refused: shuffling residuals is only exchangeable when each
@@ -398,6 +400,8 @@ private class Response(
     val residual: DoubleArray,
     /** The base model's sum of squares past the mean, summed in the order the reference sums `Q'y` where it can be. */
     val baseSs: Double,
+    /** `Σy²` of the response as given, not centered: the scale of [GLM_ZERO_RESIDUAL]. */
+    val squares: Double,
 )
 
 /**
@@ -443,8 +447,9 @@ private class QrBasis(val qr: HouseholderQr, override val rows: Int, override va
 
     /** Rotates the raw response [y], as the reference rotates `y` (not centered, so the sums repeat its order). */
     override fun response(y: DoubleArray): Response {
+        val squares = sumOfSquares(y, 0, rows)
         qr.applyQt(y)
-        return Response(y.copyOfRange(baseRank, rows), sumOfSquares(y, 1, baseRank))
+        return Response(y.copyOfRange(baseRank, rows), sumOfSquares(y, 1, baseRank), squares)
     }
 }
 
@@ -476,6 +481,7 @@ private class GramBasis(
 
     /** Centers [y] (one value per kept row) over the kept rows, and projects the base out of it. */
     override fun response(y: DoubleArray): Response {
+        val squares = sumOfSquares(y, 0, y.size)
         var sum = 0.0
         for (v in y) sum += v
         var mean = sum / y.size
@@ -485,7 +491,7 @@ private class GramBasis(
         for (i in y.indices) y[i] -= mean
         val baseSs = project(y, 0, DoubleArray(baseRank))
         // A base of rank 1 is the mean alone and explains nothing past it: zero, as the reference's empty sum is.
-        return Response(y, if (baseRank <= 1) 0.0 else baseSs)
+        return Response(y, if (baseRank <= 1) 0.0 else baseSs, squares)
     }
 
     /**
@@ -649,9 +655,10 @@ private class FactoredBlock(
 ) {
     /**
      * The fit of this block for [response]. The sums are taken in the reference's order: the base part, then the
-     * block's entries, then the error's, so with a [QrBasis] they repeat its `Q'y` sums.
+     * block's entries, then the error's, so with a [QrBasis] they repeat its `Q'y` sums. [squares] is the scale of
+     * [GLM_ZERO_RESIDUAL]: the response's own `Σy²`, or for a permuted response the observed trait's.
      */
-    fun fit(basis: Basis, response: Response): GlmBlockFit {
+    fun fit(basis: Basis, response: Response, squares: Double = response.squares): GlmBlockFit {
         val z = response.residual.copyOf()
         val qr = factored.qr
         qr?.applyQt(z)
@@ -683,7 +690,8 @@ private class FactoredBlock(
             }
             GlmEstimates(coefficients, standardErrors, errorDf)
         }
-        return GlmBlockFit(ss, k, error, errorDf, model, basis.baseRank - 1 + k, total, estimate)
+        // The base residual is all of the residual coordinates: the block's part and the error's.
+        return GlmBlockFit(ss, k, error, errorDf, model, basis.baseRank - 1 + k, total, squares, ss + error, estimate)
     }
 
     companion object {
@@ -768,13 +776,23 @@ private class GlmWorker(private val plan: GlmPlan, cacheDoubles: Long, private v
         val n = markerColumns.size
         val kept = markerColumns.observation
         val y = DoubleArray(n)
-        for (trait in group.traits) {
+        group.traits.forEachIndexed { slot, trait ->
             val drawn = checkNotNull(draws.traits[trait])
             val minimum = checkNotNull(minimumP)[trait]
+            // The zero-residual rule is the observed fit's: against the observed trait's Σy² over the kept rows. The
+            // permuted residuals of a trait the base fits exactly are rounding, so its fits are skipped as its records
+            // are failed (tassel-6#253).
+            val values = group.values[slot]
+            var squares = 0.0
+            for (i in 0 until n) {
+                val v = values.value(group.observations[kept[i]])
+                squares += v * v
+            }
             for (k in 0 until draws.permutations) {
                 val arrangement = drawn.arrangements[k]
                 for (i in 0 until n) y[i] = drawn.residuals[arrangement[kept[i]]]
-                val fit = block.fit(basis, basis.response(y))
+                val fit = block.fit(basis, basis.response(y), squares)
+                if (fit.baseFitsExactly) continue
                 val p = Fstat.pValue(fit.ss, fit.df, fit.errorSs, fit.errorDf)
                 if (p < minimum[k]) minimum[k] = p
             }

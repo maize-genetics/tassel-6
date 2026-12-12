@@ -23,7 +23,6 @@ import net.maizegenetics.tassel.phenotype.AttributeType
 import net.maizegenetics.tassel.phenotype.FactorAttribute
 import net.maizegenetics.tassel.phenotype.NumericAttribute
 import net.maizegenetics.tassel.stats.mixed.MixedModelFixtures
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -35,18 +34,20 @@ import kotlin.test.assertTrue
 class KnownDefectsValidationTest {
     private val eight = (0 until 8).map { "T$it" }
 
-    /** Class means of m0's classes AA, CC, AC are 1, 3, 2: the marker fits `exact` with no residual. */
+    /**
+     * Class means of m0's classes AA, CC, AC are 1, 3, 2.5: the marker's classes fit `exact` with no residual, and the
+     * heterozygote is not the homozygotes' midpoint, so the allele count alone does not.
+     */
     private val sites = listOf("AA AA CC CC AC AC AA CC", "AA CC AA CC AA CC AA CC")
-    private val exact = NumericAttribute("exact", AttributeType.data, floatArrayOf(1f, 1f, 3f, 3f, 2f, 2f, 1f, 3f))
+    private val exact = NumericAttribute("exact", AttributeType.data, floatArrayOf(1f, 1f, 3f, 3f, 2.5f, 2.5f, 1f, 3f))
     private val c = NumericAttribute("c", AttributeType.covariate, floatArrayOf(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f))
 
     /**
-     * tassel-6#253: a trait the fixed effects already fit exactly (here a constant trait and `2 + 3c`)
-     * has nothing left for a marker to explain, so no marker gets a p-value; today GLM tests rounding noise and reports,
-     * for the constant trait, `F = 0.57, p = 0.60`. MLM fails such a trait with its reason
-     * (`EdgeCaseValidationTest.aResponseTheFixedEffectsFitExactlyFailsTheMixedModelWithItsReason`).
+     * tassel-6#253 (fixed): a trait the fixed effects already fit exactly (here a constant trait and `2 + 3c`) has nothing
+     * left for a marker to explain, so no marker gets a p-value: every record is `Failed`, as MLM fails such a trait
+     * (`EdgeCaseValidationTest.aResponseTheFixedEffectsFitExactlyFailsTheMixedModelWithItsReason`). Before the fix GLM
+     * tested rounding noise and reported, for the constant trait, `F = 0.57, p = 0.60`.
      */
-    @Ignore // tassel-6#253
     @Test
     fun glmGivesNoPValueForATraitTheFixedEffectsFitExactly() = runTest {
         val pheno = phenotype(
@@ -69,11 +70,11 @@ class KnownDefectsValidationTest {
     }
 
     /**
-     * tassel-6#253: a marker whose classes fit the trait exactly leaves no residual. `Fstat.of` already
-     * says what that is, a perfect fit with `F = Infinity, p = 0`, but the residual sum of squares comes out as rounding
-     * noise, so today GLM reports `F = 6.8e31, p = 8.6e-64` (a number that depends on rounding) and a negative `dom_F`.
+     * tassel-6#253 (fixed): a marker whose classes fit the trait exactly leaves no residual, a perfect fit with
+     * `F = Infinity, p = 0`. Before the fix the residual sum of squares came out as rounding noise, so GLM reported a
+     * huge finite F whose value depended on rounding (`F = 6.8e31, p = 8.6e-64`) and, where the additive model fit
+     * exactly too, a negative `dom_F`.
      */
-    @Ignore // tassel-6#253
     @Test
     fun glmReportsAnExactMarkerFitAsAPerfectFit() = runTest {
         val data = data(genotypes(sites, eight), phenotype(eight, exact))

@@ -43,6 +43,24 @@ internal data class GlmOptions(
  */
 internal const val GLM_RANK_TOLERANCE = 3.1622776601683794E-7
 
+/**
+ * How small a GLM residual sum of squares must be, as a fraction of the sum of squares of the observations fitted
+ * (`Σy²`, not centered), to count as zero (tassel-6#253): `1e-13`, the square of [GLM_RANK_TOLERANCE]. So a response
+ * within [GLM_RANK_TOLERANCE] of the fixed effects' columns is fit by them exactly, as a column that close is aliased.
+ * The scale is the response's own size, which is what rounding is relative to: a constant trait's centered sum of
+ * squares is itself rounding, so it could not be the scale.
+ *
+ * TASSEL 5 has no such rule (its sweep tolerance only decides which columns are swept), so it reports rounding as an
+ * F statistic; this is an ADR-0029 departure that no TASSEL 5 golden reaches.
+ */
+internal const val GLM_ZERO_RESIDUAL = 1e-13
+
+/**
+ * The message of the `Failed` records of a trait the fixed effects fit exactly at a marker (tassel-6#253), as MLM fails
+ * such a trait (`NullModelFailure.ZeroResidualVariance`). It holds no number, so it is the same on every platform.
+ */
+internal const val GLM_EXACT_FIT = "the fixed effects fit the trait exactly"
+
 /** What a replicated GLM tests the marker against, named in the `message` of its records. */
 internal const val TAXA_WITHIN_MARKER = "error term: taxa within marker"
 
@@ -240,17 +258,32 @@ internal fun blockColumns(encoding: MarkerEncoding, block: GlmBlock, columns: Ma
 /**
  * One block's fit after the base model: its sequential sum of squares and degrees of freedom, the error term it is
  * tested against, the model and corrected total sums of squares, and (on first use) the block's own estimates.
+ *
+ * [squares] is `Σy²` of the observations fitted and [baseResidualSs] the residual sum of squares of the base model
+ * alone; with [GLM_ZERO_RESIDUAL] they decide whether the base model fits the response exactly ([baseFitsExactly]) and
+ * whether the error term is zero (tassel-6#253).
  */
 internal class GlmBlockFit(
     val ss: Double,
     val df: Int,
-    val errorSs: Double,
+    errorSs: Double,
     val errorDf: Int,
     val modelSs: Double,
     val modelDf: Int,
     val totalSs: Double,
+    squares: Double,
+    baseResidualSs: Double,
     estimate: () -> GlmEstimates,
 ) {
+    /** A sum of squares at most this is rounding: [GLM_ZERO_RESIDUAL] `Σy²`. */
+    val zero: Double = GLM_ZERO_RESIDUAL * squares
+
+    /** Whether the base model fits the response exactly, so nothing is left for a marker to explain. */
+    val baseFitsExactly: Boolean = baseResidualSs <= zero
+
+    /** The error sum of squares, `0` when it is at most [zero]: then the model fits exactly, a perfect fit. */
+    val errorSs: Double = if (errorSs <= zero) 0.0 else errorSs
+
     /** Only the marker block's are reported, so they are computed when asked for. */
     val estimates: GlmEstimates by lazy(LazyThreadSafetyMode.NONE, estimate)
 }
@@ -295,6 +328,12 @@ internal class GlmRecords(private val options: GlmOptions) {
      * A marker with nothing to test, because none of its columns is estimable after the fixed effects or because no
      * error degree of freedom is left, keeps the statistics TASSEL 5 reports for it (marker df 0, or error df 0, and
      * `NaN` statistics) but every one of its records is `Skipped(NotEstimable)` (ADR-0027), as MLM records it.
+     *
+     * When the base model fits the trait exactly over the marker's observations ([GlmBlockFit.baseFitsExactly]), what
+     * is left for the marker is rounding, so no record of the marker is tested: each is `Failed` with [GLM_EXACT_FIT],
+     * as MLM fails such a trait, whatever skip it would otherwise have. The records keep their degrees of freedom and
+     * the model's mean square, so TASSEL 5's compatible report keeps their rows, but every statistic computed from the
+     * residual (`F`, `p`, `log10 p`, marker `R²`, marker and error mean squares) is `NaN` (tassel-6#253).
      */
     fun tested(
         id: GlmMarkerId,
@@ -313,12 +352,39 @@ internal class GlmRecords(private val options: GlmOptions) {
             else -> null
         }
         val context = Context(id, columns, taxa, message, marker, fits, skip)
+        val first = records.size
         when (encoding) {
             MarkerEncoding.genotype -> genotype(context, records, effects)
             MarkerEncoding.dosage -> dosage(context, records, effects)
             MarkerEncoding.additive -> additive(context, records)
             MarkerEncoding.additiveDominance -> additiveDominance(context, records)
         }
+        if (marker.baseFitsExactly) {
+            for (i in first until records.size) records[i] = records[i].fitExactly()
+        }
+    }
+
+    private fun AssociationRecord.fitExactly(): AssociationRecord = copy(
+        status = AssociationStatus.Failed,
+        skipReason = null,
+        message = GLM_EXACT_FIT,
+        statistic = Double.NaN,
+        p = Double.NaN,
+        log10P = Double.NaN,
+        rSquared = Double.NaN,
+        markerMeanSquare = Double.NaN,
+        errorMeanSquare = Double.NaN,
+    )
+
+    /**
+     * The dominance test: what the full model adds to the additive one, against the full model's error. When the full
+     * model fits exactly, an addition of at most [GlmBlockFit.zero] is none: there is nothing to test (`NaN`), rather
+     * than rounding over a zero error.
+     */
+    private fun dominance(full: GlmBlockFit, additive: GlmBlockFit): Fstat {
+        val ss = full.ss - additive.ss
+        if (full.errorSs == 0.0 && ss <= full.zero) return Fstat.NONE
+        return Fstat.of(ss, full.df - additive.df, full.errorSs, full.errorDf)
     }
 
     private class Context(
@@ -353,7 +419,7 @@ internal class GlmRecords(private val options: GlmOptions) {
             additive = c.fits.fit(GlmBlock.Additive)
             // TASSEL 5 turns a non-finite add or dom statistic, and its p-value, into NaN.
             addTest = additive.test().strict()
-            domTest = Fstat.of(full.ss - additive.ss, full.df - additive.df, full.errorSs, full.errorDf).strict()
+            domTest = dominance(full, additive).strict()
         }
 
         var addEffect = Double.NaN
@@ -531,7 +597,7 @@ internal class GlmRecords(private val options: GlmOptions) {
             true,
         )
         records += encodedRecord(c, additive, additive.test(), AssociationTestKind.Additive, full, 0, labels[0], true)
-        val domTest = Fstat.of(full.ss - additive.ss, full.df - additive.df, full.errorSs, full.errorDf)
+        val domTest = dominance(full, additive)
         records += encodedRecord(c, full, domTest, AssociationTestKind.Dominance, full, 1, labels[1], true)
             .copy(numeratorDf = (full.df - additive.df).toDouble(), comparisonAllele = "")
     }
@@ -735,6 +801,7 @@ internal class ReferenceGlm(private val data: AssociationData, private val optio
                 fit.residualDf,
             )
         }
+        val squares = sumOfSquares(base.response, n)
         if (taxonOf == null) {
             val sums = SequentialSums(withBlock)
             val r0 = sums.rankThrough(p0)
@@ -747,6 +814,8 @@ internal class ReferenceGlm(private val data: AssociationData, private val optio
                 sums.ss(1, sums.rank),
                 sums.rank - 1,
                 sums.ss(1, n),
+                squares,
+                sums.ss(r0, n),
                 estimate,
             )
         }
@@ -763,8 +832,16 @@ internal class ReferenceGlm(private val data: AssociationData, private val optio
             sums.ss(1, r2),
             r2 - 1,
             sums.ss(1, n),
+            squares,
+            sums.ss(r0, n),
             estimate,
         )
+    }
+
+    private fun sumOfSquares(values: DoubleArray, count: Int): Double {
+        var sum = 0.0
+        for (i in 0 until count) sum += values[i] * values[i]
+        return sum
     }
 
     /** `base` with [columns] appended as one term. Each array holds at least `base.rows` values. */
