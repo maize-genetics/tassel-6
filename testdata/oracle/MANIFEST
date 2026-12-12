@@ -7,6 +7,9 @@
 # testdata/golden/MANIFEST: exact | rel X | abs X, optionally followed by up-to-sign or
 # rows-unordered. Tolerances are starting points for the port to meet, set per file here,
 # never in test code. 'command' may repeat. Tool versions and image digests are recorded.
+# In a [tools-*] section a tool output's tolerance is on log10 of its p value, column.<tool>.<column>
+# gives each other column compared, and mismatch.<kind>.<class> explains each way TASSEL 6 and the
+# tool differ; a test uses every note of the kinds it compares and nothing that is not noted.
 
 [tools]
 platform = linux/arm64
@@ -149,3 +152,153 @@ inputs = testdata/association/ (mdp_genotype_chr9_10_nomissing.hmp.txt, glm_synt
 files = fast-association.tests.tsv holds one row per run, trait, and marker: chromosome, position, observations, missing calls, called alleles, error df, partial r2, F, p, and log10 p; a marker with no variation outside the base model has no row
 command = Rscript /work/scripts/fast-association-fixtures.R /work/out/models /work/testdata
 oracle/models/fast-association.tests.tsv = rel 1e-10
+
+[external-tools]
+description = PLINK 2, GCTA, and GEMMA, the reference implementations TASSEL 6's additive GLM, P3D MLM, and EachMarker MLM are checked against (tassel-6#205, plan decision Q8); x86-64 Linux release binaries, pinned by sha256, run under linux/amd64 (emulated on an arm64 host) with one thread and MKL's reproducible code path, so a run with --tools rewrites testdata/oracle/tools/ byte for byte
+platform = linux/amd64
+image = python@sha256:8859bd6ca943079262c27e38b7119cdacede77c463139a15651dd340087a6cc9
+image_tag = python:3.12.8-slim, by its linux/amd64 manifest; Python is not used
+environment = MKL_CBWR=COMPATIBLE OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+plink2_url = https://github.com/chrchang/plink-ng/releases/download/v2.0.0-b.1.6/plink2_linux_x86_64.zip
+plink2_sha256 = 49de9a7976df188323a4219d94d9857550364de96abf6fba4cab36449b340d8a
+plink2_version = PLINK v2.0.0-b.1.6LM 64-bit Intel (8 Dec 2026)
+gcta_url = https://github.com/jianyangqt/gcta/releases/download/v1.94.1/gcta-1.94.1-linux-x86_64-static
+gcta_sha256 = dbb2b5e5d51e278328ff297a403d3dd8ee5f5280f0b6d3d8db74b3e7fead7b49
+gcta_version = GCTA version v1.94.1 Linux
+gemma_url = https://github.com/genetics-statistics/GEMMA/releases/download/v0.98.5/gemma-0.98.5-linux-static-AMD64.gz
+gemma_sha256 = bd4abd32433a660f7dda929e703f7f5d4fcbfc7c9330b66e287fb53013feb59d (of the .gz)
+gemma_version = GEMMA 0.98.5 (2021-08-25)
+converter = python /work/scripts/tool-inputs.py /work/testdata /work/run/in, in python_image under linux/arm64: the tools' inputs from testdata/ with the same taxa, the same 32-bit float values TASSEL reads, NA for TASSEL's missing values, biallelic sites only, and A1 (column 5 of the .bim) the allele with fewer copies among the fixture's taxa; see its docstring
+alleles = PLINK 2's A1, GCTA's A1, and GEMMA's allele1 are the .bim's A1; TASSEL 6's effect allele is its minor allele among a trait's observations, so effects are compared after aligning the allele by name, and allele counts are converted
+printed = a tool prints a number to printed_digits.<tool> significant digits (GEMMA's af and GCTA's REML log to a fixed number of decimals), so it stands for the interval of half a unit in its last digit around it; a tolerance bounds TASSEL 6's distance from that interval, and from log10 of the interval for a p value
+printed_digits.plink2 = 6
+printed_digits.gcta = 6
+printed_digits.gemma = 7
+
+[tools-glm-tutorial]
+description = TASSEL 6's additive GLM against PLINK 2 --glm on the tutorial chr9-10 genotypes, missing calls included, with the Q1 and Q2 covariates
+tassel = glmTable with GlmOptions(marker = MarkerOptions(encoding = additive)), covariates Q1 and Q2
+inputs = testdata/tutorial/ (mdp_genotype_chr9_10.hmp.txt, mdp_traits.txt, mdp_population_structure.txt Q1 and Q2)
+traits = EarHT dpoll EarDia
+command = python /work/scripts/tool-inputs.py /work/testdata /work/run/in
+command = plink2 --bfile in/glm-tutorial/geno --pheno in/glm-tutorial/pheno.txt --covar in/glm-tutorial/covar.txt --glm omit-ref hide-covar cols=chrom,pos,ref,alt,a1count,totallele,a1freq,nobs,beta,se,tz,p,err --threads 1 --out out/glm-tutorial/plink2
+files = sites.tsv lists every site with what tool-inputs.py did with it (kept, monomorphic, multiallelic, missing-calls) and its A1 and A2; plink2.<trait>.glm.linear is PLINK 2's output as written
+identical = the model trait = mean + Q1 + Q2 + x by least squares; the taxa of each test (one missing the call, the trait, or a covariate is left out, as in TASSEL); x is the count of one allele; OBS_CT, A1_CT, and ALLELE_CT are TASSEL's observations and allele counts; PLINK 2's t with n - p df is TASSEL's F with 1 and n - p df, so p is the same
+differs = PLINK 2 prints 6 significant digits; BETA and T_STAT change sign where TASSEL's effect allele is not A1
+mismatch.plink2.printed-digits = PLINK 2 prints every --glm number to 6 significant digits (dtoa_g in plink2_glm_linear.cc, with no option for more), so P is known only to half a unit in its sixth digit, as much as 2.2e-6 in log10 p; TASSEL 6 is compared with the interval P stands for; 61 of the 1169 tests are more than 1e-6 from log10 of the printed P, and none is more than 1.7e-8 outside its interval (when the fixture was made)
+mismatch.plink2.const-omitted-allele = a site with two alleles among the fixture's taxa has one among a trait's observations: PLINK 2 reports CONST_OMITTED_ALLELE and no statistics, TASSEL 6 skips it as Monomorphic
+mismatch.sites.monomorphic = a site with one allele among the fixture's taxa has no tool row (a .bed site holds two alleles); TASSEL 6 skips it as Monomorphic
+column.plink2.OBS_CT = exact
+column.plink2.A1_CT = exact
+column.plink2.ALLELE_CT = exact
+column.plink2.A1_FREQ = rel 1e-9
+column.plink2.BETA = rel 1e-9
+column.plink2.SE = rel 1e-9
+column.plink2.T_STAT = rel 1e-9
+oracle/tools/glm-tutorial/sites.tsv = exact
+oracle/tools/glm-tutorial/plink2.EarHT.glm.linear = abs 1e-6
+oracle/tools/glm-tutorial/plink2.dpoll.glm.linear = abs 1e-6
+oracle/tools/glm-tutorial/plink2.EarDia.glm.linear = abs 1e-6
+
+[tools-glm-synthetic]
+description = TASSEL 6's additive GLM against PLINK 2 --glm on the synthetic genotypes (an indel, rare alleles, missing calls) with the grp factor and the c1 and c2 covariates
+tassel = glmTable with GlmOptions(marker = MarkerOptions(encoding = additive)), every attribute of the phenotype file
+inputs = testdata/association/ (glm_synthetic.hmp.txt, glm_synthetic_traits.txt)
+traits = y1 y2
+command = python /work/scripts/tool-inputs.py /work/testdata /work/run/in
+command = plink2 --bfile in/glm-synthetic/geno --pheno in/glm-synthetic/pheno.txt --covar in/glm-synthetic/covar.txt --glm omit-ref hide-covar cols=chrom,pos,ref,alt,a1count,totallele,a1freq,nobs,beta,se,tz,p,err --threads 1 --out out/glm-synthetic/plink2
+files = sites.tsv lists every site with what tool-inputs.py did with it (kept, monomorphic, multiallelic, missing-calls) and its A1 and A2; plink2.<trait>.glm.linear is PLINK 2's output as written
+identical = the model trait = mean + grp + c1 + c2 + x by least squares, grp a categorical covariate in PLINK 2 (an indicator per level but the first) and a factor in TASSEL 6, the same column space; the taxa of each test (one missing the call, the trait, or a covariate is left out, as in TASSEL); x is the count of one allele; OBS_CT, A1_CT, and ALLELE_CT are TASSEL's observations and allele counts; PLINK 2's t with n - p df is TASSEL's F with 1 and n - p df, so p is the same
+differs = PLINK 2 prints 6 significant digits; BETA and T_STAT change sign where TASSEL's effect allele is not A1
+mismatch.plink2.printed-digits = PLINK 2 prints every --glm number to 6 significant digits (dtoa_g in plink2_glm_linear.cc, with no option for more), so P is known only to half a unit in its sixth digit, as much as 2.2e-6 in log10 p; TASSEL 6 is compared with the interval P stands for; every test is within 1e-6 of log10 of the printed P (when the fixture was made)
+mismatch.sites.monomorphic = a site with one allele among the fixture's taxa has no tool row (a .bed site holds two alleles); TASSEL 6 skips it as Monomorphic
+mismatch.sites.multiallelic = a site with three alleles among the fixture's taxa has no tool row; TASSEL 6 skips it as Multiallelic (additive coding counts one of two alleles)
+column.plink2.OBS_CT = exact
+column.plink2.A1_CT = exact
+column.plink2.ALLELE_CT = exact
+column.plink2.A1_FREQ = rel 1e-9
+column.plink2.BETA = rel 1e-9
+column.plink2.SE = rel 1e-9
+column.plink2.T_STAT = rel 1e-9
+oracle/tools/glm-synthetic/sites.tsv = exact
+oracle/tools/glm-synthetic/plink2.y1.glm.linear = abs 1e-6
+oracle/tools/glm-synthetic/plink2.y2.glm.linear = abs 1e-6
+
+[tools-mlm-tutorial]
+description = TASSEL 6's P3D MLM against GCTA --mlma and its EachMarker MLM against GEMMA -lmm 1 on the tutorial chr9-10 genotypes without missing calls, with the Q1 and Q2 covariates and the centered IBS kinship
+tassel = mlmTable with MlmOptions(marker = MarkerOptions(encoding = additive, classOrder = Mlm), varianceEstimation = P3d for GCTA or EachMarker for GEMMA), covariates Q1 and Q2
+inputs = testdata/association/mdp_genotype_chr9_10_nomissing.hmp.txt, testdata/tutorial/ (mdp_traits.txt, mdp_population_structure.txt Q1 and Q2), testdata/golden/kinship/centered_ibs.txt
+traits = EarHT dpoll EarDia
+command = python /work/scripts/tool-inputs.py /work/testdata /work/run/in
+command = gcta --bfile in/mlm-tutorial/geno --grm in/mlm-tutorial/kinship --pheno in/mlm-tutorial/gcta.pheno.txt --mpheno 1 --qcovar in/mlm-tutorial/gcta.qcovar.txt --mlma --mlma-no-preadj-covar --thread-num 1 --out out/mlm-tutorial/gcta.EarHT
+command = gemma -bfile in/mlm-tutorial/gemma -k in/mlm-tutorial/gemma.kinship.txt -c in/mlm-tutorial/gemma.covar.txt -n 1 -lmm 1 -maf 0 -outdir out/mlm-tutorial -o gemma.EarHT
+command = gcta --bfile in/mlm-tutorial/geno --grm in/mlm-tutorial/kinship --pheno in/mlm-tutorial/gcta.pheno.txt --mpheno 2 --qcovar in/mlm-tutorial/gcta.qcovar.txt --mlma --mlma-no-preadj-covar --thread-num 1 --out out/mlm-tutorial/gcta.dpoll
+command = gemma -bfile in/mlm-tutorial/gemma -k in/mlm-tutorial/gemma.kinship.txt -c in/mlm-tutorial/gemma.covar.txt -n 2 -lmm 1 -maf 0 -outdir out/mlm-tutorial -o gemma.dpoll
+command = gcta --bfile in/mlm-tutorial/geno --grm in/mlm-tutorial/kinship --pheno in/mlm-tutorial/gcta.pheno.txt --mpheno 3 --qcovar in/mlm-tutorial/gcta.qcovar.txt --mlma --mlma-no-preadj-covar --thread-num 1 --out out/mlm-tutorial/gcta.EarDia
+command = gemma -bfile in/mlm-tutorial/gemma -k in/mlm-tutorial/gemma.kinship.txt -c in/mlm-tutorial/gemma.covar.txt -n 3 -lmm 1 -maf 0 -outdir out/mlm-tutorial -o gemma.EarDia
+files = sites.tsv lists every site with what tool-inputs.py did with it and its A1 and A2; gcta.<trait>.mlma and gemma.<trait>.assoc.txt are the tools' output as written; gcta.<trait>.reml.txt is the REML part of GCTA's log, from 'Performing  REML analysis' to 'Log-likelihood ratio converged.', whose last iteration holds the variance components of GCTA's tests
+identical = the fixed effects mean + Q1 + Q2 + x; V = Vg K + Ve I over the taxa with the trait and every covariate, K the kinship as TASSEL stores it (32-bit floats; GCTA's .grm.bin holds the same floats); the fixed effects fitted jointly by generalized least squares (GCTA's --mlma-no-preadj-covar: by default it adjusts the trait for the covariates first); REML once per trait for GCTA and P3D, at every marker for GEMMA and EachMarker, delta = Ve/Vg on [1e-5, 1e5] in TASSEL and lambda = Vg/Ve on [1e-5, 1e5] in GEMMA; GEMMA's p_wald is TASSEL's F test with 1 and n - q - 1 df; Freq and af are the A1 frequency among the trait's taxa
+differs = GCTA tests in 32-bit floats and by chi-square; GCTA's AI-REML and GEMMA's lambda search stop at their own tolerances; the effect changes sign where TASSEL's effect allele is not A1
+mismatch.gcta.single-precision = GCTA computes the marker tests in 32-bit floats (mlma_calcu_stat_covar in main/mlm_assoc.cpp holds V^-1, X, and y as floats and multiplies them with sgemm and sgemv): b differs from TASSEL 6's by up to 4.3e-4 of se and se by up to 2.1e-5 relative on the tutorial data, against 1.2e-5 of se for y_mid on the 38 synthetic taxa (when the fixtures were made); the error grows with n
+mismatch.gcta.chi-square = GCTA's p is chi-square with 1 df of (b/se)^2, TASSEL 6's is F with 1 and n - q - 1 df; TASSEL 6's F is referred to chi-square(1) to compare them (the two tests' log10 p differ by up to 0.04 on the tutorial data)
+mismatch.gcta.reml-convergence = GCTA's AI-REML stops once the squared change of the components is under 1e-8 of their squared norm and logL changes by under 1e-4 (main/est_hsq.cpp), so its components are known to about 1e-4 relative, and its log prints them to 5 decimals; they agree with TASSEL 6's null model to 3.1e-5 (when the fixtures were made)
+mismatch.gemma.lambda-search = GEMMA's Newton search for lambda stops on a step under 1e-5 relative (gsl_root_test_delta in CalcLambda, src/lmm.cpp); l_remle differs from TASSEL 6's Vg/Ve by up to 1.01e-5 relative, and an independent base-R REML fit at the three worst markers was within 1.6e-6 of TASSEL 6 and 1.0e-5 of GEMMA (when the fixture was made)
+mismatch.sites.monomorphic = a site with one allele among the fixture's taxa has no tool row (a .bed site holds two alleles); TASSEL 6 skips it as Monomorphic
+column.gcta.Freq = rel 1e-9
+column.gcta.b = abs 1e-3
+column.gcta.se = rel 1e-4
+column.gemma.af = rel 1e-9
+column.gemma.beta = abs 1e-5
+column.gemma.se = rel 1e-5
+column.gemma.l_remle = rel 5e-5
+oracle/tools/mlm-tutorial/sites.tsv = exact
+oracle/tools/mlm-tutorial/gcta.EarHT.mlma = abs 1e-3
+oracle/tools/mlm-tutorial/gcta.EarHT.reml.txt = rel 1e-4
+oracle/tools/mlm-tutorial/gemma.EarHT.assoc.txt = abs 1e-5
+oracle/tools/mlm-tutorial/gcta.dpoll.mlma = abs 1e-3
+oracle/tools/mlm-tutorial/gcta.dpoll.reml.txt = rel 1e-4
+oracle/tools/mlm-tutorial/gemma.dpoll.assoc.txt = abs 1e-5
+oracle/tools/mlm-tutorial/gcta.EarDia.mlma = abs 1e-3
+oracle/tools/mlm-tutorial/gcta.EarDia.reml.txt = rel 1e-4
+oracle/tools/mlm-tutorial/gemma.EarDia.assoc.txt = abs 1e-5
+
+[tools-mlm-synthetic]
+description = TASSEL 6's P3D MLM against GCTA --mlma and its EachMarker MLM against GEMMA -lmm 1 on the synthetic genotypes, kinship, and traits: y_upper's REML optimum is at TASSEL's upper delta bound, y_lower's at its lower bound, and y_mid's inside
+tassel = mlmTable with MlmOptions(marker = MarkerOptions(encoding = additive, classOrder = Mlm), varianceEstimation = P3d for GCTA or EachMarker for GEMMA), covariate c1
+inputs = testdata/association/ (glm_synthetic.hmp.txt, mlm_synthetic_traits.txt, mlm_synthetic_kinship.txt)
+traits = y_upper y_lower y_mid
+command = python /work/scripts/tool-inputs.py /work/testdata /work/run/in
+command = gcta --bfile in/mlm-synthetic/geno --grm in/mlm-synthetic/kinship --pheno in/mlm-synthetic/gcta.pheno.txt --mpheno 1 --qcovar in/mlm-synthetic/gcta.qcovar.txt --mlma --mlma-no-preadj-covar --thread-num 1 --out out/mlm-synthetic/gcta.y_upper
+command = gemma -bfile in/mlm-synthetic/gemma -k in/mlm-synthetic/gemma.kinship.txt -c in/mlm-synthetic/gemma.covar.txt -n 1 -lmm 1 -maf 0 -outdir out/mlm-synthetic -o gemma.y_upper
+command = gcta --bfile in/mlm-synthetic/geno --grm in/mlm-synthetic/kinship --pheno in/mlm-synthetic/gcta.pheno.txt --mpheno 2 --qcovar in/mlm-synthetic/gcta.qcovar.txt --mlma --mlma-no-preadj-covar --thread-num 1 --out out/mlm-synthetic/gcta.y_lower
+command = gemma -bfile in/mlm-synthetic/gemma -k in/mlm-synthetic/gemma.kinship.txt -c in/mlm-synthetic/gemma.covar.txt -n 2 -lmm 1 -maf 0 -outdir out/mlm-synthetic -o gemma.y_lower
+command = gcta --bfile in/mlm-synthetic/geno --grm in/mlm-synthetic/kinship --pheno in/mlm-synthetic/gcta.pheno.txt --mpheno 3 --qcovar in/mlm-synthetic/gcta.qcovar.txt --mlma --mlma-no-preadj-covar --thread-num 1 --out out/mlm-synthetic/gcta.y_mid
+command = gemma -bfile in/mlm-synthetic/gemma -k in/mlm-synthetic/gemma.kinship.txt -c in/mlm-synthetic/gemma.covar.txt -n 3 -lmm 1 -maf 0 -outdir out/mlm-synthetic -o gemma.y_mid
+files = sites.tsv lists every site with what tool-inputs.py did with it and its A1 and A2; gcta.<trait>.mlma and gemma.<trait>.assoc.txt are the tools' output as written; gcta.<trait>.reml.txt is the REML part of GCTA's log, from 'Performing  REML analysis' to 'Log-likelihood ratio converged.', whose last iteration holds the variance components of GCTA's tests
+identical = the fixed effects mean + c1 + x; V = Vg K + Ve I over the taxa with the trait and every covariate, K the kinship as TASSEL stores it (32-bit floats; GCTA's .grm.bin holds the same floats); the fixed effects fitted jointly by generalized least squares (GCTA's --mlma-no-preadj-covar: by default it adjusts the trait for the covariates first); REML once per trait for GCTA and P3D, at every marker for GEMMA and EachMarker, delta = Ve/Vg on [1e-5, 1e5] in TASSEL and lambda = Vg/Ve on [1e-5, 1e5] in GEMMA; GEMMA's p_wald is TASSEL's F test with 1 and n - q - 1 df; Freq and af are the A1 frequency among the trait's taxa; at a bound GEMMA and TASSEL 6 stop at the same value
+differs = GCTA tests in 32-bit floats and by chi-square; GCTA's AI-REML and GEMMA's lambda search stop at their own tolerances; the effect changes sign where TASSEL's effect allele is not A1; at a bound GCTA's null model is another point (mismatch.gcta.constraint)
+mismatch.gcta.single-precision = GCTA computes the marker tests in 32-bit floats (mlma_calcu_stat_covar in main/mlm_assoc.cpp holds V^-1, X, and y as floats and multiplies them with sgemm and sgemv): b differs from TASSEL 6's by up to 4.3e-4 of se and se by up to 2.1e-5 relative on the tutorial data, against 1.2e-5 of se for y_mid on the 38 synthetic taxa (when the fixtures were made); the error grows with n
+mismatch.gcta.chi-square = GCTA's p is chi-square with 1 df of (b/se)^2, TASSEL 6's is F with 1 and n - q - 1 df; TASSEL 6's F is referred to chi-square(1) to compare them (the two tests' log10 p differ by up to 0.04 on the tutorial data)
+mismatch.gcta.reml-convergence = GCTA's AI-REML stops once the squared change of the components is under 1e-8 of their squared norm and logL changes by under 1e-4 (main/est_hsq.cpp), so its components are known to about 1e-4 relative, and its log prints them to 5 decimals; they agree with TASSEL 6's null model to 3.1e-5 (when the fixtures were made)
+mismatch.gcta.constraint = where TASSEL 6 holds delta at a bound (boundary-high for y_upper, boundary-low for y_lower), GCTA's AI-REML drives Vg (y_upper) or Ve (y_lower) negative and constrain_varcmp (main/est_hsq.cpp) sets it to 1e-6 of var(y) and takes the difference out of the other component; that fixed point is not the REML maximum on the boundary: the free component is 2.60982 for y_upper's Ve and 8.75593 for y_lower's Vg, where TASSEL 6 and the base-R fits in oracle/models/mlm-null.tsv have 2.607877 and 8.532757. b does not depend on the scale of V and is compared as it is; se grows with the square root of the free component, so with r = GCTA's free component / TASSEL 6's, TASSEL 6's se is multiplied by sqrt(r) and its F divided by r before the comparison
+mismatch.gemma.lambda-search = GEMMA's Newton search for lambda stops on a step under 1e-5 relative (gsl_root_test_delta in CalcLambda, src/lmm.cpp); l_remle differs from TASSEL 6's Vg/Ve by up to 1.01e-5 relative, and an independent base-R REML fit at the three worst markers was within 1.6e-6 of TASSEL 6 and 1.0e-5 of GEMMA (when the fixture was made)
+mismatch.sites.monomorphic = a site with one allele among the fixture's taxa has no tool row (a .bed site holds two alleles); TASSEL 6 skips it as Monomorphic
+mismatch.sites.multiallelic = a site with three alleles among the fixture's taxa has no tool row; TASSEL 6 skips it as Multiallelic (additive coding counts one of two alleles)
+mismatch.sites.missing-calls = missing_calls and mostly_missing have taxa without a call; GCTA and GEMMA give a missing call the mean dosage where TASSEL 6 leaves the taxon out of that marker's test, so tool-inputs.py leaves the sites out: TASSEL 6 tests them, and they have no tool row
+column.gcta.Freq = rel 1e-9
+column.gcta.b = abs 1e-3
+column.gcta.se = rel 1e-4
+column.gemma.af = rel 1e-9
+column.gemma.beta = abs 1e-5
+column.gemma.se = rel 1e-5
+column.gemma.l_remle = rel 5e-5
+oracle/tools/mlm-synthetic/sites.tsv = exact
+oracle/tools/mlm-synthetic/gcta.y_upper.mlma = abs 1e-3
+oracle/tools/mlm-synthetic/gcta.y_upper.reml.txt = rel 1e-4
+oracle/tools/mlm-synthetic/gemma.y_upper.assoc.txt = abs 1e-5
+oracle/tools/mlm-synthetic/gcta.y_lower.mlma = abs 1e-3
+oracle/tools/mlm-synthetic/gcta.y_lower.reml.txt = rel 1e-4
+oracle/tools/mlm-synthetic/gemma.y_lower.assoc.txt = abs 1e-5
+oracle/tools/mlm-synthetic/gcta.y_mid.mlma = abs 1e-3
+oracle/tools/mlm-synthetic/gcta.y_mid.reml.txt = rel 1e-4
+oracle/tools/mlm-synthetic/gemma.y_mid.assoc.txt = abs 1e-5
