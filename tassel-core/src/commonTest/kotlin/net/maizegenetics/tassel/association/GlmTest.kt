@@ -171,8 +171,10 @@ class GlmTest {
 
     /**
      * A marker with nothing to test, because none of its columns is estimable after the fixed effects or no error df is
-     * left, is `Skipped(NotEstimable)` in every one of its records, under every encoding and in both kernels, and is
-     * counted as skipped (tassel-6#254). TASSEL 5's compatible report keeps its row, with marker df 0 or error df 0.
+     * left, is `Skipped(NotEstimable)` under every encoding and in both kernels, and is counted as skipped
+     * (tassel-6#254). So are its other tests, but `add_F` on the additive model's own error, which keeps an error df
+     * when the full model has none, is `Ok`. TASSEL 5's compatible report keeps the marker's row, with marker df 0 or
+     * error df 0.
      */
     @Test
     fun aMarkerWithNothingToTestIsNotEstimableUnderEveryEncoding() = runTest {
@@ -206,8 +208,11 @@ class GlmTest {
                     }
                     val table = glmTable(data, source, options, kernel = kernel)
                     val records = table.records.toList()
+                    // Three taxa: the additive model of the 2-df encodings keeps one error df, so add_F is a test.
+                    val addTested = name == "three" && encoding in twoDf
+                    assertEquals(if (encoding in twoDf) 3 else 1, records.size, where)
                     for (r in records) {
-                        if (notEstimable) {
+                        if (notEstimable && !(addTested && r.test == AssociationTestKind.Additive)) {
                             assertEquals(AssociationStatus.Skipped, r.status, "$where ${r.test}")
                             assertEquals(SkipReason.NotEstimable, r.skipReason, "$where ${r.test}")
                         } else {
@@ -215,9 +220,18 @@ class GlmTest {
                             assertTrue(r.p in 0.0..1.0, "$where ${r.test}: p ${r.p}")
                         }
                     }
-                    val skipped = if (notEstimable) mapOf(SkipReason.NotEstimable to records.size.toLong()) else mapOf()
-                    assertEquals(skipped, table.summary.skipped, where)
-                    assertEquals(if (notEstimable) 0L else records.size.toLong(), table.summary.tested, where)
+                    val tested = when {
+                        !notEstimable -> records.size.toLong()
+                        addTested -> 1L
+                        else -> 0L
+                    }
+                    val skipped = records.size - tested
+                    assertEquals(tested, table.summary.tested, where)
+                    assertEquals(
+                        if (skipped > 0) mapOf(SkipReason.NotEstimable to skipped) else mapOf(),
+                        table.summary.skipped,
+                        where,
+                    )
 
                     val report = buildString { table.writeGlmStatistics(this, layout) }.trim().lines()
                     assertEquals(2, report.size, "$where: TASSEL 5 writes the marker's row")
@@ -226,6 +240,7 @@ class GlmTest {
                         assertEquals("NaN", row["marker_F"], where)
                         assertEquals("NaN", row["p"], where)
                         assertEquals("0", row[if (name == "aliased") "marker_df" else "error_df"], where)
+                        if (addTested) assertTrue(row.getValue("add_p").toDouble() in 0.0..1.0, where)
                     }
                 }
             }
