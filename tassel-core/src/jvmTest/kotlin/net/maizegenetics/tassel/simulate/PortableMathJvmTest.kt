@@ -3,10 +3,11 @@ package net.maizegenetics.tassel.simulate
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
- * [PortableMath] against `java.lang.StrictMath`, which runs fdlibm, bit for bit: random doubles across the whole range,
- * the ranges the simulator uses, and the edges of fdlibm's branches.
+ * [PortableMath] against `java.lang.StrictMath`, which runs fdlibm, bit for bit (a NaN only as a NaN): random doubles
+ * across the whole range, the ranges the simulator uses, and the edges of fdlibm's branches.
  */
 class PortableMathJvmTest {
     private val random = Random(20261211)
@@ -39,7 +40,16 @@ class PortableMathJvmTest {
         inputs.forEach { assertSameBits(StrictMath.exp(it), PortableMath.exp(it), "exp($it)") }
     }
 
+    /**
+     * Every number bit for bit; a NaN only as a NaN. fdlibm makes the NaN of a negative logarithm as `(x - x) / 0`,
+     * whose sign and payload are the processor's (x86 sets the sign bit, ARM does not), while [PortableMath] returns
+     * [Double.NaN] on every target.
+     */
     private fun assertSameBits(expected: Double, actual: Double, what: String) {
+        if (expected.isNaN()) {
+            assertTrue(actual.isNaN(), "$what: StrictMath NaN, PortableMath $actual")
+            return
+        }
         assertEquals(expected.toRawBits(), actual.toRawBits(), "$what: StrictMath $expected, PortableMath $actual")
     }
 
