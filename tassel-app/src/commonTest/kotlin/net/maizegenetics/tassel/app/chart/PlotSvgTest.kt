@@ -44,6 +44,23 @@ class PlotSvgTest {
     }
 
     @Test
+    fun aQqExportWithoutALambdaHasNoLambdaCaption() = runTest {
+        // A fast-association run that kept only some tests has no lambda; the export says nothing rather than NaN.
+        val unknown = TraitPoints(
+            trait = points.trait,
+            chromosomes = points.chromosomes,
+            chromosome = points.chromosome,
+            position = points.position,
+            minusLog10P = points.minusLog10P,
+            marker = points.marker,
+        )
+        val svg = svg(PlotKind.QQ, unknown)
+        assertEquals(3, Regex("<circle ").findAll(svg).count())
+        assertFalse("λGC" in svg)
+        assertFalse("NaN" in svg)
+    }
+
+    @Test
     fun aRunFilteredByMaxPHasNoBonferroniLine() = runTest {
         val filtered = TraitPoints(
             trait = "EarHT",

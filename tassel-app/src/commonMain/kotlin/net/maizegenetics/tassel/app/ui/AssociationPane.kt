@@ -33,6 +33,8 @@ import net.maizegenetics.tassel.app.chart.TraitPoints
 import net.maizegenetics.tassel.app.chart.bonferroniLine
 import net.maizegenetics.tassel.app.chart.decimals
 import net.maizegenetics.tassel.app.chart.grouped
+import net.maizegenetics.tassel.app.chart.keptOnlyMessage
+import net.maizegenetics.tassel.app.chart.lambdaLabel
 import net.maizegenetics.tassel.app.chart.scientific
 import net.maizegenetics.tassel.app.state.AppEvent
 import net.maizegenetics.tassel.app.theme.PlotColors
@@ -45,7 +47,8 @@ private const val MANHATTAN_WEIGHT = 2.6f
 /**
  * An association result's Manhattan and QQ plots side by side, for one trait at a time (tassel-6#202): a trait menu
  * when the run had more than one, the marker count and Bonferroni threshold, lambda GC under the QQ plot, and a
- * button to save each plot as SVG.
+ * button to save each plot as SVG. lambda GC is the run's own over every tested marker when the core has it
+ * (tassel-6#207), so a run that kept only `p <= maxP` still shows it where the QQ plot would be.
  *
  * The points are read from the result after the first frame, so opening the tab shows the table and a placeholder
  * at once rather than waiting on the read.
@@ -93,22 +96,22 @@ internal fun AssociationPane(plots: AssociationPlots, onEvent: (AppEvent) -> Uni
             val plotModifier = Modifier.fillMaxHeight()
             when {
                 points == null -> Unit
-                points.size == 0 -> Message("No marker was tested for ${points.trait}.")
+                points.size == 0 && points.complete -> Message("No marker was tested for ${points.trait}.")
+                points.size == 0 -> Message(keptOnlyMessage(points))
                 else -> {
                     ManhattanPlot(points, colors, plotModifier.weight(MANHATTAN_WEIGHT))
                     Column(plotModifier.weight(1f)) {
                         if (points.complete) {
                             QqPlot(points, colors, Modifier.weight(1f).fillMaxWidth())
-                            Text(
-                                "λGC = ${decimals(points.genomicInflation, 3)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(start = 52.dp),
-                            )
+                            lambdaLabel(points)?.let { lambda ->
+                                Text(
+                                    lambda,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(start = 52.dp),
+                                )
+                            }
                         } else {
-                            Message(
-                                "The run kept only p ≤ ${scientific(points.maxP)}, so a QQ plot and lambda GC " +
-                                    "would describe the kept tests, not all of them.",
-                            )
+                            Message(keptOnlyMessage(points))
                         }
                     }
                 }

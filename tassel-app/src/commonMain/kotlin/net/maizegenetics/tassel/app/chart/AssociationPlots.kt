@@ -13,7 +13,10 @@ import kotlin.math.max
  * @property minusLog10P each point's `-log10 p`, the negated `log10 p` the result holds (ADR-0027).
  * @property marker the marker name of a point, looked up only for the point under the pointer.
  * @property maxP the run's `maxP`; below 1 the points are only the tests the run kept.
- * @property genomicInflation lambda GC from the core, NaN when the points are not every test.
+ * @property genomicInflation lambda GC over every marker the run tested, from the core
+ *   ([AssociationPlotPoints.genomicInflation]): a `glm` or `mlm` run's own (tassel-6#207), also when [maxP] kept only
+ *   some tests, or else that of the points. NaN when it is not known, as for a `fast-association` run that kept only
+ *   `p <= maxP`.
  */
 class TraitPoints(
     val trait: String,
@@ -48,6 +51,30 @@ class TraitPoints(
             genomicInflation = points.genomicInflation,
         )
     }
+}
+
+/**
+ * `λGC = 1.023`: [points]' lambda GC to three decimals, as the QQ plot's caption and its SVG export write it, or null
+ * when it is not known.
+ */
+fun lambdaLabel(points: TraitPoints): String? =
+    if (points.genomicInflation.isNaN()) null else "λGC = ${decimals(points.genomicInflation, 3)}"
+
+/**
+ * What stands where the QQ plot would be for a run that kept only `p <= maxP` ([TraitPoints.complete] is false): the
+ * kept points are not every test, so there is no QQ plot of them, but lambda GC over every tested marker is still
+ * there when the core has it, as for any `glm` or `mlm` run (tassel-6#207).
+ */
+fun keptOnlyMessage(points: TraitPoints): String {
+    val maxP = scientific(points.maxP)
+    val lambda = lambdaLabel(points)
+    val kept = when {
+        points.size == 0 -> "No test of ${points.trait} had p ≤ $maxP."
+        lambda == null ->
+            "The run kept only p ≤ $maxP, so a QQ plot and lambda GC would describe the kept tests, not all of them."
+        else -> "The run kept only p ≤ $maxP, so a QQ plot would describe the kept tests, not all of them."
+    }
+    return if (lambda == null) kept else "$kept Over every tested marker, $lambda."
 }
 
 /**

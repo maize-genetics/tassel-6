@@ -3,6 +3,9 @@ package net.maizegenetics.tassel.app.analysis
 import kotlinx.coroutines.test.runTest
 import net.maizegenetics.tassel.analysis.genotypeSummary
 import net.maizegenetics.tassel.analysis.principalComponents
+import net.maizegenetics.tassel.app.chart.TraitPoints
+import net.maizegenetics.tassel.app.chart.keptOnlyMessage
+import net.maizegenetics.tassel.app.chart.lambdaLabel
 import net.maizegenetics.tassel.app.data.readGenotypes
 import net.maizegenetics.tassel.app.data.readPhenotype
 import net.maizegenetics.tassel.app.testing.TextGenotypeFile
@@ -23,9 +26,11 @@ import net.maizegenetics.tassel.table.resultTable
 import net.maizegenetics.tassel.taxa.TaxaList
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -269,8 +274,32 @@ class ResultPartsTest {
         val traits = assertIs<Chart.Manhattan>(part.charts[0]).plots.traits()
         assertEquals(listOf("EarHT", "dpoll"), traits.map { it.trait })
         assertTrue(traits.none { it.complete })
+        // fast-association has no lambda of its own over every test (tassel-6#207), and the kept pairs give none.
         assertTrue(traits.all { it.genomicInflation.isNaN() })
         assertEquals(written(part.write).lines().count { it.isNotEmpty() } - 1, traits.sumOf { it.size })
+    }
+
+    @Test
+    fun aGlmRunFilteredByMaxPStillShowsTheLambdaOfEveryTestedMarker() = runTest {
+        suspend fun plotted(result: AssociationTable) =
+            assertIs<Chart.QQ>(resultParts(result, "g.glm").first().charts[1]).plots.traits().single()
+        val all = plotted(glm())
+        assertTrue(all.complete)
+        assertEquals(3, all.size)
+        assertTrue(all.genomicInflation > 0.0)
+
+        // A maxP between the two smallest p keeps one marker of three.
+        val p = (0 until all.size).map { 10.0.pow(all.log10P(it)) }.sorted()
+        val maxP = sqrt(p[0] * p[1])
+        val kept = plotted(glm(mapOf("maxP" to maxP.toString())))
+        assertEquals(1, kept.size)
+        assertFalse(kept.complete)
+
+        // The core counts lambda over all three before maxP keeps one, so the caption has the unfiltered run's value.
+        assertEquals(all.genomicInflation, kept.genomicInflation)
+        val lambda = lambdaLabel(TraitPoints.of(all))!!
+        assertEquals(lambda, lambdaLabel(TraitPoints.of(kept)))
+        assertTrue(keptOnlyMessage(TraitPoints.of(kept)).endsWith("Over every tested marker, $lambda."))
     }
 
     @Test

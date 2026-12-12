@@ -222,6 +222,45 @@ class AssociationPlotsTest {
         assertEquals("5.0e-8", scientific(0.05 / 1_000_000))
     }
 
+    private fun kept(size: Int, maxP: Double = 1e-3, genomicInflation: Double = Double.NaN) = TraitPoints(
+        trait = "EarHT",
+        chromosomes = if (size == 0) emptyList() else listOf("1"),
+        chromosome = IntArray(size),
+        position = IntArray(size) { it },
+        minusLog10P = DoubleArray(size) { 4.0 },
+        marker = { "m$it" },
+        maxP = maxP,
+        genomicInflation = genomicInflation,
+    )
+
+    @Test
+    fun lambdaIsLabelledToThreeDecimalsWhenItIsKnown() {
+        assertEquals("λGC = 1.023", lambdaLabel(kept(3, maxP = 1.0, genomicInflation = 1.0234)))
+        assertEquals("λGC = 0.950", lambdaLabel(kept(3, maxP = 1.0, genomicInflation = 0.95)))
+        assertEquals(null, lambdaLabel(kept(3, maxP = 1.0)))
+    }
+
+    @Test
+    fun aRunThatKeptOnlySomeTestsShowsTheLambdaOfEveryTestWhenTheCoreHasIt() {
+        // glm and mlm count lambda over every tested marker before maxP (tassel-6#207).
+        assertEquals(
+            "The run kept only p ≤ 1.0e-3, so a QQ plot would describe the kept tests, not all of them. " +
+                "Over every tested marker, λGC = 1.416.",
+            keptOnlyMessage(kept(2, genomicInflation = 1.41608276)),
+        )
+        // fast-association has no lambda of its own, and its kept points have none.
+        assertEquals(
+            "The run kept only p ≤ 1.0e-3, so a QQ plot and lambda GC would describe the kept tests, not all of them.",
+            keptOnlyMessage(kept(2)),
+        )
+        // A trait with no kept test was still tested.
+        assertEquals(
+            "No test of EarHT had p ≤ 5.0e-2. Over every tested marker, λGC = 1.000.",
+            keptOnlyMessage(kept(0, maxP = 0.05, genomicInflation = 1.0)),
+        )
+        assertEquals("No test of EarHT had p ≤ 5.0e-2.", keptOnlyMessage(kept(0, maxP = 0.05)))
+    }
+
     private fun assertClose(expected: Double, actual: Double) {
         assertTrue(abs(expected - actual) <= 1e-12 * abs(expected), "expected $expected, got $actual")
     }
