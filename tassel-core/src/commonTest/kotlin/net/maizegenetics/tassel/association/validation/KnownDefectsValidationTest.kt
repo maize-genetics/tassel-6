@@ -127,12 +127,11 @@ class KnownDefectsValidationTest {
     }
 
     /**
-     * tassel-6#255: under the `additive` and `additive-dominance` encodings a monomorphic marker (all
-     * `AA`), or one whose every call is the same heterozygote, has no allele-count contrast. GLM skips it as
-     * `Monomorphic`, and so does MLM under the `genotype` encoding; MLM under these encodings reports it `Failed` with
-     * "the covariance of the 0 observations with a call is not positive definite".
+     * tassel-6#255 (fixed): under the `additive` and `additive-dominance` encodings a monomorphic marker
+     * (all `AA`), or one whose every call is the same heterozygote, has no allele-count contrast. GLM skips it as
+     * `Monomorphic`, and so does MLM under every encoding; before the fix MLM under these encodings reported it `Failed`
+     * with "the covariance of the 0 observations with a call is not positive definite".
      */
-    @Ignore // tassel-6#255
     @Test
     fun mlmSkipsAMonomorphicMarkerUnderEveryEncoding() = runTest {
         val calls = listOf("AA AA CC CC AC AC AA CC", "AA AA AA AA AA AA AA AA", "AC AC AC AC AC AC AC AC")
