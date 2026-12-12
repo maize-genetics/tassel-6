@@ -12,6 +12,7 @@ import net.maizegenetics.tassel.math.Triangular
 import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.ops.report
 import net.maizegenetics.tassel.position.Position
+import net.maizegenetics.tassel.stats.PValueCorrection
 import net.maizegenetics.tassel.stats.StudentTDistribution
 import net.maizegenetics.tassel.stats.mixed.KinshipIncidence
 import net.maizegenetics.tassel.stats.mixed.MixedModelFlag
@@ -52,6 +53,8 @@ internal data class MlmOptions(
     val compression: MlmCompression = MlmCompression.None,
     val maxP: Double = 1.0,
     val blockSize: Int = MarkerSource.DEFAULT_MARKER_BLOCK_SIZE,
+    /** The multiple-testing correction of each trait's p-values (tassel-6#207). */
+    val correction: PValueCorrection = PValueCorrection.none,
 ) {
     init {
         require(maxP in 0.0..1.0) { "maxP must be between 0 and 1: $maxP" }
@@ -327,8 +330,10 @@ internal suspend fun mlmTable(
     workers: Int = associationWorkerCount(),
     files: MlmFiles? = null,
 ): AssociationTable {
-    val stream = files?.let { MlmReportStream.open(it, compression = options.compression != MlmCompression.None) }
-    val collector = AssociationCollector(options.maxP, MaxPRule.Mlm, data.traits, stream)
+    val stream = files?.let {
+        MlmReportStream.open(it, compression = options.compression != MlmCompression.None, options.correction)
+    }
+    val collector = AssociationCollector(options.maxP, MaxPRule.Mlm, data.traits, stream, options.correction)
     var summaries: List<MixedModelSummary> = emptyList()
     return collector.collect(
         scan = { summaries = mlm(data, kinship, source, options, collector, progress, tuning, workers = workers) },

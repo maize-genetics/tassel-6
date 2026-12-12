@@ -126,7 +126,14 @@ class GlmFastTest {
         assertEquals(reference.size, fast.size, "record count")
         assertEquals(reference.effectCount, fast.effectCount, "effect count")
         assertEquals(reference.traits, fast.traits)
-        assertEquals(reference.summary, fast.summary)
+        // Lambda GC is read from the p-values, which the kernels share only to rounding (tassel-6#207).
+        assertEquals(reference.summary.copy(inflation = emptyList()), fast.summary.copy(inflation = emptyList()))
+        val inflation = reference.summary.inflation.zip(fast.summary.inflation)
+        assertEquals(reference.summary.inflation.size, inflation.size)
+        for ((r, f) in inflation) {
+            assertEquals(r.trait to r.tests, f.trait to f.tests)
+            assertTrue(abs(r.lambda - f.lambda) <= RELATIVE * abs(r.lambda), "${r.trait}: ${r.lambda} vs ${f.lambda}")
+        }
         val scale = scales(reference)
         val problems = ArrayList<String>()
         for (i in 0 until reference.size) {

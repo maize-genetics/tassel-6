@@ -1,5 +1,6 @@
 package net.maizegenetics.tassel.association
 
+import net.maizegenetics.tassel.stats.PValueCorrection
 import net.maizegenetics.tassel.table.ResultTable
 
 /**
@@ -11,6 +12,8 @@ internal data class AssociationSummary(
     val tested: Long = 0,
     val skipped: Map<SkipReason, Long> = emptyMap(),
     val failed: Long = 0,
+    /** Each trait's lambda GC over every tested marker (tassel-6#207); empty for `fast-association`. */
+    val inflation: List<GenomicInflation> = emptyList(),
 ) {
     val skippedTotal: Long get() = skipped.values.sum()
 }
@@ -73,6 +76,14 @@ class AssociationTable internal constructor(
                     )
                 }
             }
+            val correction = parameters["correction"]
+            val legacyOnly = (parameters["report"] ?: AssociationReport.legacy.name) == AssociationReport.legacy.name
+            if (correction != null && correction != PValueCorrection.none.name && legacyOnly) {
+                add(
+                    "$operation: correction = $correction is written only to the modern report (report = modern or " +
+                        "both): TASSEL 5's reports have no column for adjusted p-values",
+                )
+            }
             provenance.excludedTraits[NO_VARIATION]?.let { traits ->
                 add(
                     "$operation: ${if (traits.size == 1) "1 trait has" else "${traits.size} traits have"} no " +
@@ -88,6 +99,13 @@ class AssociationTable internal constructor(
                 )
             }
         }
+
+    /**
+     * What a front end should tell the user about the run that is not a warning (tassel-6#207): each trait's lambda GC
+     * over every marker the run tested, also when `maxP` kept only some of them or the reports went to files.
+     */
+    val notes: List<String>
+        get() = inflationNotes(provenance.operation, summary.inflation)
 
     /** Number of records. */
     internal val size: Int get() = columns.size
@@ -206,15 +224,20 @@ internal class AssociationTableBuilder {
         effectColumns.add(effect, strings)
     }
 
-    /** Seals the columns and returns the table. The builder cannot be used again. */
+    /**
+     * Seals the columns and returns the table. The builder cannot be used again. With [testing], every counted record's
+     * `log10PAdjusted` is its value in [testing], which needs the whole run's records, so it is filled in here.
+     */
     fun build(
         provenance: AnalysisProvenance,
         summary: AssociationSummary = AssociationSummary(),
         mixedModels: List<MixedModelSummary> = emptyList(),
         files: List<String> = emptyList(),
+        testing: MultipleTesting? = null,
     ): AssociationTable {
         check(!built) { "The table has been built" }
         built = true
+        if (testing != null && testing.correction != PValueCorrection.none) columns.adjust(testing, strings)
         columns.seal()
         effectColumns.seal()
         return AssociationTable(columns, effectColumns, strings, provenance, summary, reserved, mixedModels, files)
@@ -247,6 +270,9 @@ internal class RecordColumns {
     private val denominatorDf = DoubleColumn()
     private val p = DoubleColumn()
     private val log10P = DoubleColumn()
+
+    /** Made by the first adjusted value, so a run without a correction pays nothing for it (tassel-6#207). */
+    private var log10PAdjusted: DoubleColumn? = null
     private val rSquared = DoubleColumn()
     private val markerMeanSquare = DoubleColumn()
     private val errorMeanSquare = DoubleColumn()
@@ -292,7 +318,14 @@ internal class RecordColumns {
 
     fun log10PAt(row: Int): Double = log10P[row]
 
+    /** [log10PAdjusted], made with `NaN` for every row so far if it was not there. */
+    private fun adjustedColumn(): DoubleColumn = log10PAdjusted ?: DoubleColumn().also { column ->
+        repeat(size) { column.add(Double.NaN) }
+        log10PAdjusted = column
+    }
+
     fun add(r: AssociationRecord, strings: StringDictionary) {
+        if (log10PAdjusted != null || !r.log10PAdjusted.isNaN()) adjustedColumn().add(r.log10PAdjusted)
         trait.add(strings.code(r.trait))
         markerIndex.add(r.markerIndex)
         marker.add(strings.code(r.marker))
@@ -361,6 +394,7 @@ internal class RecordColumns {
         denominatorDf = denominatorDf[row],
         p = p[row],
         log10P = log10P[row],
+        log10PAdjusted = log10PAdjusted?.get(row) ?: Double.NaN,
         rSquared = rSquared[row],
         markerMeanSquare = markerMeanSquare[row],
         errorMeanSquare = errorMeanSquare[row],
@@ -378,14 +412,26 @@ internal class RecordColumns {
         message = strings[message[row]],
     )
 
+    /** Sets every counted record's `log10PAdjusted` from [testing] ([counted]: tested, with a finite `log10 p`). */
+    fun adjust(testing: MultipleTesting, strings: StringDictionary) {
+        val column = adjustedColumn()
+        for (row in 0 until size) {
+            val value = log10P[row]
+            if (status[row] != AssociationStatus.Ok.ordinal || !value.isFinite()) continue
+            column[row] = testing.log10Adjusted(strings[trait[row]], AssociationTestKind.entries[test[row]], value)
+        }
+    }
+
     fun seal() {
+        log10PAdjusted?.seal()
         doubles.forEach { it.seal() }
         ints.forEach { it.seal() }
         byteColumns.forEach { it.seal() }
     }
 
     val bytes: Long
-        get() = doubles.sumOf { it.bytes } + ints.sumOf { it.bytes } + byteColumns.sumOf { it.bytes }
+        get() = doubles.sumOf { it.bytes } + (log10PAdjusted?.bytes ?: 0L) + ints.sumOf { it.bytes } +
+            byteColumns.sumOf { it.bytes }
 
     private companion object {
         const val NO_REASON = -1

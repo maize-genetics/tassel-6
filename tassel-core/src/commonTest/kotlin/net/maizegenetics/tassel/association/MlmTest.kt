@@ -328,7 +328,7 @@ class MlmTest {
             assertTrue(summary.residuals.all { it.isFinite() })
         }
         val modern = buildString { table.writeModernStatistics(this) }
-        assertContains(modern, "#schema=association/2")
+        assertContains(modern, "#schema=association/3")
         assertContains(modern, "##kinship=taxa=40")
         val header = modern.lines().first { it.startsWith("trait\t") }.split('\t')
         val upper = modern.lines().first { it.startsWith("y_upper\t") }.split('\t')

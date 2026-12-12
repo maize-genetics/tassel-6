@@ -277,7 +277,8 @@ internal suspend fun fastAssociationTable(
     val plan = FastPlan(input, options)
     // The scan reports by the R^2 threshold itself, so the collector keeps every record it is sent.
     val stream = files?.let { FastAssociationReportStream.open(it) }
-    val collector = AssociationCollector(1.0, MaxPRule.Glm, plan.traits, stream)
+    // The kernel drops pairs above maxP before the collector sees them, so there is no lambda GC (tassel-6#207).
+    val collector = AssociationCollector(1.0, MaxPRule.Glm, plan.traits, stream, genomicInflation = false)
     var summary: FastAssociationSummary? = null
     return collector.collect(
         scan = { summary = scanPlan(plan, options, collector, progress, workers) },

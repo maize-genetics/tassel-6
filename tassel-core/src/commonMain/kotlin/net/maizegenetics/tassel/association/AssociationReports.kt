@@ -2,6 +2,7 @@ package net.maizegenetics.tassel.association
 
 import net.maizegenetics.tassel.table.DoubleFormat
 import net.maizegenetics.tassel.table.doubleToString
+import kotlin.math.pow
 
 /** How a `Double` cell is written. */
 internal enum class NumberForm {
@@ -191,7 +192,7 @@ internal fun glmEffectCells(e: AssociationEffect, layout: GlmLayout, form: Numbe
 }
 
 /** First line of a modern statistics report. */
-internal const val ASSOCIATION_SCHEMA = "#schema=association/2"
+internal const val ASSOCIATION_SCHEMA = "#schema=association/3"
 
 /** First line of a modern effects report. */
 internal const val ASSOCIATION_EFFECTS_SCHEMA = "#schema=association-effects/1"
@@ -200,9 +201,9 @@ internal val MODERN_COLUMNS = listOf(
     "trait", "marker_index", "marker", "chr", "pos", "model", "test", "encoding", "effect_allele",
     "comparison_allele", "observations", "taxa", "allele_count", "allele_frequency", "minor_allele_count",
     "minor_obs", "effect", "standard_error", "ci_lower", "ci_upper", "statistic", "df1", "df2", "p", "log10_p",
-    "r_squared", "marker_ms", "error_ms", "model_df", "model_ms", "perm_p", "genetic_variance",
-    "residual_variance", "heritability", "variance_estimation", "log_likelihood", "flags", "status", "skip_reason",
-    "message",
+    "p_adjusted", "log10_p_adjusted", "r_squared", "marker_ms", "error_ms", "model_df", "model_ms", "perm_p",
+    "genetic_variance", "residual_variance", "heritability", "variance_estimation", "log_likelihood", "flags", "status",
+    "skip_reason", "message",
 )
 
 internal val MODERN_EFFECT_COLUMNS = listOf(
@@ -210,14 +211,20 @@ internal val MODERN_EFFECT_COLUMNS = listOf(
 )
 
 /**
- * Writes the modern report: [ASSOCIATION_SCHEMA], the provenance as `##key=value` lines, a header, and one tab
- * separated row per record with every field of [AssociationRecord] in [MODERN_COLUMNS] order. Numbers are written with
- * every digit, a count or double that does not apply is empty, and `log10_p` is explicit. Rows keep append order.
+ * Writes the modern report: [ASSOCIATION_SCHEMA], the provenance as `##key=value` lines, each trait's lambda GC as a
+ * `##lambda_gc.<trait>=` line (tassel-6#207), a header, and one tab separated row per record with every field of
+ * [AssociationRecord] in [MODERN_COLUMNS] order. Numbers are written with every digit, a count or double that does not
+ * apply is empty, and `log10_p` is explicit. `p_adjusted` and `log10_p_adjusted` are the run's correction, empty
+ * without one. Rows keep append order.
  */
 internal fun AssociationTable.writeModernStatistics(out: Appendable) {
-    out.append(modernHeader(ASSOCIATION_SCHEMA, provenance, MODERN_COLUMNS))
+    out.append(modernStatisticsHeader(provenance, summary.inflation))
     for (row in 0 until size) out.appendLine(modernCells(get(row)), '\t')
 }
+
+/** The lines above the rows of [writeModernStatistics]. */
+internal fun modernStatisticsHeader(provenance: AnalysisProvenance, inflation: List<GenomicInflation>): String =
+    modernHeader(ASSOCIATION_SCHEMA, provenance, MODERN_COLUMNS, inflationHeaderLines(inflation))
 
 /** Writes the effects in the modern form: [ASSOCIATION_EFFECTS_SCHEMA], provenance, a header, and every field. */
 internal fun AssociationTable.writeModernEffects(out: Appendable) {
@@ -225,10 +232,19 @@ internal fun AssociationTable.writeModernEffects(out: Appendable) {
     for (row in 0 until effectCount) out.appendLine(modernEffectCells(effect(row)), '\t')
 }
 
-/** The lines a modern report starts with: [schema], the provenance, and the column names, each ending in `\n`. */
-internal fun modernHeader(schema: String, provenance: AnalysisProvenance, columns: List<String>): String = buildString {
+/**
+ * The lines a modern report starts with: [schema], the provenance, [results] (`##` lines of what the run found), and
+ * the column names, each ending in `\n`.
+ */
+internal fun modernHeader(
+    schema: String,
+    provenance: AnalysisProvenance,
+    columns: List<String>,
+    results: List<String> = emptyList(),
+): String = buildString {
     append(schema).append('\n')
     provenance.headerLines().forEach { append(it).append('\n') }
+    results.forEach { append(it).append('\n') }
     appendLine(columns, '\t')
 }
 
@@ -240,12 +256,27 @@ internal fun modernCells(r: AssociationRecord): List<String> = listOf(
     number(r.alleleFrequency), count(r.minorAlleleCount), count(r.minorObs), number(r.effect),
     number(r.standardError), number(r.ciLower), number(r.ciUpper), number(r.statistic),
     number(r.numeratorDf), number(r.denominatorDf), number(r.p), number(r.log10P),
-    number(r.rSquared), number(r.markerMeanSquare), number(r.errorMeanSquare), number(r.modelDf),
-    number(r.modelMeanSquare), number(r.permutationP), number(r.geneticVariance),
-    number(r.residualVariance), number(r.heritability), r.varianceEstimation.name.lowercase(),
-    number(r.logLikelihood), r.flags, r.status.name.lowercase(), r.skipReason?.name ?: "",
-    clean(r.message),
+    number(r.pAdjusted), number(r.log10PAdjusted), number(r.rSquared), number(r.markerMeanSquare),
+    number(r.errorMeanSquare), number(r.modelDf), number(r.modelMeanSquare), number(r.permutationP),
+    number(r.geneticVariance), number(r.residualVariance), number(r.heritability),
+    r.varianceEstimation.name.lowercase(), number(r.logLikelihood), r.flags, r.status.name.lowercase(),
+    r.skipReason?.name ?: "", clean(r.message),
 )
+
+/** Where `p_adjusted` is in a row of [writeModernStatistics]; `log10_p_adjusted` follows it. */
+private val P_ADJUSTED_COLUMN = MODERN_COLUMNS.indexOf("p_adjusted")
+
+/**
+ * [line], a row of [writeModernStatistics] written before the run's correction was known, with its empty `p_adjusted`
+ * and `log10_p_adjusted` cells set from [log10Adjusted] as [modernCells] writes them (tassel-6#207).
+ */
+internal fun withAdjustedCells(line: String, log10Adjusted: Double): String {
+    var start = 0
+    repeat(P_ADJUSTED_COLUMN) { start = line.indexOf('\t', start) + 1 }
+    require(start > 0 && line.startsWith("\t\t", start)) { "Not a row with empty adjusted cells: $line" }
+    val cells = number(10.0.pow(log10Adjusted)) + "\t" + number(log10Adjusted)
+    return line.substring(0, start) + cells + line.substring(start + 1)
+}
 
 /** One row of [writeModernEffects]. */
 internal fun modernEffectCells(e: AssociationEffect): List<String> = listOf(

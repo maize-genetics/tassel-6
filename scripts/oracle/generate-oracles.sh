@@ -11,6 +11,9 @@
 #     (tassel-6#196); it reads the tutorial, replicate, and synthetic inputs under testdata/.
 #   * an independent OLS fit of every marker test in the unfiltered TASSEL 5 FastAssociation goldens, from
 #     fast-association-fixtures.R (tassel-6#244); it reads the tutorial, phenotype, and association inputs under testdata/.
+#   * Bonferroni and Benjamini-Hochberg adjustments and lambda GC by base R's p.adjust() and qchisq(), from
+#     p-adjust-fixtures.R (tassel-6#207): families of p-values made in the script (seed 207), and the p column of the
+#     TASSEL 5 GLM tutorial golden.
 #   * with --tools, PLINK 2 --glm, GCTA --mlma, and GEMMA -lmm 1 on the tutorial and synthetic genotypes, in
 #     testdata/oracle/tools/ (tassel-6#205): tool-inputs.py writes the tools' inputs from testdata/, and the pinned
 #     x86-64 release binaries run under linux/amd64. Without --tools, testdata/oracle/tools/ is kept as it is; the
@@ -183,6 +186,7 @@ run_r Rscript /work/scripts/lm-fixtures.R /work/out/r
 run_r Rscript /work/scripts/glm-fixtures.R /work/out/models /work/association
 run_r Rscript /work/scripts/mlm-fixtures.R /work/out/models /work/testdata
 run_r Rscript /work/scripts/fast-association-fixtures.R /work/out/models /work/testdata
+run_r Rscript /work/scripts/p-adjust-fixtures.R /work/out/models /work/testdata
 
 PYTHON_VERSION="$(run_python "python --version" | tr -d '\r')"
 MPMATH_INSTALLED="$(run_python "python -c 'import mpmath; print(mpmath.__version__)'" | tr -d '\r')"
@@ -270,6 +274,10 @@ MLM_PROFILE_TOLERANCE="rel 1e-10" # l(delta) at fixed delta: a function value, n
 # FastAssociation: TASSEL 5's projection and this lm() fit agreed to 5.5e-12 relative on r2 and p when the fixture was
 # made (tassel-6#244), the worst on p near 1 in the tutorial runs.
 FAST_ASSOCIATION_TOLERANCE="rel 1e-10"
+P_ADJUST_TOLERANCE="rel 1e-12"     # log10-space adjustment of an exact p: about 1e-13 at p = 1e-300
+LAMBDA_TOLERANCE="rel 1e-10"       # qchisq of the median p, inverted by Newton steps on the chi-square tail
+# The tutorial's p are TASSEL 5's, which TASSEL 6's match to the golden's tolerance (golden/MANIFEST [glm-tutorial]).
+TUTORIAL_P_ADJUST_TOLERANCE="rel 1e-8"
 # External tools (tassel-6#205), from the equivalence analysis in each [tools-*] section's mismatch notes. A tool's
 # printed number stands for an interval (see printed in [external-tools]); these bound TASSEL 6's distance from it.
 PLINK2_LOG10P_TOLERANCE="abs 1e-6" # the issue's bound
@@ -387,7 +395,17 @@ manifest \
   "inputs = testdata/association/ (mdp_genotype_chr9_10_nomissing.hmp.txt, glm_synthetic.hmp.txt, fast_synthetic_traits.txt), testdata/tutorial/ (mdp_genotype_chr9_10.hmp.txt, mdp_population_structure.txt without Q3), testdata/phenotype/mdp_traits_nomissing.txt; trait and covariate values rounded to 32-bit floats as TASSEL stores them" \
   "files = fast-association.tests.tsv holds one row per run, trait, and marker: chromosome, position, observations, missing calls, called alleles, error df, partial r2, F, p, and log10 p; a marker with no variation outside the base model has no row" \
   "command = Rscript /work/scripts/fast-association-fixtures.R /work/out/models /work/testdata" \
-  "oracle/models/fast-association.tests.tsv = $FAST_ASSOCIATION_TOLERANCE"
+  "oracle/models/fast-association.tests.tsv = $FAST_ASSOCIATION_TOLERANCE" \
+  "" \
+  "[r-p-adjust]" \
+  "description = R's p.adjust(p, \"bonferroni\") and p.adjust(p, \"BH\"), and lambda GC as qchisq(median(p), 1, lower.tail = FALSE) / qchisq(0.5, 1), for TASSEL 6's multiple-testing corrections (tassel-6#207); NA is an untested marker, which p.adjust leaves out of n and median leaves out" \
+  "inputs = families of p-values made in the script (seed 207, Mersenne-Twister): uniform, null mixed with strong signals, spread over 1e-300 to 1, ties with several p = 1, a single test, and untested markers; testdata/golden/glm-tutorial/mdp_traits.stats.full.txt, whose p column is adjusted trait by trait" \
+  "files = p-adjust.tsv and glm-tutorial.p-adjust.tsv hold each p with its Bonferroni and BH adjustments, p-adjust.lambda.tsv and glm-tutorial.lambda.tsv each family's or trait's tested count, median p, and lambda GC; every p made here is written with %.17g and reads back as the same double" \
+  "command = Rscript /work/scripts/p-adjust-fixtures.R /work/out/models /work/testdata" \
+  "oracle/models/p-adjust.tsv = $P_ADJUST_TOLERANCE" \
+  "oracle/models/p-adjust.lambda.tsv = $LAMBDA_TOLERANCE" \
+  "oracle/models/glm-tutorial.p-adjust.tsv = $TUTORIAL_P_ADJUST_TOLERANCE" \
+  "oracle/models/glm-tutorial.lambda.tsv = $TUTORIAL_P_ADJUST_TOLERANCE"
 
 TASSEL_MLM="MlmOptions(marker = MarkerOptions(encoding = additive, classOrder = Mlm), varianceEstimation = P3d for GCTA or EachMarker for GEMMA)"
 CONVERTER="python /work/scripts/tool-inputs.py /work/testdata /work/run/in"

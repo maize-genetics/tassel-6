@@ -5,7 +5,9 @@ import kotlinx.io.Sink
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.readLine
 import kotlinx.io.writeString
+import net.maizegenetics.tassel.stats.PValueCorrection
 
 /**
  * Where `glm`'s `saveToFile` writes as it runs (tassel-6#209): TASSEL 5's statistics report to [siteFile] and its
@@ -58,8 +60,11 @@ internal interface ReportStream : AssociationSink {
     /** The files written, in the order they were opened. */
     val files: List<String>
 
-    /** Writes what waits for the end of the scan, such as a header that needs [provenance], and closes every file. */
-    fun finish(provenance: AnalysisProvenance)
+    /**
+     * Writes what waits for the end of the scan, such as a header that needs [provenance] or [testing] (each trait's
+     * lambda GC, and the adjusted p-values of the modern statistics, tassel-6#207), and closes every file.
+     */
+    fun finish(provenance: AnalysisProvenance, testing: MultipleTesting?)
 
     /** Closes and deletes every file, after a failed or cancelled run, so no partial report is left behind. */
     fun discard()
@@ -110,6 +115,7 @@ internal class GlmReportStream private constructor(
     private val permutations: Boolean,
     private val appendAddDom: Boolean,
     provenance: AnalysisProvenance,
+    correction: PValueCorrection,
     private val opened: OpenedFiles,
 ) : ReportStream {
     private val traitIndex = traits.withIndex().associate { it.value to it.index }
@@ -119,9 +125,10 @@ internal class GlmReportStream private constructor(
     private val legacyStatistics = files.siteFile?.takeIf { legacy }?.let {
         opened.open(withTxt(it), line(glmStatisticsHeader(layout, permutations, appendAddDom)))
     }
-    private val modernStatistics = files.siteFile?.takeIf { modern }?.let {
-        opened.open(besideTsv(it), modernHeader(ASSOCIATION_SCHEMA, provenance, MODERN_COLUMNS))
-    }
+
+    // Its header holds each trait's lambda GC and its rows the adjusted p-values, so both wait for the end (#207).
+    private val modernStatistics = files.siteFile?.takeIf { modern }?.let { opened.open(besideTsv(it), header = null) }
+    private val adjustments = modernStatistics?.let { StreamedAdjustments.of(correction) }
     private val legacyEffects = files.alleleFile?.takeIf { legacy }?.let {
         opened.open(withTxt(it), line(glmEffectsHeader(layout)))
     }
@@ -149,6 +156,7 @@ internal class GlmReportStream private constructor(
         }
         modernStatistics?.let { file ->
             file.write(0, buildString { for (r in chunk.records) appendLine(modernCells(r), '\t') })
+            adjustments?.add(chunk.records)
         }
         legacyEffects?.let { file ->
             val text = TraitText(traitIndex.size)
@@ -163,12 +171,20 @@ internal class GlmReportStream private constructor(
         opened.flush()
     }
 
-    override fun finish(provenance: AnalysisProvenance) = opened.finish { null }
+    override fun finish(provenance: AnalysisProvenance, testing: MultipleTesting?) = opened.finish(
+        header = { file ->
+            if (file == modernStatistics) modernStatisticsHeader(provenance, testing?.inflation.orEmpty()) else null
+        },
+        rewrite = { file -> if (file == modernStatistics) adjustments?.rewrite(testing) else null },
+    )
 
     override fun discard() = opened.discard()
 
     companion object {
-        /** Creates the files of [files] and writes their headers; [provenance] is the modern reports'. */
+        /**
+         * Creates the files of [files] and writes their headers but the modern statistics', which [finish] writes;
+         * [provenance] is the modern reports', and [correction] the run's.
+         */
         fun open(
             traits: List<String>,
             files: GlmFiles,
@@ -176,8 +192,9 @@ internal class GlmReportStream private constructor(
             permutations: Boolean,
             appendAddDom: Boolean,
             provenance: AnalysisProvenance,
+            correction: PValueCorrection = PValueCorrection.none,
         ): GlmReportStream = openStream {
-            GlmReportStream(traits, files, layout, permutations, appendAddDom, provenance, it)
+            GlmReportStream(traits, files, layout, permutations, appendAddDom, provenance, correction, it)
         }
     }
 }
@@ -193,6 +210,7 @@ internal class GlmReportStream private constructor(
 internal class MlmReportStream private constructor(
     files: MlmFiles,
     compression: Boolean,
+    correction: PValueCorrection,
     private val opened: OpenedFiles,
 ) : ReportStream {
     private val legacy = files.report != AssociationReport.modern
@@ -210,6 +228,7 @@ internal class MlmReportStream private constructor(
         if (modern) opened.open(partPath(base, MODERN_STATISTICS, MODERN_EXTENSION, siblings), header = null) else null
     private val modernEffects =
         if (modern) opened.open(partPath(base, MODERN_EFFECTS, MODERN_EXTENSION, siblings), header = null) else null
+    private val adjustments = modernStatistics?.let { StreamedAdjustments.of(correction) }
     private val residualNames = ResidualNames()
     private val models = HashMap<String, MixedModelSummary>()
 
@@ -246,24 +265,31 @@ internal class MlmReportStream private constructor(
         }
         effects?.write(0, buildString { for (e in chunk.effects) appendLine(mlmEffectCells(e, NumberForm.Full), '\t') })
         modernStatistics?.write(0, buildString { for (r in chunk.records) appendLine(modernCells(r), '\t') })
+        adjustments?.add(chunk.records)
         modernEffects?.write(0, buildString { for (e in chunk.effects) appendLine(modernEffectCells(e), '\t') })
         opened.flush()
     }
 
-    override fun finish(provenance: AnalysisProvenance) = opened.finish { file ->
-        when (file) {
-            modernStatistics -> modernHeader(ASSOCIATION_SCHEMA, provenance, MODERN_COLUMNS)
-            modernEffects -> modernHeader(ASSOCIATION_EFFECTS_SCHEMA, provenance, MODERN_EFFECT_COLUMNS)
-            else -> null
-        }
-    }
+    override fun finish(provenance: AnalysisProvenance, testing: MultipleTesting?) = opened.finish(
+        header = { file ->
+            when (file) {
+                modernStatistics -> modernStatisticsHeader(provenance, testing?.inflation.orEmpty())
+                modernEffects -> modernHeader(ASSOCIATION_EFFECTS_SCHEMA, provenance, MODERN_EFFECT_COLUMNS)
+                else -> null
+            }
+        },
+        rewrite = { file -> if (file == modernStatistics) adjustments?.rewrite(testing) else null },
+    )
 
     override fun discard() = opened.discard()
 
     companion object {
-        /** Creates the files of [files]; [compression] adds TASSEL 5's compression report. */
-        fun open(files: MlmFiles, compression: Boolean): MlmReportStream =
-            openStream { MlmReportStream(files, compression, it) }
+        /** Creates the files of [files]; [compression] adds TASSEL 5's compression report; [correction] is the run's */
+        fun open(
+            files: MlmFiles,
+            compression: Boolean,
+            correction: PValueCorrection = PValueCorrection.none,
+        ): MlmReportStream = openStream { MlmReportStream(files, compression, correction, it) }
     }
 }
 
@@ -292,7 +318,7 @@ internal class FastAssociationReportStream private constructor(
         opened.flush()
     }
 
-    override fun finish(provenance: AnalysisProvenance) = opened.finish { null }
+    override fun finish(provenance: AnalysisProvenance, testing: MultipleTesting?) = opened.finish(header = { null })
 
     override fun discard() = opened.discard()
 
@@ -300,6 +326,55 @@ internal class FastAssociationReportStream private constructor(
         /** Creates the file of [files] and writes its header. */
         fun open(files: FastAssociationFiles): FastAssociationReportStream =
             openStream { FastAssociationReportStream(files, it) }
+    }
+}
+
+/**
+ * The adjusted p-values of a streamed modern statistics report (tassel-6#207), which are known only once every record
+ * is in: remembers each row's family and `log10 p` as the rows are written, 12 bytes a row, and at the end sets each
+ * counted row's empty `p_adjusted` and `log10_p_adjusted` cells ([withAdjustedCells]).
+ */
+private class StreamedAdjustments {
+    private val familyIndex = HashMap<TestFamily, Int>()
+    private val families = ArrayList<TestFamily>()
+    private val rowFamily = IntColumn()
+    private val rowLog10P = DoubleColumn()
+
+    fun add(records: List<AssociationRecord>) {
+        for (record in records) {
+            if (record.counted) {
+                val family = TestFamily(record.trait, record.test)
+                rowFamily.add(familyIndex.getOrPut(family) { families.add(family).let { families.size - 1 } })
+                rowLog10P.add(record.log10P)
+            } else {
+                rowFamily.add(NOT_COUNTED)
+                rowLog10P.add(Double.NaN)
+            }
+        }
+    }
+
+    /** Rewrites the report's rows, in the order [add] saw them, with [testing]'s values; nothing to do without it. */
+    fun rewrite(testing: MultipleTesting?): ((String) -> String)? {
+        if (testing == null) return null
+        var row = 0
+        return { line ->
+            val index = row++
+            val family = rowFamily[index]
+            if (family == NOT_COUNTED) {
+                line
+            } else {
+                val (trait, test) = families[family]
+                withAdjustedCells(line, testing.log10Adjusted(trait, test, rowLog10P[index]))
+            }
+        }
+    }
+
+    companion object {
+        private const val NOT_COUNTED = -1
+
+        /** Adjustments for [correction], or null when there is none to make. */
+        fun of(correction: PValueCorrection): StreamedAdjustments? =
+            if (correction == PValueCorrection.none) null else StreamedAdjustments()
     }
 }
 
@@ -344,8 +419,12 @@ internal class OpenedFiles {
 
     fun flush() = reports.forEach { it.flush() }
 
-    /** Finishes every report, with the header [deferredHeader] gives one opened without a header. */
-    fun finish(deferredHeader: (ReportFile) -> String?) = reports.forEach { it.finish(deferredHeader(it)) }
+    /**
+     * Finishes every report, with the [header] it gives one opened without a header, and each spilled row line
+     * through what [rewrite] gives for the report, if anything.
+     */
+    fun finish(header: (ReportFile) -> String?, rewrite: (ReportFile) -> ((String) -> String)? = { null }) =
+        reports.forEach { it.finish(header(it), rewrite(it)) }
 
     fun discard() {
         reports.forEach { it.discard() }
@@ -394,17 +473,31 @@ internal class ReportFile(val path: Path, header: String?) {
         if (!finished) main.flush()
     }
 
-    /** Writes [header] if this report's was deferred, appends the spill files in segment order, and closes [path]. */
-    fun finish(header: String?) {
+    /**
+     * Writes [header] if this report's was deferred, appends the spill files in segment order, each line through
+     * [rewrite] if there is one, and closes [path]. Only spilled rows are rewritten, so a report that rewrites its rows
+     * is opened without a header, which spills them all.
+     */
+    fun finish(header: String?, rewrite: ((String) -> String)? = null) {
         check(!finished) { "$path is finished" }
+        check(rewrite == null || deferred) { "$path writes rows straight to the file, so they cannot be rewritten" }
         if (deferred) main.append(requireNotNull(header) { "$path needs its header" })
         for (segment in spilled.sorted()) {
             val file = spill(segment)
-            val source = SystemFileSystem.source(file)
-            try {
-                main.transferFrom(source)
-            } finally {
-                source.close()
+            if (rewrite == null) {
+                val source = SystemFileSystem.source(file)
+                try {
+                    main.transferFrom(source)
+                } finally {
+                    source.close()
+                }
+            } else {
+                val source = SystemFileSystem.source(file).buffered()
+                try {
+                    while (true) main.append(rewrite(source.readLine() ?: break)).append('\n')
+                } finally {
+                    source.close()
+                }
             }
             SystemFileSystem.delete(file)
         }
