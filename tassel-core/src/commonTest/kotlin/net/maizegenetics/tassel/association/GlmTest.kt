@@ -169,6 +169,69 @@ class GlmTest {
         assertEquals(3L, filtered.summary.skippedTotal)
     }
 
+    /**
+     * A marker with nothing to test, because none of its columns is estimable after the fixed effects or no error df is
+     * left, is `Skipped(NotEstimable)` in every one of its records, under every encoding and in both kernels, and is
+     * counted as skipped (tassel-6#254). TASSEL 5's compatible report keeps its row, with marker df 0 or error df 0.
+     */
+    @Test
+    fun aMarkerWithNothingToTestIsNotEstimableUnderEveryEncoding() = runTest {
+        // Ten taxa: the marker's classes are factor f's levels, so none of its columns is estimable.
+        val ten = (0 until 10).map { "t$it" }
+        val aliased = genotypes(listOf("AA AA AA AA AA AA CC CC CC CC"), ten) to phenotype(
+            ten,
+            trait("y", 1f, 1.5f, 2f, 4f, 4.5f, 3.25f, 7f, 6f, 6.5f, 7.75f),
+            FactorAttribute("f", IntArray(10) { if (it < 6) 0 else 1 }, listOf("a", "b")),
+        )
+        // Two taxa and two classes: no error df is left under any encoding.
+        val twoTaxa = sixTaxa.take(2)
+        val two = genotypes(listOf("AA CC"), twoTaxa) to phenotype(twoTaxa, trait("y", 1f, 2f))
+        // Three taxa and three classes: the 2-df models leave no error df; the 1-df models leave one and are tested.
+        val threeTaxa = sixTaxa.take(3)
+        val three = genotypes(listOf("AA CC AC"), threeTaxa) to phenotype(threeTaxa, trait("y", 1f, 2f, 4f))
+        val twoDf = setOf(MarkerEncoding.genotype, MarkerEncoding.additiveDominance)
+        for (encoding in MarkerEncoding.entries) {
+            val options = GlmOptions(marker = MarkerOptions(encoding = encoding))
+            val dosage = encoding == MarkerEncoding.dosage
+            val layout = if (dosage) GlmLayout.ReferenceProbability else GlmLayout.Genotype
+            for ((name, design) in listOf("aliased" to aliased, "two" to two, "three" to three)) {
+                val data = AssociationData.of(DataSet.of(design.first, design.second))
+                val notEstimable = name != "three" || encoding in twoDf
+                for (kernel in GlmKernel.entries) {
+                    val where = "$encoding $name $kernel"
+                    val source = if (dosage) {
+                        GenotypeMarkerSource.withDosage(data.data)
+                    } else {
+                        GenotypeMarkerSource.of(data.data)
+                    }
+                    val table = glmTable(data, source, options, kernel = kernel)
+                    val records = table.records.toList()
+                    for (r in records) {
+                        if (notEstimable) {
+                            assertEquals(AssociationStatus.Skipped, r.status, "$where ${r.test}")
+                            assertEquals(SkipReason.NotEstimable, r.skipReason, "$where ${r.test}")
+                        } else {
+                            assertEquals(AssociationStatus.Ok, r.status, "$where ${r.test}")
+                            assertTrue(r.p in 0.0..1.0, "$where ${r.test}: p ${r.p}")
+                        }
+                    }
+                    val skipped = if (notEstimable) mapOf(SkipReason.NotEstimable to records.size.toLong()) else mapOf()
+                    assertEquals(skipped, table.summary.skipped, where)
+                    assertEquals(if (notEstimable) 0L else records.size.toLong(), table.summary.tested, where)
+
+                    val report = buildString { table.writeGlmStatistics(this, layout) }.trim().lines()
+                    assertEquals(2, report.size, "$where: TASSEL 5 writes the marker's row")
+                    if (notEstimable) {
+                        val row = report[0].split('\t').zip(report[1].split('\t')).toMap()
+                        assertEquals("NaN", row["marker_F"], where)
+                        assertEquals("NaN", row["p"], where)
+                        assertEquals("0", row[if (name == "aliased") "marker_df" else "error_df"], where)
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     fun resultsDoNotDependOnObservationOrTraitOrder() = runTest {
         val sites = listOf(sixSite, "AA AC AC CC CC AA", "CC AC AA AC CC AA")
