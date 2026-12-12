@@ -20,14 +20,21 @@ class OracleFixtureTest {
         }
         assertEquals("1.3.0", tools["mpmath_version"])
         assertTrue(tools["r_version"].startsWith("R version 4.4.2"), tools["r_version"])
+        val external = manifest.section("external-tools")
+        assertTrue(external["image"].contains("@sha256:"), "the tools image is pinned by digest: ${external["image"]}")
+        for (tool in listOf("plink2", "gcta", "gemma")) {
+            assertTrue(Regex("[0-9a-f]{64}( .*)?").matches(external["${tool}_sha256"]), "$tool is pinned by sha256")
+        }
         assertEquals(Tolerance.Relative(1e-10), manifest.tolerance("oracle/nist/Norris.certified.txt"))
         assertEquals(Tolerance.Exact(), manifest.tolerance("oracle/nist/Norris.data.tsv"))
         for ((path, _) in manifest.outputs) {
             assertTrue(TestData.readText(path).isNotEmpty(), "$path is empty")
         }
-        // NIST, the tails grid, the lm smoke fixture, the lm designs, the GLM fixtures (tassel-6#191), MLM (#196), then
-        // FastAssociation (#244).
-        assertEquals(11 * 2 + 1 + 4 + 9 * 4 + 8 + 6 + 2 + 1, manifest.outputs.size)
+        // NIST, the tails grid, the lm smoke fixture, the lm designs, the GLM fixtures (tassel-6#191), MLM (#196),
+        // FastAssociation (#244), then the external tools (#205): sites.tsv per fixture, PLINK 2 per GLM trait, and
+        // GCTA's output, its REML log, and GEMMA's output per MLM trait.
+        val toolFiles = (1 + 3) + (1 + 2) + (1 + 3 * 3) + (1 + 3 * 3)
+        assertEquals(11 * 2 + 1 + 4 + 9 * 4 + 8 + 6 + 2 + 1 + toolFiles, manifest.outputs.size)
     }
 
     @Test
