@@ -123,8 +123,8 @@ fun resultParts(result: Any, baseName: String): List<ResultPart> = when (result)
         // TASSEL 5 exports the components themselves as "pcs"; see testdata/golden/MANIFEST [pca].
         phenotypePart(result.principalComponents, baseName, "pcs", scatterOf(result.principalComponents)),
     ) + result.tables.map { tablePart(it, baseName, partName(it.title)) }
-    // glm and mlm: one pane per report, named and written as tassel-cli writes them (ADR-0027). A report the run
-    // streamed to a file of its own is not among them. The statistics reports carry the plots.
+    // glm, mlm, and fast-association: one pane per report, named and written as tassel-cli writes them (ADR-0027). A
+    // report the run streamed to a file of its own is not among them. The statistics reports carry the plots.
     is AssociationTable -> {
         val plots = AssociationPlots { result.plotPoints { yieldToEventLoop() } }
         result.reportParts().map { reportPart(it, baseName, plots) }
@@ -170,7 +170,7 @@ private fun reportPart(report: AssociationReportPart, baseName: String, plots: A
 )
 
 /** The reports with a row per tested marker and its `p`, which TASSEL 5's Manhattan and QQ plugins ask for. */
-private val STATISTICS_REPORTS = setOf("glm_stats", "mlm_statistics", "association")
+private val STATISTICS_REPORTS = setOf("glm_stats", "mlm_statistics", "fast_association", "association")
 
 /**
  * The tab's name: TASSEL 5's data set name without the input's name (`GLM_Stats_…` is `GLM Stats`), and a residuals
@@ -182,6 +182,7 @@ private fun reportTitle(report: AssociationReportPart): String = when (report.na
     "mlm_statistics" -> "MLM Statistics"
     "mlm_effects" -> "MLM Effects"
     "mlm_compression" -> "MLM Compression"
+    "fast_association" -> "Fast Association"
     "association" -> "Association"
     "association_effects" -> "Association Effects"
     else -> if (report.name.startsWith(RESIDUALS)) {

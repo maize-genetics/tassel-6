@@ -21,6 +21,8 @@ import net.maizegenetics.tassel.phenotype.NumericAttribute
 import net.maizegenetics.tassel.phenotype.PhenotypeTable
 import net.maizegenetics.tassel.table.resultTable
 import net.maizegenetics.tassel.taxa.TaxaList
+import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -167,6 +169,28 @@ class ResultPartsTest {
         ) as AssociationTable
     }
 
+    /**
+     * `fast-association` on twelve taxa, three sites, and two traits through a real engine, as the app runs it. Every
+     * trait has a value for every taxon, which the scan requires.
+     */
+    private suspend fun fastAssociation(parameters: Map<String, String> = emptyMap()): AssociationTable {
+        val taxa = List(12) { "t$it" }
+        val genotypes = TextGenotypeFile(
+            "g.hmp.txt",
+            hapMapText(taxa, listOf("AAAAAACCCCCC", "ACACACACACAC", "AAAACCCCACAC")),
+        ).readGenotypes()
+        val traits = mapOf(
+            "EarHT" to listOf("1.5", "2.0", "2.5", "1.0", "3.0", "2.2", "4.1", "3.9", "5.2", "4.4", "4.0", "4.8"),
+            "dpoll" to listOf("70", "72", "69", "75", "71", "74", "68", "73", "70", "76", "69", "77"),
+        )
+        val phenotype = TextGenotypeFile("p.txt", phenotypeText(traits, taxa)).readPhenotype()
+        val engine = testEngine()
+        val handle = engine.put(DataSet.of(genotypes, phenotype))
+        return engine.result(
+            engine.run(RunRequest("fast-association", handle, parameters), ProgressReporter.None),
+        ) as AssociationTable
+    }
+
     @Test
     fun anAssociationResultIsOnePanePerReportNamedAndWrittenAsTheCliWritesThem() = runTest {
         val result = glm(mapOf("report" to "both"))
@@ -201,8 +225,59 @@ class ResultPartsTest {
     }
 
     @Test
+    fun aFastAssociationResultIsTheFastAssociationReportWithTheManhattanAndQqPlots() = runTest {
+        // maxP 1 keeps every pair, so each trait has a point at every marker.
+        val result = fastAssociation(mapOf("maxP" to "1.0"))
+
+        val part = resultParts(result, "g.fast-association").single()
+
+        // TASSEL 5's data set is `Fast Association_<data set>`; tassel-cli's name for --output g.fast-association.
+        assertEquals("Fast Association", part.title)
+        assertEquals("g.fast-association.fast_association.txt", part.fileName)
+        assertEquals(buildString { result.reportParts().single().write(this) }, written(part.write))
+        val plots = assertIs<Chart.Manhattan>(part.charts[0]).plots
+        assertTrue(assertIs<Chart.QQ>(part.charts[1]).plots === plots)
+        assertEquals(2, part.charts.size)
+
+        // The report interleaves the traits marker by marker; the plots take each trait's rows in marker order, with
+        // the chromosome, position, and p the report writes for them.
+        val lines = written(part.write).lines().drop(1).filter { it.isNotEmpty() }.map { it.split('\t') }
+        val traits = plots.traits()
+        assertEquals(listOf("EarHT", "dpoll"), traits.map { it.trait })
+        for (trait in traits) {
+            val rows = lines.filter { it[0] == trait.trait }
+            assertEquals(3, trait.size, trait.trait)
+            assertTrue(trait.complete, trait.trait)
+            assertEquals(rows.map { it[2] }.distinct(), trait.chromosomes, trait.trait)
+            for (point in 0 until trait.size) {
+                val row = rows[point]
+                assertEquals(row[1], trait.marker(point), trait.trait)
+                assertEquals(row[2], trait.chromosomes[trait.chromosome(point)], trait.trait)
+                assertEquals(row[3].toInt(), trait.position(point), trait.trait)
+                // The report rounds p as TASSEL 5's -export does; the point holds it at full precision.
+                val p = 10.0.pow(trait.log10P(point))
+                assertTrue(abs(p - row[6].toDouble()) <= 1e-4 * p, "${trait.trait} ${row[1]}: $p, ${row[6]}")
+            }
+        }
+    }
+
+    @Test
+    fun aFastAssociationRunAtTheDefaultMaxPPlotsOnlyTheKeptPairsAndSaysSo() = runTest {
+        // The default maxP, 0.001, keeps a subset of the pairs, so neither plot may treat the points as every test.
+        val part = resultParts(fastAssociation(), "g.fast-association").single()
+
+        val traits = assertIs<Chart.Manhattan>(part.charts[0]).plots.traits()
+        assertEquals(listOf("EarHT", "dpoll"), traits.map { it.trait })
+        assertTrue(traits.none { it.complete })
+        assertTrue(traits.all { it.genomicInflation.isNaN() })
+        assertEquals(written(part.write).lines().count { it.isNotEmpty() } - 1, traits.sumOf { it.size })
+    }
+
+    @Test
     fun anAssociationPaneShowsTheRowsTheReportWrites() = runTest {
-        for (part in resultParts(glm(), "g.glm")) {
+        val parts = resultParts(glm(), "g.glm") +
+            resultParts(fastAssociation(mapOf("maxP" to "1.0")), "g.fast-association")
+        for (part in parts) {
             val lines = written(part.write).lines().filter { it.isNotEmpty() }
             val table = part.table
 
