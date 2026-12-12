@@ -50,8 +50,11 @@ internal const val GLM_RANK_TOLERANCE = 3.1622776601683794E-7
  * The scale is the response's own size, which is what rounding is relative to: a constant trait's centered sum of
  * squares is itself rounding, so it could not be the scale.
  *
+ * The phenotype-only GLM, [phenotypeLm] (`blues`), uses the same rule for its taxa test (tassel-6#261): a trait the
+ * fixed effects fit exactly has no test, and one the taxa fit exactly is a perfect fit.
+ *
  * TASSEL 5 has no such rule (its sweep tolerance only decides which columns are swept), so it reports rounding as an
- * F statistic; this is an ADR-0029 departure that no TASSEL 5 golden reaches.
+ * F statistic; these are ADR-0029 departures (D7 for GLM, D8 for `blues`) that no TASSEL 5 golden reaches.
  */
 internal const val GLM_ZERO_RESIDUAL = 1e-13
 

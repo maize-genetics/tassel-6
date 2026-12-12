@@ -27,6 +27,12 @@ internal data class PhenotypeLmOptions(val atCovariateMeans: Boolean = false)
  *
  * With unreplicated taxa the model fits every observation exactly, so [errorDf] is 0 and [f], [p], and [errorMs] are
  * `NaN`. TASSEL 5 prints the sign of its sweep's rounding noise there (`F = -0`, `errorMS = Infinity`).
+ *
+ * A residual sum of squares at most [GLM_ZERO_RESIDUAL] times the `Σy²` of the trait's observations is zero (#261), as
+ * in GLM. When the fixed effects alone (mean, factors, covariates) fit the trait exactly, nothing is left for the taxa
+ * to explain: [f], [p], [taxaMs], and [errorMs] are `NaN`, and the degrees of freedom and [modelMs] are kept. Otherwise,
+ * when the taxa fit it exactly with [errorDf] above 0, the test is a perfect fit: `F = Infinity`, `p = 0`, and
+ * `errorMs = 0`. TASSEL 5 has no such rule and prints an `F` and `p` computed from rounding (departure D8).
  */
 internal class PhenotypeAnovaRow(
     val trait: String,
@@ -83,7 +89,9 @@ internal fun List<PhenotypeAnovaRow>.writePhenotypeAnova(out: Appendable, form: 
  * Per trait, the observations are those where the trait, every covariate, and every factor are present. The model is
  * the mean, the factors, the covariates, and then the taxa as a factor whose last taxon (in order of first appearance)
  * is the zero reference. The taxon test is the sequential sum of squares of that last effect against the residual, so
- * unreplicated taxa give error df 0 and `NaN` (see [PhenotypeAnovaRow]). `modelDf` and `modelMs` exclude the mean.
+ * unreplicated taxa give error df 0 and `NaN` (see [PhenotypeAnovaRow]). `modelDf` and `modelMs` exclude the mean. A
+ * residual within [GLM_ZERO_RESIDUAL] of zero is zero, as in GLM: a trait the fixed effects fit exactly has no taxon
+ * test, and one the taxa fit exactly is a perfect fit (#261, departure D8; see [PhenotypeAnovaRow]).
  *
  * A BLUE is the taxon's effect plus the overall mean, where the overall mean is the intercept plus, for each factor, the
  * sum of its level effects over the number of its levels (the average level). Covariates contribute nothing, as in
@@ -180,12 +188,18 @@ private fun fitTrait(
 
     val sums = SequentialSums(design)
     val rank = sums.rank
-    val taxaRank = rank - sums.rankThrough(p0)
-    val taxaSs = sums.ss(rank - taxaRank, rank)
+    val baseRank = sums.rankThrough(p0)
+    val taxaRank = rank - baseRank
     val errorDf = n - rank
-    val errorSs = sums.ss(rank, n)
     val modelDf = rank - 1
     val modelSs = sums.ss(1, rank)
+    // GLM's zero-residual rule (#253, #261): a residual sum of squares at most `zero` is rounding. When the fixed
+    // effects fit the trait exactly, nothing is left for the taxa to explain, so there is no test (NaN). Otherwise an
+    // error that is rounding is 0, and with errorDf > 0 the taxa are a perfect fit (F = Infinity, p = 0).
+    val zero = GLM_ZERO_RESIDUAL * design.response.sumOf { it * it }
+    val baseFitsExactly = sums.ss(baseRank, n) <= zero
+    val taxaSs = if (baseFitsExactly) Double.NaN else sums.ss(baseRank, rank)
+    val errorSs = if (baseFitsExactly) Double.NaN else sums.ss(rank, n).let { if (it <= zero) 0.0 else it }
     val test = Fstat.of(taxaSs, taxaRank, errorSs, errorDf)
     val row = PhenotypeAnovaRow(
         trait = trait,
