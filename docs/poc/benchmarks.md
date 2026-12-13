@@ -464,11 +464,14 @@ of the analysis. Both runs are on the same page, and the first result stays open
 |-------|-----|---------:|------------------:|-----------------:|----------------:|-------------:|
 | Before | 1 | 49.5 s | 1,201 ms | 245 | 245 | 1.58 GB |
 | Before | 2 | 50.9 s | 1,119 ms | 245 | 245 | 2.70 GB |
-| After | 1 | 54.4 s | 50 ms | 0 | 0 | 1.43 GB |
-| After | 2 | 56.0 s | 50 ms | 0 | 0 | 2.80 GB |
+| After | 1 | 58.4 s | 50 ms | 0 | 0 | 1.51 GB |
+| After | 2 | 57.6 s | 67 ms | 0 | 3 | 2.81 GB |
 
-Both 50 ms gaps are in the first 150 ms after the click, while the running banner first draws.
-During the scan the frames are at most 35 ms apart.
+After the change, frames during the scan are mostly 17 to 34 ms apart; the longest gaps are one of
+50 ms in run 1 and three of 50 to 67 ms in run 2. Run time varied by about 2 s between runs of the
+same build on this machine (56.1 s and 58.4 s for run 1). The page records `visibilitychange` events,
+because the pane throttles a hidden page to one frame a second: one run that had a single 1,033 ms
+gap, with the pane briefly hidden, is not in the table.
 
 The live heap is `performance.memory.usedJSHeapSize` read just after a full collection. The page
 forces one by allocating arrays it keeps for a few rounds and then drops, until the heap falls by
@@ -478,9 +481,9 @@ is not available in this browser pane.
 | State | Before | After |
 |-------|-------:|------:|
 | Both files loaded | 285 MB | 285 MB |
-| After run 1, its result open | 1,011 MB | 1,011 MB |
-| After run 2, both results open | 1,626 MB | 1,625 MB |
-| First result closed | 1,626 MB | 947 MB |
+| After run 1, its result open | 1,011 MB | 978 MB |
+| After run 2, both results open | 1,626 MB | 1,593 MB |
+| First result closed | 1,626 MB | 946 MB |
 | Both results closed | 1,591 MB | 297 MB |
 
 A `glm` result of 2,000,000 additive records holds about 610 to 730 MB here: 40 primitive columns,
@@ -494,11 +497,11 @@ Where each gap came from, from a build that timed each step (the timing is not i
   screen, once per block of 4,096 markers, and each block was one turn of the page's only thread.
   Over the run, fitting took 46.6 s, encoding 0.3 s, the sink 1.0 s, and the 245 reports with their
   frames 1.2 s. The median block was 196 ms and the longest 224 ms. On wasmJs a block now holds
-  about 65,536 fitted values (`associationBlockSize`, which `glm` sizes from its traits'
-  observations): 682 markers of 48 taxa and two traits here, 77 markers of the tutorial's 281 taxa
-  and three traits. The JVM and Native keep 4,096 markers, so their scans are unchanged. The block
-  size does not change the results (`GlmFastTest` runs several sizes against each other). The 1,467
-  blocks cost 4.9 s of run time over the 245, for the yields and the frames drawn between them.
+  about 1,000,000 units of `glm`'s work (`associationBlockSize` and `glmWorkPerMarker`, below): 596
+  markers of 48 taxa and two traits here, about 28 ms. The JVM and Native keep 4,096 markers, so
+  their scans are unchanged. The block size does not change the results (`GlmFastTest` runs several
+  sizes against each other). The 1,678 blocks cost about 4.6 ms each over the 245, for the yield and
+  the frame drawn in it, which is why the run is longer.
 - **The gap of 1.1 to 1.2 s before the result appeared was the statistics pane's row index.**
   `ReportTable` built it the first time the pane asked for its row count, during the frame that
   showed the result: 1.118 s for 2,000,000 records, because it rebuilt a record object for every row,
@@ -514,6 +517,25 @@ Where each gap came from, from a build that timed each step (the timing is not i
   given only an id and a label. The 210 s second run and 35.6 s gap of #202 were not reproduced in
   this tab (4.4 GB heap limit). That run's 1.77 GB heap matches two kept results on top of the
   inputs, so the collector working near a smaller limit is the likely cause there.
+
+A marker's cost in `glm`'s fast kernel is mostly fixed, so the block size comes from a model of
+that cost rather than from the number of values fitted. Microseconds per marker for the fast kernel
+in wasm on Node, one worker, `encoding = additive`, homozygous calls, no covariates, 4,096 markers
+after a warm-up run:
+
+| Taxa | One trait | Two traits | Three traits |
+|-----:|----------:|-----------:|-------------:|
+| 48 | 25 | 46 | 68 |
+| 281 | 29 | 35 | 48 |
+| 1,000 | 40 | 50 | 62 |
+| 2,000 | 66 | 81 | 93 |
+| 5,000 | 162 | 210 | 253 |
+
+`glmWorkPerMarker` counts 920 units per group of traits that share their observations, plus those
+observations, and 700 units plus a sixth of them for each further trait of a group. A block of
+1,000,000 units is then 17 ms to 28 ms in each of these fifteen shapes. A first version sized blocks
+by traits times observations, which gave blocks of about 4 ms at 281 taxa and three traits, so a run
+would have spent about as long yielding as fitting.
 
 `ClosedResultMemoryTest` draws the app's screen off screen on the JVM and checks that a closed
 result is collected while another is shown, and once both are closed.
