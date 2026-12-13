@@ -431,11 +431,106 @@ The rest of each switch stays under 35 ms.
 
 ![TASSEL 6 drawing a Manhattan and a QQ plot of 999,715 markers in a browser](../images/browser-manhattan-1m.png)
 
-The `glm` run that makes this result is not part of #202 and is not fast in a browser. On the
-same page, the first run took 77.5 s with a longest frame gap of 1,617 ms and 245 gaps over
+The `glm` run that makes this result was not part of #202 and was not responsive in a browser. On
+the same page, the first run took 77.5 s with a longest frame gap of 1,617 ms and 245 gaps over
 100 ms. A second run on the same page took 210 s, with one gap of 35.6 s and a 1,773 MB heap. Both
 runs had a gap of about 1.6 s just before the result appeared. The JVM CLI runs `glm` with
-additive encoding on this input in 54 s.
+additive encoding on this input in 54 s. The next section is the fix.
+
+## `glm` at a million sites in the browser
+
+Measured on 2026-12-12 for #242. The input is the same shape as the #202 input above: 1,000,000
+biallelic sites on 10 chromosomes of 100,000 sites each, 48 homozygous taxa coded as single IUPAC
+letters, gzipped HapMap, and two traits (`EarHT`, `dpoll`) of a few causal sites plus noise.
+[`scripts/bench/glm/browser-million-sites.py`](../../scripts/bench/glm/browser-million-sites.py)
+writes it. That script is the generator in #242 with the standard library's seeded generator in
+place of numpy's, so the draws are not #202's. Both files are opened in the web app, both datasets
+are ticked, and `glm` runs with `encoding = additive`, which writes 2,000,000 statistics rows.
+
+| | |
+|---|---|
+| Host | Apple M2 Max, 12 cores, 64 GiB, macOS 27.0.1 |
+| Browser | The Claude desktop app's browser pane, Chromium 156, foreground, idle frames 16.7 ms apart, JS heap limit 4.4 GB |
+| Page | Production bundle (`./gradlew :tassel-app:wasmJsBrowserDistribution`) served from `127.0.0.1`, viewport 1440 x 900, device pixel ratio 2 |
+| Before | `develop` at `3d1d9e0` |
+| After | `feature/242-glm-browser-responsive` |
+
+Frame gaps are measured as in the browser section above: the longest interval between
+`requestAnimationFrame` callbacks, from the click on Run until the result pane and both plots are
+drawn. Run time is from the click to the moment the app logs the run's lambda GC, which is the end
+of the analysis. Both runs are on the same page, and the first result stays open during the second.
+
+| Build | Run | Run time | Longest frame gap | Gaps over 100 ms | Gaps over 50 ms | Peak JS heap |
+|-------|-----|---------:|------------------:|-----------------:|----------------:|-------------:|
+| Before | 1 | 49.5 s | 1,201 ms | 245 | 245 | 1.58 GB |
+| Before | 2 | 50.9 s | 1,119 ms | 245 | 245 | 2.70 GB |
+| After | 1 | 54.4 s | 50 ms | 0 | 0 | 1.43 GB |
+| After | 2 | 56.0 s | 50 ms | 0 | 0 | 2.80 GB |
+
+Both 50 ms gaps are in the first 150 ms after the click, while the running banner first draws.
+During the scan the frames are at most 35 ms apart.
+
+The live heap is `performance.memory.usedJSHeapSize` read just after a full collection. The page
+forces one by allocating arrays it keeps for a few rounds and then drops, until the heap falls by
+more than 150 MB, and then subtracts what it still holds. `performance.measureUserAgentSpecificMemory`
+is not available in this browser pane.
+
+| State | Before | After |
+|-------|-------:|------:|
+| Both files loaded | 285 MB | 285 MB |
+| After run 1, its result open | 1,011 MB | 1,011 MB |
+| After run 2, both results open | 1,626 MB | 1,625 MB |
+| First result closed | 1,626 MB | 947 MB |
+| Both results closed | 1,591 MB | 297 MB |
+
+A `glm` result of 2,000,000 additive records holds about 610 to 730 MB here: 40 primitive columns,
+the marker names, the plot points, and the row index of its statistics pane. With both results
+open, the second run adds one result and nothing else, before and after. What changed is closing
+one: before, a closed result stayed in memory for the rest of the page.
+
+Where each gap came from, from a build that timed each step (the timing is not in the branch):
+
+- **The 245 gaps of about 200 ms were `glm`'s site blocks.** The progress reports did reach the
+  screen, once per block of 4,096 markers, and each block was one turn of the page's only thread.
+  Over the run, fitting took 46.6 s, encoding 0.3 s, the sink 1.0 s, and the 245 reports with their
+  frames 1.2 s. The median block was 196 ms and the longest 224 ms. On wasmJs a block now holds
+  about 65,536 fitted values (`associationBlockSize`, which `glm` sizes from its traits'
+  observations): 682 markers of 48 taxa and two traits here, 77 markers of the tutorial's 281 taxa
+  and three traits. The JVM and Native keep 4,096 markers, so their scans are unchanged. The block
+  size does not change the results (`GlmFastTest` runs several sizes against each other). The 1,467
+  blocks cost 4.9 s of run time over the 245, for the yields and the frames drawn between them.
+- **The gap of 1.1 to 1.2 s before the result appeared was the statistics pane's row index.**
+  `ReportTable` built it the first time the pane asked for its row count, during the frame that
+  showed the result: 1.118 s for 2,000,000 records, because it rebuilt a record object for every row,
+  and again for the first row of every marker.
+  Collecting the result into its table took 40 ms (lambda GC) and the rest under 1 ms. The index
+  now reads only the trait, marker, and status cells, and the app builds it before the result is
+  shown (`ReportTable.prepare`), pausing every 262,144 rows: 252 ms in 28 slices here.
+- **The second run was not slower here, but the heap kept every result.** Three things held a
+  result after its node was closed: the engine handle `glm` returned, which the app never released;
+  the result pane, whose table's lazy list kept the rows of the result shown before it; and the data
+  tree, whose lazy list kept the composition of a removed row with the result it was given. The app
+  now releases the handle once it has the output, the pane is keyed by the result, and a tree row is
+  given only an id and a label. The 210 s second run and 35.6 s gap of #202 were not reproduced in
+  this tab (4.4 GB heap limit). That run's 1.77 GB heap matches two kept results on top of the
+  inputs, so the collector working near a smaller limit is the likely cause there.
+
+`ClosedResultMemoryTest` draws the app's screen off screen on the JVM and checks that a closed
+result is collected while another is shown, and once both are closed.
+
+`mlm` on the same input and page, with a 48 x 48 Centered IBS kinship from `kinship` and
+`encoding = additive`, after this change: run time 57.6 s, longest frame gap 150 ms, 142 gaps over
+100 ms, 488 over 50 ms, peak JS heap 2.56 GB. Its reports share the row index, so its four result
+tables were prepared in 377 ms in 42 slices, with no gap there. Its scan still uses 4,096-marker
+blocks, which is what the 100 ms to 150 ms gaps are; using `associationBlockSize` in `mlm` is its
+own issue. `kinship` on this input took about 23 s with no frame gap over 19 ms.
+
+On the JVM the scan did not change: the block stays 4,096 markers and the desktop reporter still
+calls `yield()`. `tassel --quiet glm --encoding additive` on this input, with `develop`'s CLI and this
+branch's interleaved, three runs each on JDK 25 with `-Xmx8g` (JVM startup, reading the gzipped
+HapMap, and writing both reports included): `develop` 14.43 s, 14.99 s, 15.12 s (median 14.99 s);
+this branch 14.14 s, 14.50 s, 15.89 s (median 14.50 s). The two `glm_stats.txt` files (2,000,000
+rows, 208 MB) are byte-identical.
 
 ## What is not here
 
