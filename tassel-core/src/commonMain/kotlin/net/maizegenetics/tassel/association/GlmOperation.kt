@@ -230,6 +230,7 @@ internal val glmOperation = operation<DataSet, AssociationTable>(
             ),
             appendAddDom = appendAddDom(),
             maxP = maxP(),
+            blockSize = associationBlockSize(data.observationSets.sumOf { it.size.toLong() }),
             correction = correction(),
         )
         val parameters = values.toMap().mapNotNull { (name, value) -> value?.let { name to it.toString() } }.toMap()

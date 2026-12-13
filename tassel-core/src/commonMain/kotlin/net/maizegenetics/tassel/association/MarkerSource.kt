@@ -289,3 +289,15 @@ internal interface MarkerSource {
         const val DEFAULT_MARKER_BLOCK_SIZE: Int = 4096
     }
 }
+
+/**
+ * The values one wasmJs site block fits ([associationBlockSize]). A million-site `glm` of 48 taxa and two traits fitted
+ * about 2 values per microsecond in Chromium on an Apple M2 Max, so a block of this many is about 33 ms there, and the
+ * frames of that run were at most 35 ms apart (tassel-6#242). The tab #202 measured was about 1.6 times slower.
+ */
+internal const val WASM_BLOCK_CELLS: Long = 65_536L
+
+/** Markers per block of about [WASM_BLOCK_CELLS] values at [cellsPerMarker] each, from 1 to the default block size. */
+internal fun singleThreadBlockSize(cellsPerMarker: Long): Int = (WASM_BLOCK_CELLS / cellsPerMarker.coerceAtLeast(1L))
+    .coerceIn(1L, MarkerSource.DEFAULT_MARKER_BLOCK_SIZE.toLong())
+    .toInt()
