@@ -79,12 +79,17 @@ class AssociationMultipleTestingTest {
         assertEquals(points.map { it.trait }, table.summary.inflation.map { it.trait })
         points.zip(table.summary.inflation).forEach { (trait, inflation) ->
             assertEquals(trait.size, inflation.tests)
+            // The summary counts the same main tests the plots draw, so the points give the same lambda.
+            assertEquals(trait.pointInflation, inflation.lambda)
             assertEquals(trait.genomicInflation, inflation.lambda)
             assertTrue(inflation.lambda > 0.0)
         }
         val filtered = glm(PValueCorrection.none, maxP = 0.01)
-        assertTrue(filtered.plotPoints().all { it.genomicInflation.isNaN() }, "the QQ plot's lambda needs every p")
         assertEquals(table.summary.inflation, filtered.summary.inflation)
+        // The kept points have no lambda of their own; the plots take the summary's, over every tested marker.
+        val filteredPoints = filtered.plotPoints()
+        assertTrue(filteredPoints.all { it.pointInflation.isNaN() }, "the points' lambda needs every p")
+        assertEquals(table.summary.inflation.map { it.lambda }, filteredPoints.map { it.genomicInflation })
         assertTrue(table.records.all { it.log10PAdjusted.isNaN() })
     }
 

@@ -19,7 +19,9 @@ import kotlin.math.pow
  * @property trait The trait's name.
  * @property chromosomes The chromosome names, in order of first appearance among the points.
  * @property maxP The run's `maxP`. Below 1 the table kept only tests with `p <= maxP`, so the points are not every
- *   test of the trait, and [genomicInflation] is not defined.
+ *   test of the trait; [genomicInflation] then comes from the result's summary, or is not defined.
+ * @param runInflation The trait's lambda GC from the result's summary (tassel-6#207), or null when the result has
+ *   none (`fast-association`).
  * @see net.maizegenetics.analysis.chart.TableReportManhattanDataset
  * @see net.maizegenetics.analysis.chart.TableReportQQDataset
  */
@@ -32,6 +34,7 @@ class AssociationPlotPoints internal constructor(
     private val rows: IntArray,
     private val markerName: (row: Int) -> String,
     val maxP: Double,
+    private val runInflation: GenomicInflation? = null,
 ) {
     /** Number of points. */
     val size: Int get() = positions.size
@@ -52,22 +55,33 @@ class AssociationPlotPoints internal constructor(
     fun marker(point: Int): String = markerName(rows[point])
 
     /**
-     * The genomic inflation factor `lambda_GC`: the median `p` turned into a 1-df chi-squared statistic, over that
-     * statistic's median under the null, `qchisq(1 - median p, 1) / qchisq(0.5, 1)`. That is how `qqman`,
-     * GenABEL's `estlambda` (median method), and PLINK report it, whatever the test's own df. An even number of
-     * points takes the mean of the two middle `p`, as R's `median` does.
+     * The genomic inflation factor `lambda_GC` of the trait over every marker the run tested: the median `p` turned
+     * into a 1-df chi-squared statistic, over that statistic's median under the null,
+     * `qchisq(1 - median p, 1) / qchisq(0.5, 1)`. That is how `qqman`, GenABEL's `estlambda` (median method), and
+     * PLINK report it, whatever the test's own df. An even number of tests takes the mean of the two middle `p`, as
+     * R's `median` does.
      *
-     * NaN when there are no points, or when the run kept only `p <= maxP` ([complete] is false): the median of the
-     * kept tests is not the median of the tests.
+     * A `glm` or `mlm` result holds it in its summary (tassel-6#207), counted over every tested marker before `maxP`
+     * kept only some, so it is defined also when [complete] is false. A result without one (`fast-association`) has
+     * the lambda of the points, [pointInflation].
+     *
+     * NaN when the trait has no tested marker, or when a result without a summary lambda kept only `p <= maxP`.
      */
-    val genomicInflation: Double by lazy {
-        if (!complete || size == 0) Double.NaN else genomicInflation(medianP(log10Ps))
-    }
+    val genomicInflation: Double by lazy { runInflation?.lambda ?: pointInflation }
+
+    /**
+     * `lambda_GC` of the points themselves, as [genomicInflation] defines it: NaN when there are no points, or when the
+     * run kept only `p <= maxP` ([complete] is false), since the median of the kept tests is not the median of the
+     * tests. Over the same main tests as the summary's lambda, so the two agree when the run kept every `p`.
+     */
+    internal val pointInflation: Double
+        get() = if (!complete || size == 0) Double.NaN else genomicInflation(medianP(log10Ps))
 }
 
 /**
  * Each trait's [AssociationPlotPoints], in the result's trait order. A trait with no testable marker is there with
- * no points, so a front end can say so rather than leave it out.
+ * no points, so a front end can say so rather than leave it out. Each carries the trait's lambda GC from the result's
+ * summary when it has one (tassel-6#207), as [AssociationPlotPoints.genomicInflation].
  *
  * Two passes over the record columns, one to count each trait's points and one to fill them, reading only the cells
  * a point needs, so a million records cost a few arrays and no record objects. [pause] runs every
@@ -106,6 +120,7 @@ suspend fun AssociationTable.plotPoints(pause: suspend () -> Unit = {}): List<As
 
     val maxP = provenance.parameters["maxP"]?.toDoubleOrNull() ?: 1.0
     val markerName = { row: Int -> strings[columns.markerCodeAt(row)] }
+    val inflation = summary.inflation.associateBy { it.trait }
     return traitNames.mapIndexed { index, trait ->
         val builder = builders[index]
         AssociationPlotPoints(
@@ -117,6 +132,7 @@ suspend fun AssociationTable.plotPoints(pause: suspend () -> Unit = {}): List<As
             rows = builder.rows,
             markerName = markerName,
             maxP = maxP,
+            runInflation = inflation[trait],
         )
     }
 }

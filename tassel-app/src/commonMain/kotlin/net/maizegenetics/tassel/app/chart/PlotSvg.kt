@@ -24,7 +24,8 @@ private const val WRITE_SLICE = 16_384
 
 /**
  * Writes [kind] of [points] as a standalone SVG document: the same scene the canvas draws ([manhattanScene],
- * [qqScene]) at a fixed size, in [colors], with the trait's name on top and, on a QQ plot, lambda GC.
+ * [qqScene]) at a fixed size, in [colors], with the trait's name on top and, on a QQ plot, lambda GC ([lambdaLabel]):
+ * the run's own over every tested marker when the core has one (tassel-6#207), else that of the points.
  *
  * Text is placed by anchor rather than measured, so an SVG viewer's font decides its exact width. [pause] runs while
  * the scene is built and every [WRITE_SLICE] points, so a large export does not hold the browser's thread.
@@ -57,10 +58,8 @@ suspend fun writePlotSvg(
     out.append("""viewBox="0 0 $width $height" font-family="sans-serif" font-size="$FONT_SIZE">""").append('\n')
     out.append("""<rect width="$width" height="$height" fill="${hex(colors.background)}"/>""").append('\n')
     text(out, margins.left, margins.top - 12f, points.trait, label, size = FONT_SIZE + 2)
-    if (kind == PlotKind.QQ && !points.genomicInflation.isNaN()) {
-        val lambda = "λGC = ${decimals(points.genomicInflation, 3)}"
-        text(out, width - margins.right, margins.top - 12f, lambda, label, anchor = "end")
-    }
+    val lambda = if (kind == PlotKind.QQ) lambdaLabel(points) else null
+    if (lambda != null) text(out, width - margins.right, margins.top - 12f, lambda, label, anchor = "end")
     writeAxes(out, scene, margins, colors, xTitle, yTitle)
     writePoints(out, scene, margins, colors, pause)
     writeLines(out, scene, margins, colors)

@@ -160,7 +160,8 @@ class AssociationPlotPointsTest {
     }
 
     @Test
-    fun aRunFilteredByMaxPHasNoLambda() = runTest {
+    fun aRunFilteredByMaxPWithoutASummaryLambdaHasNoLambda() = runTest {
+        // As fast-association: the result has no lambda of its own, and the kept points are not every test.
         val table = AssociationTable.of(
             listOf(record("A", 0, "1", 10, -3.0)),
             provenance = AnalysisProvenance(operation = "glm", parameters = mapOf("maxP" to "0.01")),
@@ -170,6 +171,36 @@ class AssociationPlotPointsTest {
         assertFalse(points.complete)
         assertEquals(0.01, points.maxP)
         assertTrue(points.genomicInflation.isNaN())
+    }
+
+    @Test
+    fun theSummaryLambdaIsTheLambdaAlsoWhenMaxPKeptOnlySomeTests() = runTest {
+        // A glm or mlm result counts each trait's lambda over every tested marker before maxP (tassel-6#207).
+        val table = AssociationTable.of(
+            listOf(record("A", 0, "1", 10, -3.0), record("B", 0, "1", 10, -2.5)),
+            provenance = AnalysisProvenance(operation = "glm", parameters = mapOf("maxP" to "0.01")),
+            summary = AssociationSummary(
+                inflation = listOf(GenomicInflation("A", 2947, 1.0625), GenomicInflation("B", 0, Double.NaN)),
+            ),
+        )
+        val (a, b) = table.plotPoints()
+        assertFalse(a.complete)
+        assertEquals(1.0625, a.genomicInflation)
+        assertTrue(a.pointInflation.isNaN())
+        // A summary lambda that is not defined is not replaced by the points'.
+        assertTrue(b.genomicInflation.isNaN())
+    }
+
+    @Test
+    fun theSummaryLambdaWinsOverThePointsWhenTheRunKeptEveryTest() = runTest {
+        val table = AssociationTable.of(
+            listOf(record("A", 0, "1", 10, log10(0.05))),
+            provenance = provenance,
+            summary = AssociationSummary(inflation = listOf(GenomicInflation("A", 1, 2.5))),
+        )
+        val points = table.plotPoints().single()
+        assertEquals(2.5, points.genomicInflation)
+        assertClose(chiSquared05 / chiSquaredMedian, points.pointInflation)
     }
 
     @Test
