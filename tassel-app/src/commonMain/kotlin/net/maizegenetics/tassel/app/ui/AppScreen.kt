@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -78,7 +79,10 @@ private fun Content(state: AppState, onEvent: (AppEvent) -> Unit) {
     val result = state.selectedResult
     val dataset = state.selected
     when {
-        showing is Showing.Result && result != null -> ResultPane(result, showing.part, onEvent)
+        // Keyed, so another result gets a pane of its own: one reused across results kept the result it showed before
+        // in its table's lazy list, and a closed million-marker result stayed in memory while another was shown
+        // (tassel-6#242).
+        showing is Showing.Result && result != null -> key(result.id) { ResultPane(result, showing.part, onEvent) }
         dataset?.genotypes != null -> {
             GridHeader(dataset.name, dataset.dimensions)
             GenotypeGrid(dataset.genotypes!!, modifier = Modifier.fillMaxSize())
