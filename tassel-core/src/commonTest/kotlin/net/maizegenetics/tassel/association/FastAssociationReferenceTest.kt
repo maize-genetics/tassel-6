@@ -15,7 +15,9 @@ import kotlin.test.fail
  * (`testdata/oracle/models/fast-association.tests.tsv`, ADR-0029 kind 2) before there is a TASSEL 6 port (#245) to
  * compare with them. They pin down the compact report's header and column order, which trait and marker pairs TASSEL 5
  * tests, the marker df, inclusion at the reporting threshold, and `r2` and `p`. TASSEL 5 writes rows in an order that
- * follows its thread scheduling, so rows are matched by (Trait, Marker) throughout.
+ * follows its thread scheduling, so rows are matched by (Trait, Marker) throughout. The `fast-association-dominance-*`
+ * reports (#248) are `EqtlAssociationPlugin`'s additive + dominance scan, checked the same way against
+ * `fast-association-dominance.tests.tsv`.
  */
 class FastAssociationReferenceTest {
     /** A compact report: the header and the data rows, split into cells. */
@@ -39,13 +41,14 @@ class FastAssociationReferenceTest {
     @Test
     fun everyReportHasTheCompactHeaderAndOneRowPerTraitAndMarker() {
         val reports = reports()
-        assertEquals(12, reports.size, "FastAssociation report count")
+        assertEquals(26, reports.size, "FastAssociation report count")
         for (path in reports) {
             val report = Report(path)
             assertEquals(HEADER, report.header, path)
             assertTrue(report.rows.isNotEmpty(), "$path has no rows")
             for (row in report.rows) {
                 assertEquals(HEADER.size, row.size, "$path: $row")
+                // EqtlAssociationPlugin writes 1 for its 2-df tests too: departure F1.
                 assertEquals("1", row[DF], "$path: marker df of $row")
                 assertTrue(row[POS].toIntOrNull() != null, "$path: position of $row")
             }
@@ -75,21 +78,33 @@ class FastAssociationReferenceTest {
             assertEquals(expected, rule, "$column: ${rules["column.$column"]}")
         }
         assertEquals(0.001, rules["default_max_p"].toDouble())
-        assertEquals("none", rules["departures"])
+        // The only departure (#248) is the df of the additive + dominance reports, and only where TASSEL 5 says 1 and
+        // TASSEL 6 says 2.
+        assertEquals("fast-association-departures", rules["departures"])
+        val dominance = reports().filter { "-dominance-" in it && ".full." in it }.map { it.removePrefix("golden/") }
+        assertEquals(dominance.toSet(), FastAssociationDepartures.files)
+        for (rule in FastAssociationDepartures.skips) {
+            val fields = listOf(rule.id, rule.rows, rule.column, rule.tassel5, rule.tassel6)
+            assertEquals(listOf("F1", "*", "df", "1", "2"), fields, rule.file)
+        }
     }
 
     @Test
     fun defaultThresholdKeepsExactlyThePairsAtOrBelowTheMaximumP() {
         val maxP = rules["default_max_p"].toDouble()
-        for (run in listOf("fast-association-tutorial/complete", "fast-association-synthetic/intersect")) {
+        val runs = listOf("fast-association-tutorial/complete", "fast-association-synthetic/intersect") +
+            listOf("fast-association-dominance-tutorial/complete", "fast-association-dominance-synthetic/intersect")
+        for (run in runs) {
             val all = Report("golden/$run.max-p-1.full.txt")
             val kept = Report("golden/$run.default.full.txt")
             val (inside, outside) = all.rows.partition { it[P].toDouble() <= maxP }
             assertEquals(inside, kept.rows, "$run: the default run keeps the unfiltered rows with p <= $maxP")
             assertTrue(inside.isNotEmpty() && outside.isNotEmpty(), "$run: the threshold separates nothing")
             // TASSEL 5 keeps a row when r2 reaches the R^2 that corresponds to maxP; with one error df per run that is
-            // the same cut, and no row sits on it.
-            assertTrue(inside.minOf { it[R2].toDouble() } > outside.maxOf { it[R2].toDouble() }, run)
+            // the same cut, and no row sits on it. An additive + dominance run has a cut for each df.
+            if ("-dominance-" !in run) {
+                assertTrue(inside.minOf { it[R2].toDouble() } > outside.maxOf { it[R2].toDouble() }, run)
+            }
             val roundedAll = Report("golden/$run.max-p-1.txt")
             val roundedKept = Report("golden/$run.default.txt")
             assertEquals(kept.rows.map { roundedAll.byKey.getValue(it[TRAIT] to it[MARKER]) }, roundedKept.rows, run)
@@ -103,11 +118,7 @@ class FastAssociationReferenceTest {
      */
     @Test
     fun agreesWithAnIndependentOlsFit() {
-        val name = "oracle/models/fast-association.tests.tsv"
-        val tolerance = OracleManifest.load().tolerance(name) as Tolerance.Relative
-        val lines = TestData.readText(name).trimEnd('\n').split('\n')
-        val columns = lines.first().split('\t').withIndex().associate { (i, c) -> c to i }
-        val oracle = lines.drop(1).map { it.split('\t') }.groupBy { it[columns.getValue("run")] }
+        val oracle = agreesWithTheOracle("oracle/models/fast-association.tests.tsv")
         assertEquals(
             setOf(
                 "fast-association-tutorial/complete.max-p-1",
@@ -117,6 +128,42 @@ class FastAssociationReferenceTest {
             ),
             oracle.keys,
         )
+    }
+
+    /**
+     * The additive + dominance goldens (#248) against their independent fit: the same pairs, `r2` and `p` within the
+     * oracle's tolerance, and so the fit's df, 1 or 2, is the df TASSEL 5's `p` uses, though its report writes 1 on every
+     * row (departure F1). Every df occurs in every unfiltered run except the edge run, where both do too.
+     */
+    @Test
+    fun additiveDominanceAgreesWithAnIndependentFit() {
+        val oracle = agreesWithTheOracle("oracle/models/fast-association-dominance.tests.tsv")
+        val runs = listOf(
+            "tutorial/complete",
+            "tutorial/missing",
+            "synthetic/intersect",
+            "synthetic/union",
+            "synthetic/edges",
+        )
+        assertEquals(runs.map { "fast-association-dominance-$it.max-p-1" }.toSet(), oracle.keys)
+        for ((run, df) in oracle) assertEquals(setOf("1", "2"), df.toSet(), "$run: marker df")
+        // The joins impute a missing call at the tested observations' mean, so TASSEL 5 writes the same rows in both.
+        assertEquals(
+            Report("golden/fast-association-dominance-synthetic/intersect.max-p-1.full.txt").rows,
+            Report("golden/fast-association-dominance-synthetic/union.max-p-1.full.txt").rows,
+        )
+    }
+
+    /**
+     * Checks every run of the oracle file [name] against its full-precision golden: the same pairs, chromosome, and
+     * position, and `r2` and `p` within the oracle MANIFEST's tolerance. Returns each run's `marker_df` cells, if the
+     * file has that column.
+     */
+    private fun agreesWithTheOracle(name: String): Map<String, List<String>> {
+        val tolerance = OracleManifest.load().tolerance(name) as Tolerance.Relative
+        val lines = TestData.readText(name).trimEnd('\n').split('\n')
+        val columns = lines.first().split('\t').withIndex().associate { (i, c) -> c to i }
+        val oracle = lines.drop(1).map { it.split('\t') }.groupBy { it[columns.getValue("run")] }
         for ((run, rows) in oracle) {
             val golden = Report("golden/$run.full.txt")
             fun cell(row: List<String>, column: String) = row[columns.getValue(column)]
@@ -135,10 +182,12 @@ class FastAssociationReferenceTest {
                     }
                 }
             }
-            if (run.endsWith("complete.max-p-1")) {
+            if (run == "fast-association-tutorial/complete.max-p-1") {
                 assertTrue(rows.all { cell(it, "missing") == "0" && cell(it, "alleles") == "2" }, "$run is complete")
             }
         }
+        val df = columns["marker_df"] ?: return oracle.mapValues { emptyList() }
+        return oracle.mapValues { (_, rows) -> rows.map { it[df] } }
     }
 
     /**

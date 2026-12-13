@@ -1,0 +1,3 @@
+Trait	Marker	Chr	Pos	df	r2	p
+y1	common_biallelic	1	100	1	0.82124	1.439E-11
+y2	missing_calls	2	400	1	0.75635	1.2829E-9

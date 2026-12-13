@@ -1,0 +1,25 @@
+[fast-association-departures]
+description = Departures of fast-association from TASSEL 5 in the fast-association-dominance-* goldens (ADR-0029, tassel-6#248): cells FastAssociationTest sets aside
+# Departures of TASSEL 6's fast-association from TASSEL 5 in its goldens (ADR-0029, tassel-6#248).
+#
+# FastAssociationTest compares each full-precision golden with TASSEL 6's report after setting aside exactly the cells
+# named here, never by loosening a tolerance: every other cell is compared at the MANIFEST tolerance. A cell is set aside
+# only when the golden's text and TASSEL 6's text are the pair a rule names, and a rule that sets aside no cell is stale
+# and fails the test. Each id is a row of the departure table in the pull request.
+#
+# F1  df of the additive + dominance test (encoding = additiveDominance). EqtlAssociationPlugin writes
+#     Marker.degreesOfFreedom(), which is 2 only for a Marker built with two vectors; SolveByOrthogonalizing.solveForR
+#     never builds one, so every row says 1. Its p uses the df it fitted, which is 2 unless the dominance column has
+#     nothing left once the base model and the additive column are fitted. TASSEL 6 writes the df its p uses (the
+#     maintainer's call in tassel-6#248). r2 and p are compared with TASSEL 5's as usual, and every df is checked against
+#     the independent fit in testdata/oracle/models/fast-association-dominance.tests.tsv.
+#
+# A 'skip.N' value is: id | full-precision golden file (relative to golden/) | rows ('*' or 'marker=<name>') | column |
+# TASSEL 5's text -> TASSEL 6's text. The file is not a golden and is never edited to make a test pass.
+skip.1 = F1 | fast-association-dominance-tutorial/complete.max-p-1.full.txt | * | df | 1 -> 2
+skip.2 = F1 | fast-association-dominance-tutorial/complete.default.full.txt | * | df | 1 -> 2
+skip.3 = F1 | fast-association-dominance-tutorial/missing.max-p-1.full.txt | * | df | 1 -> 2
+skip.4 = F1 | fast-association-dominance-synthetic/intersect.max-p-1.full.txt | * | df | 1 -> 2
+skip.5 = F1 | fast-association-dominance-synthetic/union.max-p-1.full.txt | * | df | 1 -> 2
+skip.6 = F1 | fast-association-dominance-synthetic/intersect.default.full.txt | * | df | 1 -> 2
+skip.7 = F1 | fast-association-dominance-synthetic/edges.max-p-1.full.txt | * | df | 1 -> 2

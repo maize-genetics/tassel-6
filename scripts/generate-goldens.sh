@@ -261,7 +261,8 @@ manifest \
   "# A FastAssociation report (fast-association-*) is also a rounded file and a .full.txt twin, compared by" \
   "# (Trait, Marker) because TASSEL 5 writes its rows in thread-scheduling order. Trait, Marker, Chr, Pos, and" \
   "# df are exact and r2 and p are within the twin's rel value; [fast-association-columns] states these rules" \
-  "# for the test to apply." \
+  "# for the test to apply. The fast-association-dominance-* reports come from EqtlAssociationPlugin, whose df" \
+  "# column is always 1; [fast-association-departures] names the df cells of its 2-df tests that TASSEL 6 writes as 2." \
   "" \
   "[tassel5]" \
   "version = $TASSEL5_VERSION" \
@@ -292,6 +293,7 @@ for f in "${ASSOCIATION_INPUTS[@]}"; do
   manifest "association/$(basename "$f") = dataFiles/$f"
 done
 manifest "association/fast_synthetic_traits.txt = hand-built, see golden/fast-association-synthetic/README.md"
+manifest "association/fast_dominance_edges.hmp.txt = hand-built, see golden/fast-association-dominance-synthetic/README.md"
 
 echo "Generating goldens with TASSEL $TASSEL5_VERSION (Java $JAVA_MAJOR)"
 
@@ -753,27 +755,35 @@ FAST_NUMBER="rel 1e-8"
 FAST_REL="$FAST_NUMBER rows-unordered"
 FAST_CHECK="$CACHE/fast-association"
 
-# fast_run NAME [PLUGIN-ARGS...]: uses FAST_PRE and FAST_POST (the forks, the join, and the -runfork flags) and FAST_DIR;
-# writes golden/<section>/NAME.txt and NAME.full.txt.
+# fast_run NAME [PLUGIN-ARGS...]: uses FAST_PLUGIN (the plugin), FAST_PRE and FAST_POST (the forks, the join, and the
+# -runfork flags), and FAST_DIR; writes golden/<section>/NAME.txt and NAME.full.txt. EqtlAssociationPlugin (#248) tests
+# on the calling thread and has no maxThreads, so its runs have no -maxThreads and no four-tester check.
+FAST_PLUGIN=FastMultithreadedAssociationPlugin
 fast_run() {
   local name="$1" dir="$FAST_DIR"
   shift
-  local plugin=(-FastMultithreadedAssociationPlugin "$@")
-  tassel5 "${FAST_PRE[@]}" "${plugin[@]}" -maxThreads 2 -endPlugin -export "$dir/$name" "${FAST_POST[@]}"
-  tassel5 "${FAST_PRE[@]}" "${plugin[@]}" -maxThreads 2 -writeToFile true -outputFile "$dir/$name.full" -endPlugin \
+  local plugin=("-$FAST_PLUGIN" "$@") threads=()
+  if [[ "$FAST_PLUGIN" == FastMultithreadedAssociationPlugin ]]; then
+    threads=(-maxThreads 2)
+  fi
+  local run=("${plugin[@]}" ${threads[@]+"${threads[@]}"})
+  tassel5 "${FAST_PRE[@]}" "${run[@]}" -endPlugin -export "$dir/$name" "${FAST_POST[@]}"
+  tassel5 "${FAST_PRE[@]}" "${run[@]}" -writeToFile true -outputFile "$dir/$name.full" -endPlugin \
     "${FAST_POST[@]}"
   output "$dir/$name.txt" "format rows-unordered"
   output "$dir/$name.full.txt" "$FAST_REL"
   rm -rf "$FAST_CHECK"
   mkdir -p "$FAST_CHECK"
-  run_tassel5 "$CLASSPATH_FULL" "${FAST_PRE[@]}" "${plugin[@]}" -maxThreads 2 -endPlugin \
+  run_tassel5 "$CLASSPATH_FULL" "${FAST_PRE[@]}" "${run[@]}" -endPlugin \
     -export "$FAST_CHECK/export" "${FAST_POST[@]}"
   cmp -s "$FAST_CHECK/export.txt" "$TESTDATA/$dir/$name.full.txt" ||
     die "$name: the in-memory report at full precision differs from the -writeToFile report"
-  run_tassel5 "$CLASSPATH_PLAIN" "${FAST_PRE[@]}" "${plugin[@]}" -maxThreads 5 -writeToFile true \
-    -outputFile "$FAST_CHECK/threads" -endPlugin "${FAST_POST[@]}"
-  cmp -s <(sort "$FAST_CHECK/threads.txt") <(sort "$TESTDATA/$dir/$name.full.txt") ||
-    die "$name: four site testers wrote different rows"
+  if ((${#threads[@]})); then
+    run_tassel5 "$CLASSPATH_PLAIN" "${FAST_PRE[@]}" "${plugin[@]}" -maxThreads 5 -writeToFile true \
+      -outputFile "$FAST_CHECK/threads" -endPlugin "${FAST_POST[@]}"
+    cmp -s <(sort "$FAST_CHECK/threads.txt") <(sort "$TESTDATA/$dir/$name.full.txt") ||
+      die "$name: four site testers wrote different rows"
+  fi
 }
 
 FAST_TRAITS=phenotype/mdp_traits_nomissing.txt
@@ -835,9 +845,52 @@ fast_refuses fast-association-missing-trait \
   "FastMultithreadedAssociationPlugin with missing trait values (the tutorial mdp_traits) fails in TASSEL 5; no output files" \
   "There is missing data in the phenotype dpoll"
 
+# --- FastAssociation with dominance (EqtlAssociationPlugin), issue #248 --------------------------------------------
+# TASSEL 5's other fast scan fits additive + dominance by default (-addOnly false, written out here). The additive column
+# is the major-allele dosage / 2, with a missing call N/N set to the mean of the tested observations rather than to the
+# joined table's frequency; the dominance column is 1 for a heterozygous call, a half call such as A/N included, and 0
+# otherwise, N/N included. The two are tested together, with 2 df, or with 1 when the dominance column has nothing left
+# once the base model and the additive column are fitted; a marker whose additive column has nothing left is not tested.
+# The plugin tests on the calling thread, so its rows come out marker by marker with traits in column order. Its report
+# says df = 1 on every row whatever df its p uses; TASSEL 6 writes the df of its test, a departure recorded in
+# [fast-association-departures]. The inputs are the additive goldens', plus association/fast_dominance_edges.hmp.txt.
+FAST_PLUGIN=EqtlAssociationPlugin
+FAST_DIR=golden/fast-association-dominance-tutorial
+section fast-association-dominance-tutorial "EqtlAssociationPlugin (additive + dominance), three traits + Q1 + Q2 (-excludeLastTrait drops Q3): the inputs of fast-association-tutorial, unfiltered and at the default MaxPValue 0.001 without missing calls, and unfiltered with them"
+FAST_POST=(-runfork1 -runfork2 -runfork3)
+FAST_PRE=(-fork1 -h "$A/mdp_genotype_chr9_10_nomissing.hmp.txt" -fork2 -t "$FAST_TRAITS" -fork3 -q "$Q" -excludeLastTrait
+  -combine4 -input1 -input2 -input3 -intersect)
+fast_run complete.max-p-1 -addOnly false -MaxPValue 1
+fast_run complete.default -addOnly false
+FAST_PRE=(-fork1 -h "$H910" -fork2 -t "$FAST_TRAITS" -fork3 -q "$Q" -excludeLastTrait
+  -combine4 -input1 -input2 -input3 -intersect)
+fast_run missing.max-p-1 -addOnly false -MaxPValue 1
+
+# Synthetic: the inputs of fast-association-synthetic, whose sites have three genotype classes, two (no heterozygote, or
+# a heterozygote and one homozygote, where the dominance column is a function of the additive one), or one; and
+# association/fast_dominance_edges.hmp.txt, with half calls, missing calls that keep a two-class site at 2 df, and a site
+# whose every call is heterozygous. See golden/fast-association-dominance-synthetic/README.md.
+FAST_DIR=golden/fast-association-dominance-synthetic
+section fast-association-dominance-synthetic "EqtlAssociationPlugin (additive + dominance) on synthetic inputs: fast-association-synthetic's genotypes and phenotype, intersect and union, and edge sites (half calls, missing calls, heterozygotes only)"
+FAST_POST=(-runfork1 -runfork2)
+for join in intersect union; do
+  FAST_PRE=(-fork1 -h "$SYN" -fork2 -r "$A/fast_synthetic_traits.txt" -combine3 -input1 -input2 "-$join")
+  fast_run "$join.max-p-1" -addOnly false -MaxPValue 1
+done
+FAST_PRE=(-fork1 -h "$SYN" -fork2 -r "$A/fast_synthetic_traits.txt" -combine3 -input1 -input2 -intersect)
+fast_run intersect.default -addOnly false
+FAST_PRE=(-fork1 -h "$A/fast_dominance_edges.hmp.txt" -fork2 -r "$A/fast_synthetic_traits.txt" -combine3 -input1
+  -input2 -intersect)
+fast_run edges.max-p-1 -addOnly false -MaxPValue 1
+cp "$ROOT/scripts/golden/fast-association-dominance-synthetic-README.md" \
+  "$GOLDEN/fast-association-dominance-synthetic/README.md"
+output golden/fast-association-dominance-synthetic/README.md exact
+FAST_PLUGIN=FastMultithreadedAssociationPlugin
+
 # One tolerance per file cannot say that Pos is exact while r2 is relative, so the column rules of every FastAssociation
 # report are recorded here (ADR-0029) for FastAssociationReferenceTest and the port (#245) to apply. A p below 1e-300 or
-# written as 0.0 is compared as log10 p, as for GLM. No column departs from TASSEL 5 on purpose.
+# written as 0.0 is compared as log10 p, as for GLM. The df of an additive + dominance test departs from TASSEL 5 on
+# purpose (#248); [fast-association-departures] names the cells.
 manifest \
   "" \
   "[fast-association-columns]" \
@@ -852,7 +905,11 @@ manifest \
   "column.p = $FAST_NUMBER" \
   "small_p = a p below 1e-300 or written 0.0 is compared as log10 p within abs 1e-6" \
   "default_max_p = 0.001" \
-  "departures = none"
+  "departures = fast-association-departures"
+
+# The cells of the fast-association-dominance-* goldens where TASSEL 6 departs from TASSEL 5 on purpose (ADR-0029, #248);
+# FastAssociationTest sets exactly these cells aside. Appended as it is so regeneration keeps it.
+{ echo; cat "$ROOT/scripts/golden/fast-association-departures.manifest"; } >>"$MANIFEST"
 
 # The cells of the GLM goldens where TASSEL 6 departs from TASSEL 5 on purpose (ADR-0029, #191), as a reviewed list of
 # rules; GlmGoldenTest sets exactly these cells aside. Appended as it is so regeneration keeps it.

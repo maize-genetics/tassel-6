@@ -10,7 +10,8 @@
 #   * an independent base-R REML fit of every MLM null model in the TASSEL 5 goldens, from mlm-fixtures.R
 #     (tassel-6#196); it reads the tutorial, replicate, and synthetic inputs under testdata/.
 #   * an independent OLS fit of every marker test in the unfiltered TASSEL 5 FastAssociation goldens, from
-#     fast-association-fixtures.R (tassel-6#244); it reads the tutorial, phenotype, and association inputs under testdata/.
+#     fast-association-fixtures.R (tassel-6#244), and of every additive + dominance test in the unfiltered
+#     EqtlAssociationPlugin goldens (tassel-6#248); it reads the tutorial, phenotype, and association inputs under testdata/.
 #   * Bonferroni and Benjamini-Hochberg adjustments and lambda GC by base R's p.adjust() and qchisq(), from
 #     p-adjust-fixtures.R (tassel-6#207): families of p-values made in the script (seed 207), and the p column of the
 #     TASSEL 5 GLM tutorial golden.
@@ -392,10 +393,12 @@ manifest \
   "" \
   "[r-fast-association]" \
   "description = independent OLS fits of TASSEL 5's FastAssociation marker tests (tassel-6#244): every trait and marker of the unfiltered fast-association-tutorial and fast-association-synthetic goldens, fitted as lm(y ~ factors + covariates + x) with anova(), with x coded as TASSEL 5 codes a marker (major-allele copies / 2 less the major-allele frequency of the joined taxa, a missing call 0)" \
-  "inputs = testdata/association/ (mdp_genotype_chr9_10_nomissing.hmp.txt, glm_synthetic.hmp.txt, fast_synthetic_traits.txt), testdata/tutorial/ (mdp_genotype_chr9_10.hmp.txt, mdp_population_structure.txt without Q3), testdata/phenotype/mdp_traits_nomissing.txt; trait and covariate values rounded to 32-bit floats as TASSEL stores them" \
+  "inputs = testdata/association/ (mdp_genotype_chr9_10_nomissing.hmp.txt, glm_synthetic.hmp.txt, fast_synthetic_traits.txt, fast_dominance_edges.hmp.txt), testdata/tutorial/ (mdp_genotype_chr9_10.hmp.txt, mdp_population_structure.txt without Q3), testdata/phenotype/mdp_traits_nomissing.txt; trait and covariate values rounded to 32-bit floats as TASSEL stores them" \
   "files = fast-association.tests.tsv holds one row per run, trait, and marker: chromosome, position, observations, missing calls, called alleles, error df, partial r2, F, p, and log10 p; a marker with no variation outside the base model has no row" \
+  "files.dominance = fast-association-dominance.tests.tsv (tassel-6#248) holds the same for every trait and marker of the unfiltered fast-association-dominance-tutorial and fast-association-dominance-synthetic goldens, fitted as lm(y ~ factors + covariates + add + dom) with anova(), coded as TASSEL 5's EqtlAssociationPlugin codes a marker (add: major-allele copies / 2, a missing call the mean of the tested observations; dom: 1 for a heterozygous call, half calls included); dom is left out, giving 1 df, when it has no residual (norm below 1e-10) after the base model and add, and a marker whose add has none has no row; extra columns: half calls, genotype classes, heterozygous calls, and marker df" \
   "command = Rscript /work/scripts/fast-association-fixtures.R /work/out/models /work/testdata" \
   "oracle/models/fast-association.tests.tsv = $FAST_ASSOCIATION_TOLERANCE" \
+  "oracle/models/fast-association-dominance.tests.tsv = $FAST_ASSOCIATION_TOLERANCE" \
   "" \
   "[r-p-adjust]" \
   "description = R's p.adjust(p, \"bonferroni\") and p.adjust(p, \"BH\"), and lambda GC as qchisq(median(p), 1, lower.tail = FALSE) / qchisq(0.5, 1), for TASSEL 6's multiple-testing corrections (tassel-6#207); NA is an untested marker, which p.adjust leaves out of n and median leaves out" \
