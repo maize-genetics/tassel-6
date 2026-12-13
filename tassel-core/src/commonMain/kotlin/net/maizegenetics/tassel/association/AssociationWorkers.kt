@@ -12,13 +12,13 @@ package net.maizegenetics.tassel.association
 internal expect fun associationWorkerCount(): Int
 
 /**
- * Markers per site block for a scan that fits [cellsPerMarker] values at each marker: the observations of every trait
- * tested there. A site block is one progress report, and so one turn of the event loop where the reporter yields
- * (ADR-0019).
+ * Markers per site block for a scan whose markers each cost [workPerMarker] units of work, a unit being what
+ * [glmWorkPerMarker] counts. A site block is one progress report, and so one turn of the event loop where the reporter
+ * yields (ADR-0019).
  *
  * [MarkerSource.DEFAULT_MARKER_BLOCK_SIZE] on the JVM and on Native, whose engines run the scan off the UI thread. On
- * wasmJs the scan shares the browser's only thread with the page, so a block holds about [WASM_BLOCK_CELLS] values and
+ * wasmJs the scan shares the browser's only thread with the page, so a block holds about [WASM_BLOCK_WORK] units and
  * is a few tens of milliseconds there, whatever the number of taxa and traits (tassel-6#242). Results do not depend on
  * the block size (ADR-0025). `glm` uses it; `mlm` and `fast-association` keep the default.
  */
-internal expect fun associationBlockSize(cellsPerMarker: Long): Int
+internal expect fun associationBlockSize(workPerMarker: Long): Int

@@ -4,4 +4,4 @@ package net.maizegenetics.tassel.association
 internal actual fun associationWorkerCount(): Int = 1
 
 /** A block is a slice of the page's only thread, so its size follows the work per marker (tassel-6#242). */
-internal actual fun associationBlockSize(cellsPerMarker: Long): Int = singleThreadBlockSize(cellsPerMarker)
+internal actual fun associationBlockSize(workPerMarker: Long): Int = singleThreadBlockSize(workPerMarker)

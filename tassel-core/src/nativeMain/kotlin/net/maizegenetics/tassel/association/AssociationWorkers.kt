@@ -10,4 +10,4 @@ internal actual fun associationWorkerCount(): Int {
     return if (processors > 0) processors.toInt() else 1
 }
 
-internal actual fun associationBlockSize(cellsPerMarker: Long): Int = MarkerSource.DEFAULT_MARKER_BLOCK_SIZE
+internal actual fun associationBlockSize(workPerMarker: Long): Int = MarkerSource.DEFAULT_MARKER_BLOCK_SIZE
