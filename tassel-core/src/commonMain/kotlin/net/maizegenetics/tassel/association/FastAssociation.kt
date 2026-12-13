@@ -23,13 +23,20 @@ import kotlin.math.sqrt
 internal const val FAST_ASSOCIATION = "fast-association"
 
 /**
- * Settings of [fastAssociation], TASSEL 5's `FastMultithreadedAssociationPlugin` parameters.
+ * Settings of [fastAssociation], TASSEL 5's `FastMultithreadedAssociationPlugin` parameters, and the model choice of its
+ * `EqtlAssociationPlugin` (tassel-6#248).
  *
  * @property maxP TASSEL 5's `MaxPValue`. A (trait, marker) pair is reported when its `r2` reaches the partial R^2 whose
  *   p-value is [maxP], so `1.0` reports every tested pair. The default is TASSEL 5's.
+ * @property encoding The marker model (ADR-0026). [MarkerEncoding.additive], the default, is the 1-df test of the
+ *   major-allele dosage, `FastMultithreadedAssociationPlugin`'s only model. [MarkerEncoding.additiveDominance] tests the
+ *   dosage and a heterozygote indicator together, `EqtlAssociationPlugin`'s default (`addOnly = false`). `genotype` and
+ *   `dosage` are `glm`'s and are refused.
  * @property missingGenotypes How a missing call enters the test (ADR-0026). The scan adjusts each marker once for every
  *   trait, so it cannot drop a marker's missing observations; [MissingGenotypes.imputeMean], the only policy, codes a
- *   missing call at the marker's mean, as TASSEL 5 does. It is named here so the configuration and the provenance say so.
+ *   missing call at the marker's mean, as TASSEL 5 does: at the major-allele frequency under [MarkerEncoding.additive],
+ *   and at the mean dosage of the tested observations, and as not heterozygous, under
+ *   [MarkerEncoding.additiveDominance]. It is named here so the configuration and the provenance say so.
  * @property blockSize Markers per site block: one progress step.
  * @property chunkRecords The most records a chunk of results holds when each worker has at most one marker
  *   (tassel-6#246). A block is scanned in runs of `chunkRecords / traits` markers, and never fewer than one marker per
@@ -38,12 +45,17 @@ internal const val FAST_ASSOCIATION = "fast-association"
  */
 internal data class FastAssociationOptions(
     val maxP: Double = DEFAULT_MAX_P,
+    val encoding: MarkerEncoding = MarkerEncoding.additive,
     val missingGenotypes: MissingGenotypes = MissingGenotypes.imputeMean,
     val blockSize: Int = MarkerSource.DEFAULT_MARKER_BLOCK_SIZE,
     val chunkRecords: Int = DEFAULT_CHUNK_RECORDS,
 ) {
     init {
         require(maxP in 0.0..1.0) { "maxP must be between 0 and 1: $maxP" }
+        require(encoding == MarkerEncoding.additive || encoding == MarkerEncoding.additiveDominance) {
+            "$FAST_ASSOCIATION tests encoding = additive or additiveDominance. For encoding = ${encoding.name}, " +
+                "use glm"
+        }
         require(missingGenotypes == MissingGenotypes.imputeMean) {
             "$FAST_ASSOCIATION imputes missing genotypes at the marker mean (missingGenotypes = imputeMean): it " +
                 "adjusts each marker once for every trait, so it cannot drop observations per marker. For " +
@@ -160,14 +172,27 @@ internal class FastAssociationData private constructor(
 
 /** What a scan found besides its records, for the provenance and for tests. */
 internal class FastAssociationSummary(
-    /** TASSEL 5's `errdf`: observations less the base model's rank less the marker. */
+    /** TASSEL 5's `errdf` of a 1-df test: observations less the base model's rank less the marker. */
     val errorDf: Int,
-    /** The partial R^2 a pair must reach to be reported. */
+    /** The partial R^2 a 1-df test must reach to be reported. */
     val minR2: Double,
-    /** Markers with nothing left once the base model is projected out (TASSEL 5: "probably invariant"). */
+    /**
+     * Markers with nothing left once the base model is projected out (TASSEL 5: "probably invariant"); under
+     * [MarkerEncoding.additiveDominance], markers whose additive column has nothing left.
+     */
     val invariantMarkers: Int,
     /** Traits with nothing left once the base model is projected out, in their order: not tested. */
     val constantTraits: List<String> = emptyList(),
+    /**
+     * Under [MarkerEncoding.additiveDominance], the partial R^2 a 2-df test must reach to be reported; `NaN` under
+     * [MarkerEncoding.additive]. Its error df is [errorDf] - 1.
+     */
+    val minR2TwoDf: Double = Double.NaN,
+    /**
+     * Under [MarkerEncoding.additiveDominance], markers tested with 1 df because the heterozygote indicator has nothing
+     * left once the base model and the additive column are fitted.
+     */
+    val oneDfMarkers: Int = 0,
 )
 
 /**
@@ -202,6 +227,20 @@ internal fun traitList(names: List<String>, shown: Int = 10): String {
  * - `F = r2 / (1 - r2) * errorDf` and `p` are TASSEL 5's, with `errorDf = n - rank - 1`, and are only computed for a
  *   pair that is reported.
  *
+ * With [FastAssociationOptions.encoding] [MarkerEncoding.additiveDominance], each marker is TASSEL 5's
+ * `EqtlAssociationPlugin` model instead (tassel-6#248):
+ *
+ * - Two columns per observation: `add = (copies of the major allele) / 2`, with a fully missing call set to the mean
+ *   `add` of the other tested observations, not to the frequency; and `dom = 1` for a call whose two alleles differ, a
+ *   half call such as `A/N` included, and `0` otherwise, `N/N` and an observation with no genotype row included. The
+ *   major allele is counted as above. Both are centered and rotated by `Q'`.
+ * - If `add` has a residual norm below `1e-10`, the marker is not tested (TASSEL 5 gets `NaN` there and reports
+ *   nothing). Otherwise `dom` is orthogonalized against `add`, and if what is left has a norm below `1e-10` the marker is
+ *   tested with 1 df on `add` alone; else with 2 df on both. `r2` is the sum of the squared inner products of the unit
+ *   columns with each unit trait residual.
+ * - `F = r2 / (1 - r2) * errorDf / df` with `errorDf = n - rank - df`, and the threshold is the partial R^2 whose p is
+ *   `maxP` at that df. The record's `numeratorDf` is the df, which the report writes; TASSEL 5 writes 1 on every row.
+ *
  * A block is scanned in runs of markers small enough that a chunk stays within [FastAssociationOptions.chunkRecords]
  * records, one chunk per run. The markers of a run are split into up to [workers] contiguous bands, each scanned by its
  * own worker from the shared, read-only site block ([runBands]); a marker's records depend on nothing another marker
@@ -211,6 +250,7 @@ internal fun traitList(names: List<String>, shown: Int = 10): String {
  * @throws IllegalArgumentException when no error degree of freedom is left, or no trait has variation outside the base
  *   model.
  * @see net.maizegenetics.analysis.association.FastMultithreadedAssociationPlugin
+ * @see net.maizegenetics.analysis.association.EqtlAssociationPlugin
  * @see net.maizegenetics.stats.linearmodels.SolveByOrthogonalizing
  */
 internal suspend fun fastAssociation(
@@ -256,7 +296,14 @@ private suspend fun scanPlan(
         done += count
         progress.report(done, total, FAST_ASSOCIATION)
     }
-    return FastAssociationSummary(plan.errorDf, plan.minR2, states.sumOf { it.invariant }, plan.constantTraits)
+    return FastAssociationSummary(
+        plan.errorDf,
+        plan.minR2,
+        states.sumOf { it.invariant },
+        plan.constantTraits,
+        plan.minR2TwoDf,
+        states.sumOf { it.oneDf },
+    )
 }
 
 /**
@@ -290,6 +337,7 @@ internal suspend fun fastAssociationTable(
                     operation = FAST_ASSOCIATION,
                     parameters = mapOf(
                         "maxP" to options.maxP.toString(),
+                        "encoding" to options.encoding.name,
                         "missingGenotypes" to options.missingGenotypes.name,
                     ) + parameters,
                     inputs = listOf(
@@ -319,12 +367,23 @@ private fun describeFastModel(
     append("trait ~ 1")
     input.factors.forEach { append(" + factor(").append(it).append(')') }
     input.covariates.forEach { append(" + ").append(it) }
-    append(" + marker[additive: major-allele dosage]")
-    append("; missingGenotypes=").append(options.missingGenotypes.name)
-    append(" (at the major-allele frequency of ").append(input.data.genotypeTaxonIndices().size)
-    append(" genotyped taxa)")
-    append("; error_df=").append(scan.errorDf)
-    append("; min_r2=").append(scan.minR2)
+    if (options.encoding == MarkerEncoding.additiveDominance) {
+        append(" + marker[additiveDominance: major-allele dosage + heterozygote indicator]")
+        append("; missingGenotypes=").append(options.missingGenotypes.name)
+        append(" (the dosage at the mean of the ").append(input.observations.size)
+        append(" tested observations; a missing call is not heterozygous)")
+        append("; marker_df=2, or 1 at ").append(scan.oneDfMarkers)
+        append(" markers whose heterozygote indicator is aliased")
+        append("; error_df=").append(scan.errorDf - 1).append(" (2 df), ").append(scan.errorDf).append(" (1 df)")
+        append("; min_r2=").append(scan.minR2TwoDf).append(" (2 df), ").append(scan.minR2).append(" (1 df)")
+    } else {
+        append(" + marker[additive: major-allele dosage]")
+        append("; missingGenotypes=").append(options.missingGenotypes.name)
+        append(" (at the major-allele frequency of ").append(input.data.genotypeTaxonIndices().size)
+        append(" genotyped taxa)")
+        append("; error_df=").append(scan.errorDf)
+        append("; min_r2=").append(scan.minR2)
+    }
     append("; traits=").append(traits.joinToString(","))
 }
 
@@ -363,8 +422,18 @@ private class FastPlan(input: FastAssociationData, options: FastAssociationOptio
 
     /** The base design's rank, the mean included: TASSEL 5's `baseDf`. */
     val rank: Int
+
+    /** Whether each marker is TASSEL 5's `EqtlAssociationPlugin` additive + dominance pair of columns. */
+    val dominance = options.encoding == MarkerEncoding.additiveDominance
+
+    /** The error df of a 1-df test, `n - rank - 1`; a 2-df test has one fewer. */
     val errorDf: Int
+
+    /** The partial R^2 a 1-df test must reach to be reported. */
     val minR2: Double
+
+    /** The partial R^2 a 2-df test must reach to be reported under [dominance]; `NaN` otherwise. */
+    val minR2TwoDf: Double
 
     /** Each trait's unit-length residual coordinates, `(n - rank) x traits`. */
     val residuals: DenseMatrix
@@ -381,13 +450,17 @@ private class FastPlan(input: FastAssociationData, options: FastAssociationOptio
         val design = DesignMatrix.build(input.baseSpec(), data.phenotype, observations, GLM_RANK_TOLERANCE)
         rank = design.decomposition.rank
         errorDf = n - rank - 1
-        require(errorDf > 0) {
+        // TASSEL 5's EqtlAssociationPlugin builds the 2-df F distribution before any marker, so it needs one more.
+        val markerDf = if (dominance) 2 else 1
+        require(n - rank - markerDf > 0) {
+            val marker = if (dominance) "the marker's additive and dominance columns" else "the marker"
             "$FAST_ASSOCIATION needs at least one error degree of freedom: $n observations, a base model of rank " +
-                "$rank, and the marker leave $errorDf"
+                "$rank, and $marker leave ${n - rank - markerDf}"
         }
         // The intercept is a nonzero column, so with an error degree of freedom there is a factor.
         qr = checkNotNull(design.decomposition.qr)
-        minR2 = minimumR2(options.maxP, errorDf)
+        minR2 = minimumR2(options.maxP, 1, errorDf)
+        minR2TwoDf = if (dominance) minimumR2(options.maxP, 2, errorDf - 1) else Double.NaN
 
         val length = n - rank
         val tested = ArrayList<String>(input.traits.size)
@@ -425,12 +498,13 @@ private class FastPlan(input: FastAssociationData, options: FastAssociationOptio
     }
 
     /**
-     * TASSEL 5's `calculateR2Fromp`: the `r2` at which `p = maxP`, from the F quantile `f` as `f / (errorDf + f)`. A
-     * `maxP` of 1 gives 0, which every pair reaches; a `maxP` of 0 gives 1, which only a perfect fit reaches.
+     * TASSEL 5's `calculateR2Fromp`: the `r2` at which `p = maxP` for a test of [df] df, from the F quantile `f` as
+     * `df f / (errorDf + df f)`. A `maxP` of 1 gives 0, which every pair reaches; a `maxP` of 0 gives 1, which only a
+     * perfect fit reaches.
      */
-    private fun minimumR2(maxP: Double, errorDf: Int): Double {
-        val f = FDistribution(1.0, errorDf.toDouble()).inverseSf(maxP)
-        return if (f.isInfinite()) 1.0 else f / (errorDf + f)
+    private fun minimumR2(maxP: Double, df: Int, errorDf: Int): Double {
+        val f = FDistribution(df.toDouble(), errorDf.toDouble()).inverseSf(maxP)
+        return if (f.isInfinite()) 1.0 else df * f / (errorDf + df * f)
     }
 }
 
@@ -438,22 +512,35 @@ private class FastPlan(input: FastAssociationData, options: FastAssociationOptio
 private class FastWorker(private val plan: FastPlan) {
     private val site = ByteArray(plan.genotyped.size)
     private val x = DoubleArray(plan.n)
+
+    /** The heterozygote indicator under [FastPlan.dominance]. */
+    private val d = DoubleArray(if (plan.dominance) plan.n else 0)
     var invariant = 0
         private set
 
+    /** Markers tested with 1 df under [FastPlan.dominance]: their heterozygote indicator is aliased. */
+    var oneDf = 0
+        private set
+
     fun scan(block: SiteBlock, first: Int, band: IntRange, out: MutableList<AssociationRecord>) {
-        for (i in band) scanMarker(block, first + i, out)
+        for (i in band) {
+            val marker = first + i
+            block.copySiteGenotypes(marker, site)
+            val stats = AlleleStats.of(site)
+            if (plan.dominance) scanDominance(marker, stats, out) else scanAdditive(marker, stats, out)
+        }
     }
 
-    private fun scanMarker(block: SiteBlock, marker: Int, out: MutableList<AssociationRecord>) {
-        block.copySiteGenotypes(marker, site)
-        val stats = AlleleStats.of(site)
+    /** The genotype of observation [i] at the copied site: [Genotype.UNKNOWN] when it has no genotype row. */
+    private fun genotype(i: Int): Byte = plan.blockTaxon[i].let { if (it < 0) Genotype.UNKNOWN else site[it] }
+
+    /** FastMultithreadedAssociationPlugin's marker: `x = dosage - frequency`, `0` when missing. */
+    private fun scanAdditive(marker: Int, stats: AlleleStats, out: MutableList<AssociationRecord>) {
         val major = stats.majorAllele
         val frequency = stats.majorAlleleFrequency
         val n = plan.n
         for (i in 0 until n) {
-            val taxon = plan.blockTaxon[i]
-            val genotype = if (taxon < 0) Genotype.UNKNOWN else site[taxon]
+            val genotype = genotype(i)
             var value = 0.0
             if (genotype != Genotype.UNKNOWN) {
                 value = -frequency
@@ -463,16 +550,14 @@ private class FastWorker(private val plan: FastPlan) {
             x[i] = value
         }
         plan.qr.applyQt(x)
-        val rank = plan.rank
-        var sum = 0.0
-        for (i in rank until n) sum += x[i] * x[i]
-        val norm = sqrt(sum)
+        val norm = residualNorm(x)
         if (norm < INVARIANT_NORM) {
             invariant++
             return
         }
         val scale = 1.0 / norm
-        val length = n - rank
+        val rank = plan.rank
+        val length = plan.n - rank
         val residuals = plan.residuals.data
         var shared: MarkerRecords? = null
         for (t in plan.traits.indices) {
@@ -483,8 +568,112 @@ private class FastWorker(private val plan: FastPlan) {
             val r2 = r * r
             if (!(r2 >= plan.minR2)) continue
             val at = shared ?: MarkerRecords(plan, marker, stats).also { shared = it }
-            out += at.record(plan.traits[t], r2)
+            out += at.record(plan.traits[t], r2, 1)
         }
+    }
+
+    /**
+     * EqtlAssociationPlugin's marker (`additiveDominanceSite`, `solveForR(pos, add, dom)`): the dosage with a missing
+     * call at the observations' mean dosage, and the heterozygote indicator, tested together.
+     */
+    private fun scanDominance(marker: Int, stats: AlleleStats, out: MutableList<AssociationRecord>) {
+        val major = stats.majorAllele
+        val n = plan.n
+        var sum = 0.0
+        var called = 0
+        var heterozygous = 0.0
+        for (i in 0 until n) {
+            val genotype = genotype(i)
+            if (genotype == Genotype.UNKNOWN) {
+                x[i] = Double.NaN
+                d[i] = 0.0
+                continue
+            }
+            var value = 0.0
+            if (Genotype.firstAllele(genotype) == major) value += 0.5
+            if (Genotype.secondAllele(genotype) == major) value += 0.5
+            x[i] = value
+            sum += value
+            called++
+            // Genotype.isHeterozygous, as TASSEL 5's: a half call such as A/N has two different allele codes.
+            d[i] = if (Genotype.isHeterozygous(genotype)) 1.0 else 0.0
+            heterozygous += d[i]
+        }
+        if (called == 0) {
+            // Every call missing: TASSEL 5's mean is NaN, so is every r2, and nothing is reported.
+            invariant++
+            return
+        }
+        // TASSEL 5 replaces each missing dosage with the mean and then centers both columns.
+        val mean = sum / called
+        var centered = 0.0
+        for (i in 0 until n) {
+            if (x[i].isNaN()) x[i] = mean
+            centered += x[i]
+        }
+        centered /= n
+        val dominanceMean = heterozygous / n
+        for (i in 0 until n) {
+            x[i] -= centered
+            d[i] -= dominanceMean
+        }
+        plan.qr.applyQt(x)
+        plan.qr.applyQt(d)
+        val rank = plan.rank
+        var xx = 0.0
+        var xd = 0.0
+        for (i in rank until n) {
+            xx += x[i] * x[i]
+            xd += x[i] * d[i]
+        }
+        val additiveNorm = sqrt(xx)
+        if (additiveNorm < INVARIANT_NORM) {
+            // TASSEL 5 divides by the additive column's zero norm here and reports nothing for the marker.
+            invariant++
+            return
+        }
+        val multiple = xd / xx
+        var dd = 0.0
+        for (i in rank until n) {
+            d[i] -= multiple * x[i]
+            dd += d[i] * d[i]
+        }
+        val dominanceNorm = sqrt(dd)
+        val df = if (dominanceNorm < INVARIANT_NORM) 1 else 2
+        if (df == 1) oneDf++
+        val threshold = if (df == 1) plan.minR2 else plan.minR2TwoDf
+        val additiveScale = 1.0 / additiveNorm
+        val dominanceScale = if (df == 2) 1.0 / dominanceNorm else 0.0
+        val length = n - rank
+        val residuals = plan.residuals.data
+        var shared: MarkerRecords? = null
+        for (t in plan.traits.indices) {
+            val offset = t * length
+            var additiveDot = 0.0
+            var dominanceDot = 0.0
+            for (i in 0 until length) {
+                val y = residuals[offset + i]
+                additiveDot += x[rank + i] * y
+                dominanceDot += d[rank + i] * y
+            }
+            val r1 = additiveDot * additiveScale
+            val r2 = if (df == 2) {
+                val rd = dominanceDot * dominanceScale
+                r1 * r1 + rd * rd
+            } else {
+                r1 * r1
+            }
+            if (!(r2 >= threshold)) continue
+            val at = shared ?: MarkerRecords(plan, marker, stats).also { shared = it }
+            out += at.record(plan.traits[t], r2, df)
+        }
+    }
+
+    /** The norm of [v]'s residual coordinates, its entries from the base model's rank on. */
+    private fun residualNorm(v: DoubleArray): Double {
+        var sum = 0.0
+        for (i in plan.rank until plan.n) sum += v[i] * v[i]
+        return sqrt(sum)
     }
 }
 
@@ -500,16 +689,18 @@ private class MarkerRecords(private val plan: FastPlan, private val marker: Int,
     private val otherCount = stats.allMinorAlleleCount
     private val frequency = stats.majorAlleleFrequency
 
-    fun record(trait: String, r2: Double): AssociationRecord {
-        val test = Fstat.of(r2 / (1.0 - r2) * plan.errorDf, 1, plan.errorDf)
+    /** The record of [trait]'s test of [df] df, with TASSEL 5's `F = r2 / (1 - r2) * errorDf / df`. */
+    fun record(trait: String, r2: Double, df: Int): AssociationRecord {
+        val errorDf = plan.errorDf + 1 - df
+        val test = Fstat.of(r2 / (1.0 - r2) * errorDf / df, df, errorDf)
         return AssociationRecord(
             trait = trait,
             markerIndex = marker,
             marker = site.name,
             chromosome = site.chromosome.name,
             position = site.position,
-            test = AssociationTestKind.Additive,
-            encoding = MarkerEncoding.additive,
+            test = if (plan.dominance) AssociationTestKind.AdditiveDominance else AssociationTestKind.Additive,
+            encoding = if (plan.dominance) MarkerEncoding.additiveDominance else MarkerEncoding.additive,
             effectAllele = majorAllele,
             comparisonAllele = comparison,
             observations = plan.n,
@@ -518,8 +709,8 @@ private class MarkerRecords(private val plan: FastPlan, private val marker: Int,
             alleleFrequency = frequency,
             minorAlleleCount = otherCount,
             statistic = test.f,
-            numeratorDf = 1.0,
-            denominatorDf = plan.errorDf.toDouble(),
+            numeratorDf = df.toDouble(),
+            denominatorDf = errorDf.toDouble(),
             p = test.p,
             log10P = test.log10P,
             rSquared = r2,

@@ -14,11 +14,19 @@ import kotlin.test.fail
 internal object Tassel5Reports {
     private val manifest: List<String> by lazy { testDataText("golden/MANIFEST").lines() }
 
-    /** A departure rule: cells of [file] (relative to `golden/`) in [columns], on every row or on [marker]'s. */
-    private class Skip(val file: String, val marker: String?, val columns: Set<String>)
+    /**
+     * A departure rule: cells of [file] (relative to `golden/`) in [columns], on every row or on [marker]'s, and, for a
+     * `[fast-association-departures]` rule, only where the golden and the written cell are the [texts] it names.
+     */
+    private class Skip(
+        val file: String,
+        val marker: String?,
+        val columns: Set<String>,
+        val texts: Pair<String, String>? = null,
+    )
 
     private val skips: List<Skip> by lazy {
-        sectionLines("glm-departures").plus(sectionLines("mlm-departures"))
+        listOf("glm-departures", "mlm-departures", "fast-association-departures").flatMap { sectionLines(it) }
             .filter { it.startsWith("skip.") }
             .map { line ->
                 val fields = line.substringAfter('=').split('|').map { it.trim() }
@@ -28,6 +36,7 @@ internal object Tassel5Reports {
                         fields[2] != "*"
                     },
                     fields[3].split(',').toSet(),
+                    fields.getOrNull(4)?.split("->")?.map { it.trim() }?.let { (golden, written) -> golden to written },
                 )
             }
     }
@@ -73,7 +82,12 @@ internal object Tassel5Reports {
                 if (cell == expected) continue
                 val name = header[column]
                 val marker = rounded[row].getOrNull(1)
-                if (departures.any { name in it.columns && (it.marker == null || it.marker == marker) }) continue
+                val departs = departures.any {
+                    name in it.columns &&
+                        (it.marker == null || it.marker == marker) &&
+                        (it.texts == null || it.texts == expected to cell)
+                }
+                if (departs) continue
                 val tassel5 = full[row][column].toDoubleOrNull()
                 val agrees = tassel5 != null &&
                     (

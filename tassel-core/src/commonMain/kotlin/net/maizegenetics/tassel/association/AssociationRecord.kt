@@ -18,6 +18,12 @@ internal enum class AssociationTestKind {
 
     /** A single numeric value per observation, such as a reference probability. */
     Dosage,
+
+    /**
+     * The allele-copy column and a heterozygote indicator tested together, as TASSEL 5's `EqtlAssociationPlugin` tests
+     * them: 2 df, or 1 when the indicator is aliased (`fast-association` with `encoding = additiveDominance`).
+     */
+    AdditiveDominance,
 }
 
 /** Whether a (trait, marker, test) was tested. */

@@ -117,7 +117,7 @@ class TestDataTest {
     }
 
     private companion object {
-        const val OUTPUT_COUNT = 241
+        const val OUTPUT_COUNT = 256
 
         val HAPMAP_FIXED_COLUMNS = listOf(
             "rs#", "alleles", "chrom", "pos", "strand", "assembly#",

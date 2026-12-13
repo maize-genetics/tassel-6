@@ -1,4 +1,4 @@
-# Independent OLS fixtures for TASSEL 5's FastAssociation (tassel-6#244, ADR-0029 kind 2).
+# Independent OLS fixtures for TASSEL 5's FastAssociation (tassel-6#244) and its additive + dominance scan (tassel-6#248), ADR-0029 kind 2.
 #
 # Usage: Rscript fast-association-fixtures.R OUT_DIR TESTDATA_DIR
 #
@@ -151,3 +151,83 @@ for (join in c("intersect", "union")) {
 }
 
 write_tsv(do.call(rbind, results), "fast-association.tests.tsv")
+
+# --- additive + dominance (TASSEL 5's EqtlAssociationPlugin, tassel-6#248) -----------------------------------------
+#
+# For every trait and marker of the unfiltered fast-association-dominance goldens this fits, with lm() and anova(),
+#
+#   y ~ factors + covariates + add (+ dom)
+#
+# and reports the marker's df, partial R^2 = SS(marker) / (SS(marker) + SSE), F = (SS(marker) / df) / (SSE / error df),
+# and its upper-tail p, where SS(marker) is the sequential sum of squares of add and dom after the base model. The
+# columns are coded as EqtlAssociationPlugin codes them: add is the copies of the major allele / 2, with a call N/N set
+# to the mean of the other observations' add (not the joined taxa's frequency); dom is 1 when the call's two alleles
+# differ, a half call such as AN included, and 0 otherwise, NN included. The major allele is counted as above. add is
+# not tested when its residual after the base model has a norm below 1e-10, and dom is left out, giving 1 df, when its
+# residual after the base model and add does: TASSEL 5's cut. The df is the TASSEL 5 behavior under test that its report
+# does not show (it writes 1 on every row); the fit is independent of TASSEL. File columns: as fast-association.tests.tsv,
+# plus half (calls with one allele missing), classes (distinct unordered calls without N), hets (calls with two
+# different alleles, half calls included), and marker_df.
+code_dominance <- function(calls, major) {
+  missing <- calls == "NN"
+  add <- ((substr(calls, 1, 1) == major$allele) + (substr(calls, 2, 2) == major$allele)) / 2
+  add[missing] <- mean(add[!missing])
+  list(add = add, dom = as.numeric(substr(calls, 1, 1) != substr(calls, 2, 2)))
+}
+residual_norm <- function(formula, d) sqrt(sum(residuals(lm(as.formula(formula), data = d))^2))
+
+scan_dominance <- function(run, genotype, d, traits, factors, covariates, frequency_taxa) {
+  for (f in factors) d[[f]] <- factor(d[[f]])
+  base <- paste(c("1", factors, covariates), collapse = " + ")
+  rows <- list()
+  for (site in genotype$sites) {
+    major <- major_allele(site$calls[frequency_taxa])
+    calls <- site$calls[d$taxon]
+    if (is.na(major$allele) || all(calls == "NN")) next
+    coded <- code_dominance(calls, major)
+    d$add <- coded$add
+    d$dom <- coded$dom
+    if (residual_norm(paste("add ~", base), d) < 1e-10) next
+    terms <- if (residual_norm(paste("dom ~", base, "+ add"), d) < 1e-10) "add" else c("add", "dom")
+    half <- grepl("N", calls) & calls != "NN"
+    called <- calls[!grepl("N", calls)]
+    classes <- unique(vapply(strsplit(called, ""), function(a) paste(sort(a), collapse = ""), ""))
+    for (trait in traits) {
+      a <- anova(lm(as.formula(paste(trait, "~", base, "+", paste(terms, collapse = " + "))), data = d))
+      stopifnot(all(terms %in% rownames(a)))
+      ss <- sum(a[terms, "Sum Sq"])
+      marker_df <- sum(a[terms, "Df"])
+      sse <- a["Residuals", "Sum Sq"]
+      df <- a["Residuals", "Df"]
+      f <- (ss / marker_df) / (sse / df)
+      rows[[length(rows) + 1]] <- data.frame(
+        run = run, trait = trait, marker = site$name, chr = site$chr, pos = site$pos, n = fmt(nrow(d)),
+        missing = fmt(sum(calls == "NN")), half = fmt(sum(half)), classes = fmt(length(classes)),
+        hets = fmt(sum(coded$dom)), marker_df = fmt(marker_df), error_df = fmt(df), r2 = fmt(ss / (ss + sse)),
+        F = fmt(f), p = fmt(pf(f, marker_df, df, lower.tail = FALSE)),
+        log10p = fmt(pf(f, marker_df, df, lower.tail = FALSE, log.p = TRUE) / log(10)), stringsAsFactors = FALSE)
+    }
+  }
+  do.call(rbind, rows)
+}
+
+dominance <- list()
+for (run in list(c("complete", "association/mdp_genotype_chr9_10_nomissing.hmp.txt"),
+                 c("missing", "tutorial/mdp_genotype_chr9_10.hmp.txt"))) {
+  genotype <- read_hapmap(run[[2]])
+  d <- tutorial[tutorial$taxon %in% genotype$taxa, , drop = FALSE]
+  dominance[[run[[1]]]] <- scan_dominance(paste0("fast-association-dominance-tutorial/", run[[1]], ".max-p-1"),
+                                          genotype, d, tutorial_traits, character(0), c("Q1", "Q2"), d$taxon)
+}
+genotype <- read_hapmap("association/glm_synthetic.hmp.txt")
+for (join in c("intersect", "union")) {
+  frequency_taxa <- if (join == "intersect") synthetic$taxon else genotype$taxa
+  dominance[[join]] <- scan_dominance(paste0("fast-association-dominance-synthetic/", join, ".max-p-1"), genotype,
+                                      synthetic, c("y1", "y2", "y3"), "grp", c("c1", "c2"), frequency_taxa)
+}
+edges <- read_hapmap("association/fast_dominance_edges.hmp.txt")
+stopifnot(all(synthetic$taxon %in% edges$taxa))
+dominance[["edges"]] <- scan_dominance("fast-association-dominance-synthetic/edges.max-p-1", edges, synthetic,
+                                       c("y1", "y2", "y3"), "grp", c("c1", "c2"), synthetic$taxon)
+
+write_tsv(do.call(rbind, dominance), "fast-association-dominance.tests.tsv")
