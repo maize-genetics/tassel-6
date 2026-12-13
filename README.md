@@ -85,6 +85,17 @@ $T fast-association --input testdata/tutorial/mdp_genotype_chr9_10.hmp.txt \
   --covariates Q1,Q2 --max-p 1 --write-to-file --output-file all       # all.txt, every pair
 ```
 
+`--encoding additive-dominance` fits TASSEL 5's `EqtlAssociationPlugin` model instead: the dosage
+and a heterozygote indicator tested together, with 2 df, or 1 where the indicator adds nothing (a
+site with no heterozygote, say). The report's `df` column says which; TASSEL 5 writes 1 on every
+row. The default stays `additive`.
+
+```bash
+$T fast-association --input testdata/tutorial/mdp_genotype_chr9_10.hmp.txt \
+  --input testdata/phenotype/mdp_traits_nomissing.txt --input testdata/tutorial/mdp_population_structure.txt \
+  --covariates Q1,Q2 --encoding additive-dominance --output dom        # dom.fast_association.txt
+```
+
 Every subcommand and every one of its options is generated from an operation spec, so `--help` is
 always current and the CLI, the UI's parameter forms, and the future language bindings cannot drift
 apart.

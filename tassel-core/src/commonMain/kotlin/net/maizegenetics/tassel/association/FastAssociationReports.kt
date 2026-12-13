@@ -1,6 +1,9 @@
 package net.maizegenetics.tassel.association
 
-/** TASSEL 5's FastAssociation columns, in its order: `FastMultithreadedAssociationPlugin.initializeOutput`. */
+/**
+ * TASSEL 5's FastAssociation columns, in its order: `FastMultithreadedAssociationPlugin.initializeOutput`, and
+ * `EqtlAssociationPlugin.initializeOutput` for `encoding = additiveDominance`.
+ */
 internal val FAST_ASSOCIATION_HEADER = listOf("Trait", "Marker", "Chr", "Pos", "df", "r2", "p")
 
 /** The report's part name, after TASSEL 5's `Fast Association_<data set>` data set. */
@@ -8,7 +11,8 @@ internal const val FAST_ASSOCIATION_REPORT = "fast_association"
 
 /**
  * One row of [writeFastAssociation]: the trait, the marker's name, chromosome, and position, the marker's degrees of
- * freedom (an integer, `1`, as TASSEL 5 writes it), the partial R^2, and the p-value.
+ * freedom (an integer: `1`, or `2` for an additive + dominance test, where TASSEL 5's `EqtlAssociationPlugin` writes `1`
+ * whatever df its p uses; tassel-6#248), the partial R^2, and the p-value.
  */
 internal fun fastAssociationCells(record: AssociationRecord, form: NumberForm): List<String> = listOf(
     record.trait,

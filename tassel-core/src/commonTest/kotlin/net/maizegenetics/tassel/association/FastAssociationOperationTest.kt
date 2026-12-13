@@ -103,6 +103,9 @@ class FastAssociationOperationTest {
         legacy.forEach { (name, tassel5) -> assertEquals(name, operation.parameterByLegacyName(tassel5)?.name) }
         assertNull(operation.parameterByLegacyName("genotypeComponent"), "declared by TASSEL 5 and never read")
         assertEquals(0.001, operation.parameter("maxP")?.default)
+        // The first release's model stays the default (#248); EqtlAssociationPlugin's addOnly is not a legacy name.
+        assertEquals(MarkerEncoding.additive, operation.parameter("encoding")?.default)
+        assertNull(operation.parameterByLegacyName("addOnly"))
         assertEquals(MissingGenotypes.imputeMean, operation.parameter("missingGenotypes")?.default)
         assertEquals(false, operation.parameter("writeToFile")?.default)
         assertNull(operation.parameter("maxThreads")?.default)
@@ -150,6 +153,32 @@ class FastAssociationOperationTest {
         assertEquals(memory.provenance.excludedMarkers, streamed.provenance.excludedMarkers)
         assertEquals(emptyList(), streamed.reportParts())
         assertEquals(emptyList(), streamed.warnings)
+    }
+
+    /**
+     * `encoding = additiveDominance` (#248) through the operation: the rounded report is TASSEL 5's EqtlAssociationPlugin
+     * report, and the streamed one holds the same rows at full precision, which match its full golden once departure F1
+     * (the df of a 2-df test) is set aside.
+     */
+    @Test
+    fun additiveDominanceStreamsTheRowsItHoldsInMemory() = runTest {
+        val encoding = "encoding" to MarkerEncoding.additiveDominance
+        val memory = run("maxP" to 1.0, encoding)
+        assertMatchesGolden("golden/fast-association-dominance-synthetic/intersect.max-p-1.txt", written(memory))
+        assertMatchesGolden("golden/fast-association-dominance-synthetic/intersect.default.txt", written(run(encoding)))
+        assertEquals("additiveDominance", memory.provenance.parameters["encoding"])
+        assertEquals(setOf(1.0, 2.0), memory.records.map { it.numeratorDf }.toSet())
+
+        val streamed = run("maxP" to 1.0, encoding, "writeToFile" to true, "outputFile" to path("dominance"))
+        val text = read(path("dominance.txt"))
+        assertEquals(buildString { memory.writeFastAssociation(this, NumberForm.Full) }, text)
+        FastAssociationDepartures.assertFullMatches(
+            "golden/fast-association-dominance-synthetic/intersect.max-p-1.full.txt",
+            text,
+        )
+        assertEquals(0, streamed.size)
+        assertEquals(memory.summary, streamed.summary)
+        assertEquals(memory.provenance.model, streamed.provenance.model)
     }
 
     @Test
