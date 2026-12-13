@@ -65,6 +65,8 @@ val testDataDir = rootProject.layout.projectDirectory.dir("testdata")
 tasks.withType<Test>().configureEach {
     inputs.dir(testDataDir).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("testData")
     environment("TASSEL_TESTDATA_DIR", testDataDir.asFile.absolutePath)
+    // Temporary, to read a CI-only failure's stack trace (#268).
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
 compose.desktop {
