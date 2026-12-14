@@ -42,27 +42,42 @@ class ClosedResultMemoryTest {
         viewModel.handle(AppEvent.OpenTutorial)
         screen.frames()
         val (genotypes, traits) = viewModel.state.value.datasets
-        viewModel.handle(AppEvent.Select(genotypes.id))
-        viewModel.handle(AppEvent.ToggleChecked(genotypes.id))
-        viewModel.handle(AppEvent.ToggleChecked(traits.id))
-        // Two glm results, each shown with its plots and table when it arrives.
+        // Two glm results, each shown with its plots and table when it arrives. Each form opens over the genotype grid:
+        // opening it over a result's table has Compose 1.12.2 throw "LayoutNode not found in RectList" now and then
+        // from the table's lazy list (seen on CI, #268), which is not what this test is about.
         repeat(2) {
+            viewModel.handle(AppEvent.Select(genotypes.id))
+            viewModel.handle(AppEvent.ToggleChecked(genotypes.id))
+            viewModel.handle(AppEvent.ToggleChecked(traits.id))
             viewModel.handle(AppEvent.ShowForm("glm"))
             screen.frames()
             viewModel.handle(AppEvent.Run)
             screen.frames(40)
         }
-        assertEquals(2, viewModel.state.value.results.size)
+        val ids = viewModel.resultIds()
+        assertEquals(2, ids.size)
+        val (first, second) = ids
+        // The pane goes from the first result straight to the second, so one pane could have kept the other's table.
+        viewModel.handle(AppEvent.SelectResult(first))
+        screen.frames()
+        viewModel.handle(AppEvent.SelectResult(second))
+        screen.frames()
 
-        viewModel.handle(AppEvent.CloseResult(viewModel.state.value.results.first().id))
+        viewModel.handle(AppEvent.CloseResult(first))
         screen.frames()
         assertEquals(listOf(false, true), engine.alive(), "the first result is closed, the second is shown")
 
-        viewModel.handle(AppEvent.CloseResult(viewModel.state.value.results.single().id))
+        viewModel.handle(AppEvent.CloseResult(second))
         screen.frames()
         assertEquals(listOf(false, false), engine.alive(), "both results are closed")
         screen.close()
     }
+
+    /**
+     * The ids of the results in the tree. Read here rather than in the test body: a state read in the test's own frame
+     * can stay in that frame, holding every result it lists, while the test collects garbage.
+     */
+    private fun AppViewModel.resultIds(): List<Long> = state.value.results.map { it.id }
 
     /** Which outputs are still reachable, after collecting garbage. */
     private fun WatchingEngine.alive(): List<Boolean> {
