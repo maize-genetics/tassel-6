@@ -19,6 +19,7 @@ internal expect fun associationWorkerCount(): Int
  * [MarkerSource.DEFAULT_MARKER_BLOCK_SIZE] on the JVM and on Native, whose engines run the scan off the UI thread. On
  * wasmJs the scan shares the browser's only thread with the page, so a block holds about [WASM_BLOCK_WORK] units and
  * is a few tens of milliseconds there, whatever the number of taxa and traits (tassel-6#242). Results do not depend on
- * the block size (ADR-0025). `glm` uses it; `mlm` and `fast-association` keep the default.
+ * the block size (ADR-0025). `glm` and `mlm` use it ([glmWorkPerMarker], [mlmWorkPerMarker]); `fast-association`
+ * keeps the default.
  */
 internal expect fun associationBlockSize(workPerMarker: Long): Int
