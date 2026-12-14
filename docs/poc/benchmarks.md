@@ -544,8 +544,8 @@ result is collected while another is shown, and once both are closed.
 `encoding = additive`, after this change: run time 57.6 s, longest frame gap 150 ms, 142 gaps over
 100 ms, 488 over 50 ms, peak JS heap 2.56 GB. Its reports share the row index, so its four result
 tables were prepared in 377 ms in 42 slices, with no gap there. Its scan still uses 4,096-marker
-blocks, which is what the 100 ms to 150 ms gaps are; using `associationBlockSize` in `mlm` is its
-own issue. `kinship` on this input took about 23 s with no frame gap over 19 ms.
+blocks, which is what the 100 ms to 150 ms gaps are; #269 sizes them with `associationBlockSize`
+(the next section). `kinship` on this input took about 23 s with no frame gap over 19 ms.
 
 On the JVM the scan did not change: the block stays 4,096 markers and the desktop reporter still
 calls `yield()`. `tassel --quiet glm --encoding additive` on this input, with `develop`'s CLI and this
@@ -553,6 +553,73 @@ branch's interleaved, three runs each on JDK 25 with `-Xmx8g` (JVM startup, read
 HapMap, and writing both reports included): `develop` 14.43 s, 14.99 s, 15.12 s (median 14.99 s);
 this branch 14.14 s, 14.50 s, 15.89 s (median 14.50 s). The two `glm_stats.txt` files (2,000,000
 rows, 208 MB) are byte-identical.
+
+## `mlm` at a million sites in the browser
+
+Measured on 2026-12-13 for #269, with the input, host, browser, page, and harness of the `glm`
+section above. `kinship` runs on the genotypes first (a 48 x 48 Centered IBS matrix); then the
+genotypes, the traits, and the kinship are ticked and `mlm` runs with `encoding = additive` and the
+default P3D, which writes 2,000,000 statistics rows.
+
+| | |
+|---|---|
+| Before | `feature/242-glm-browser-responsive` at `6cae93c`; `mlm`'s code is the same at `d0abc4f` |
+| After | `feature/269-mlm-browser-responsive` |
+
+Frame gaps and run time are measured as in the `glm` section, both runs on one freshly loaded page,
+with the first result open during the second. Besides the `requestAnimationFrame` loop, the page
+ran a `setTimeout(0)` heartbeat and a `longtask` observer, which time how long the page's thread
+stayed busy whether or not frames are drawn. The table has only runs whose idle frames stayed
+16.7 ms apart: while the pane was hidden it drew one frame a second, and those runs are left out.
+
+| Build | Run | Run time | Longest frame gap | Gaps over 100 ms | Gaps over 50 ms | Tasks over 50 ms | Peak JS heap |
+|-------|-----|---------:|------------------:|-----------------:|----------------:|-----------------:|-------------:|
+| Before | 1 | 57.8 s | 167 ms | 101 | 488 | 488 | 2.50 GB |
+| Before | 2 | 61.4 s | 183 ms | 177 | 488 | 488 | 2.88 GB |
+| After | 1 | 66.6 s | 50 ms | 0 | 1 | 0 | 2.48 GB |
+| After | 2 | 69.6 s | 34 ms | 0 | 0 | 0 | 3.02 GB |
+
+- **The gaps were `mlm`'s site blocks.** `mlm` scans one trait at a time, and each of the 488
+  blocks of 4,096 markers (244 a trait) was one task of 113 ms (121 ms with a result open). On
+  wasmJs a block now holds about `WASM_BLOCK_WORK` of `mlm`'s work (`mlmWorkPerMarker`, below): 888
+  markers of 48 rows here, 2,254 blocks of 29 ms to 30 ms. No task of either after run reached
+  50 ms (`longtask` saw none; the heartbeat's longest busy stretch was 54 ms). The two 50 ms frame
+  gaps of run 1 are at 1.1 s, while the running banner first draws, and at 33 s, where the first
+  trait ends and the heap fell by 1.2 GB. The JVM and Native keep 4,096 markers. The block size
+  does not change the results (`MlmTest` runs several sizes and worker counts against each other).
+- **Major collections did not stop the page.** The heap fell by 0.8 GB to 1.6 GB two or three
+  times in each run, before and after, and no after run had a task of 50 ms there.
+- **The run is 13% to 15% longer** (8.8 s and 8.2 s), for 1,766 more reports: 5.0 ms and 4.6 ms
+  each, for the yield's timer, the state update, and the frames drawn. That is what a `glm` report
+  costs (4.6 ms, above), and it does not grow with a result open. A fit of the blocks' busy time
+  gives 26 µs to 28 µs a marker.
+
+`mlm`'s markers cost more than `glm`'s, and the cost grows with the rows, so the block size comes
+from its own model. Microseconds per marker in wasm on Node, one worker, one trait, homozygous
+calls, `encoding = additive`, no covariates, timed between progress reports by a test that is not
+in the branch:
+
+| Rows | P3D | EachMarker | Block, P3D | Block, EachMarker |
+|-----:|----:|-----------:|-----------:|------------------:|
+| 48 | 28 | 460 | 888 markers, 25 ms | 54 markers, 24 ms |
+| 281 | 44 | 2,500 | 505 markers, 23 ms | 9 markers, 22 ms |
+| 1,000 | 300 | 9,000 to 10,000 | 81 markers, 25 ms | 2 markers, 18 ms |
+| 2,000 | 1,100 | not run | 21 markers, 26 ms | not run |
+
+The block columns are the median block with `mlmWorkPerMarker` in the same runs. A marker costs a
+fixed part and its rotation into the trait's eigenbasis, `n^2` multiply-adds, which takes over past
+a few hundred rows; EachMarker's REML search adds about 9 µs a row. `mlmWorkPerMarker` counts
+1,100 units a marker, plus a unit for every 90 multiply-adds of the rotation, plus 360 units a row
+under EachMarker, for the trait with the most rows, since a block holds one trait. Under `genotype` the 48-row P3D blocks were
+5 ms, and the 2,000-row ones 26 ms. Missing calls and compression change what a marker costs, and
+the count leaves them out.
+
+On the JVM the scan did not change: `associationBlockSize` still gives 4,096 markers there.
+`tassel --quiet mlm --encoding additive` on this input with the same kinship, before and after
+interleaved, three runs each on JDK 25 with `-Xmx8g` (JVM startup, reading the gzipped HapMap, and
+writing the reports included): before 15.57 s, 16.41 s, 16.31 s (median 16.31 s); after 15.66 s,
+15.94 s, 16.61 s (median 15.94 s). The statistics (2,000,000 rows, 222 MB), effects, and both
+residuals reports are byte-identical.
 
 ## What is not here
 
