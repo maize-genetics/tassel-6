@@ -3,7 +3,7 @@ package net.maizegenetics.tassel.association
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The single-threaded block size (tassel-6#242): about [WASM_BLOCK_WORK] of `glm`'s work per site block. */
+/** The single-threaded block size (tassel-6#242, #269): about [WASM_BLOCK_WORK] of `glm`'s or `mlm`'s work a block. */
 class AssociationBlockSizeTest {
     private fun sets(vararg sizes: Int) = sizes.map { IntArray(it) { index -> index } }
 
@@ -24,6 +24,25 @@ class AssociationBlockSizeTest {
         assertEquals(371, singleThreadBlockSize(glmWorkPerMarker(sets(281, 281, 281))))
         // 5,000 taxa and one trait: 168 markers.
         assertEquals(168, singleThreadBlockSize(glmWorkPerMarker(sets(5000))))
+    }
+
+    @Test
+    fun mlmWorkFollowsTheLargestTraitAndTheVarianceEstimation() {
+        // One trait's markers make a block, so the trait with the most rows decides.
+        assertEquals(1_100L + 25, mlmWorkPerMarker(sets(48, 40), VarianceEstimation.P3d))
+        assertEquals(1_100L + 25 + 360 * 48, mlmWorkPerMarker(sets(48), VarianceEstimation.EachMarker))
+        assertEquals(MLM_MARKER_WORK, mlmWorkPerMarker(emptyList(), VarianceEstimation.EachMarker))
+    }
+
+    @Test
+    fun anMlmBlockHoldsAboutTheSameWorkWhateverTheRows() {
+        // 48 taxa and two traits, the browser benchmark: 888 markers of each trait.
+        assertEquals(888, singleThreadBlockSize(mlmWorkPerMarker(sets(48, 48), VarianceEstimation.P3d)))
+        assertEquals(54, singleThreadBlockSize(mlmWorkPerMarker(sets(48, 48), VarianceEstimation.EachMarker)))
+        // The rotation is n^2 a marker, so large traits get small blocks.
+        assertEquals(81, singleThreadBlockSize(mlmWorkPerMarker(sets(1_000), VarianceEstimation.P3d)))
+        assertEquals(21, singleThreadBlockSize(mlmWorkPerMarker(sets(2_000), VarianceEstimation.P3d)))
+        assertEquals(2, singleThreadBlockSize(mlmWorkPerMarker(sets(1_000), VarianceEstimation.EachMarker)))
     }
 
     @Test
