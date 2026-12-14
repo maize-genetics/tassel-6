@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -27,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.maizegenetics.tassel.app.export.GenotypeExportFormat
-import net.maizegenetics.tassel.app.state.AnalysisResult
 import net.maizegenetics.tassel.app.state.AppEvent
 import net.maizegenetics.tassel.app.state.AppState
 import net.maizegenetics.tassel.app.state.Dataset
@@ -70,11 +68,18 @@ fun DataTree(state: AppState, onEvent: (AppEvent) -> Unit, modifier: Modifier = 
             )
             return@Column
         }
+        // A lazy list keeps the composition of a row it removed, for reuse, and that composition keeps whatever the
+        // row was given. So no row is given the state or a result, only ids and labels: a closed million-marker result
+        // is then free to go (tassel-6#242).
+        val showing = state.showing
+        val checked = state.checked
         LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 4.dp)) {
             for (dataset in state.datasets) {
-                item(key = dataset.id) { DatasetRow(dataset, state.showing, dataset.id in state.checked, onEvent) }
-                items(state.resultsOf(dataset.id), key = { it.id }) { result ->
-                    ResultRow(result, state.showing, onEvent)
+                item(key = dataset.id) { DatasetRow(dataset, showing, dataset.id in checked, onEvent) }
+                for (result in state.resultsOf(dataset.id)) {
+                    val id = result.id
+                    val operation = result.operationId
+                    item(key = id) { ResultRow(id, operation, showing, onEvent) }
                 }
             }
         }
@@ -129,13 +134,14 @@ private fun DatasetRow(dataset: Dataset, showing: Showing, checked: Boolean, onE
     )
 }
 
+/** The row of the result [id], labelled with the [operation] that made it. */
 @Composable
-private fun ResultRow(result: AnalysisResult, showing: Showing, onEvent: (AppEvent) -> Unit) {
+private fun ResultRow(id: Long, operation: String, showing: Showing, onEvent: (AppEvent) -> Unit) {
     NavigationDrawerItem(
-        selected = (showing as? Showing.Result)?.id == result.id,
-        onClick = { onEvent(AppEvent.SelectResult(result.id)) },
-        label = { Text(result.operationId, style = MaterialTheme.typography.bodySmall, maxLines = 1) },
-        badge = { TextButton(onClick = { onEvent(AppEvent.CloseResult(result.id)) }) { Text("Close") } },
+        selected = (showing as? Showing.Result)?.id == id,
+        onClick = { onEvent(AppEvent.SelectResult(id)) },
+        label = { Text(operation, style = MaterialTheme.typography.bodySmall, maxLines = 1) },
+        badge = { TextButton(onClick = { onEvent(AppEvent.CloseResult(id)) }) { Text("Close") } },
         modifier = Modifier.padding(start = RESULT_INDENT),
     )
 }

@@ -129,34 +129,52 @@ class AssociationTable internal constructor(
 
     internal val effects: Sequence<AssociationEffect> get() = (0 until effectCount).asSequence().map { effect(it) }
 
-    /** Traits in the order reserved by the analysis, then in order of first appearance. */
+    /**
+     * Traits in the order reserved by the analysis, then in order of first appearance among the records, then among the
+     * effects. The columns note each trait as rows are added, so this reads no rows.
+     */
     internal val traits: List<String> by lazy {
         val seen = LinkedHashSet<Int>()
         for (trait in reservedTraits) seen.add(strings.code(trait))
-        for (row in 0 until size) seen.add(columns.traitCode(row))
-        for (row in 0 until effectCount) seen.add(effectColumns.traitCode(row))
+        seen.addAll(columns.traitCodes)
+        seen.addAll(effectColumns.traitCodes)
         seen.map { strings[it] }
     }
 
     /** Record rows trait by trait (TASSEL 5's report order), each trait in append order. */
-    internal fun recordOrder(): IntArray = traitMajor(size) { columns.traitCode(it) }
+    internal fun recordOrder(): IntArray = runUnpaused { recordOrder {} }
+
+    /** [recordOrder], calling [pause] between slices of [ROW_SLICE] rows. */
+    internal suspend fun recordOrder(pause: suspend () -> Unit): IntArray =
+        traitMajor(size, pause) { columns.traitCode(it) }
 
     /** Effect rows trait by trait, each trait in append order. */
-    internal fun effectOrder(): IntArray = traitMajor(effectCount) { effectColumns.traitCode(it) }
+    internal fun effectOrder(): IntArray = runUnpaused { effectOrder {} }
+
+    /** [effectOrder], calling [pause] between slices of [ROW_SLICE] rows. */
+    internal suspend fun effectOrder(pause: suspend () -> Unit): IntArray =
+        traitMajor(effectCount, pause) { effectColumns.traitCode(it) }
 
     /** The record columns and their strings, for a pass that reads a few cells of many rows ([plotPoints]). */
     internal val recordColumns: RecordColumns get() = columns
 
     internal val stringDictionary: StringDictionary get() = strings
 
-    private fun traitMajor(count: Int, traitCode: (Int) -> Int): IntArray {
-        val rank = HashMap<Int, Int>()
-        for (trait in traits) rank[strings.code(trait)] = rank.size
-        val start = IntArray(rank.size + 1)
-        for (row in 0 until count) start[rank.getValue(traitCode(row)) + 1]++
+    // Two passes over the rows, a counting sort by trait. A trait's rank is looked up in an array indexed by its string
+    // code, so a row costs no boxing; codes also number the marker names, so that is one int per distinct string.
+    private suspend inline fun traitMajor(
+        count: Int,
+        noinline pause: suspend () -> Unit,
+        traitCode: (Int) -> Int,
+    ): IntArray {
+        val traitNames = traits
+        val rank = IntArray(strings.size)
+        traitNames.forEachIndexed { index, trait -> rank[strings.code(trait)] = index }
+        val start = IntArray(traitNames.size + 1)
+        forEachSliced(count, pause) { row -> start[rank[traitCode(row)] + 1]++ }
         for (i in 1 until start.size) start[i] += start[i - 1]
         val order = IntArray(count)
-        for (row in 0 until count) order[start[rank.getValue(traitCode(row))]++] = row
+        forEachSliced(count, pause) { row -> order[start[rank[traitCode(row)]]++] = row }
         return order
     }
 
@@ -300,13 +318,26 @@ internal class RecordColumns {
     )
     private val byteColumns = listOf(model, test, encoding, varianceEstimation, status, skipReason)
 
+    private val firstSeenTraits = FirstSeen()
+
     val size: Int get() = trait.size
 
     fun traitCode(row: Int): Int = trait[row]
 
-    // Single cells for a pass over many rows that needs a few columns, such as the plots' (tassel-6#202), so that
-    // pass does not rebuild a whole record per row.
+    /** The distinct trait codes of the rows, in order of first appearance. */
+    val traitCodes: List<Int> get() = firstSeenTraits.codes
+
+    // Single cells for a pass over many rows that needs a few columns, such as the plots' (tassel-6#202) and a report's
+    // row index (tassel-6#242), so that pass does not rebuild a whole record per row.
     fun markerIndexAt(row: Int): Int = markerIndex[row]
+
+    /** [reportedByTassel5] of the record at [row]. */
+    fun reportedByTassel5At(row: Int, strings: StringDictionary): Boolean = reportedByTassel5(
+        model = AssociationModel.entries[model[row]],
+        status = AssociationStatus.entries[status[row]],
+        skipReason = skipReason[row].let { if (it == NO_REASON) null else SkipReason.entries[it] },
+        message = strings[message[row]],
+    )
 
     fun markerCodeAt(row: Int): Int = marker[row]
 
@@ -326,7 +357,7 @@ internal class RecordColumns {
 
     fun add(r: AssociationRecord, strings: StringDictionary) {
         if (log10PAdjusted != null || !r.log10PAdjusted.isNaN()) adjustedColumn().add(r.log10PAdjusted)
-        trait.add(strings.code(r.trait))
+        trait.add(strings.code(r.trait).also(firstSeenTraits::note))
         markerIndex.add(r.markerIndex)
         marker.add(strings.code(r.marker))
         chromosome.add(strings.code(r.chromosome))
@@ -449,12 +480,17 @@ internal class EffectColumns {
     private val estimate = DoubleColumn()
     private val standardError = DoubleColumn()
 
+    private val firstSeenTraits = FirstSeen()
+
     val size: Int get() = trait.size
 
     fun traitCode(row: Int): Int = trait[row]
 
+    /** The distinct trait codes of the rows, in order of first appearance. */
+    val traitCodes: List<Int> get() = firstSeenTraits.codes
+
     fun add(e: AssociationEffect, strings: StringDictionary) {
-        trait.add(strings.code(e.trait))
+        trait.add(strings.code(e.trait).also(firstSeenTraits::note))
         markerIndex.add(e.markerIndex)
         marker.add(strings.code(e.marker))
         chromosome.add(strings.code(e.chromosome))

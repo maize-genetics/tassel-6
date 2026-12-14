@@ -230,6 +230,7 @@ internal val glmOperation = operation<DataSet, AssociationTable>(
             ),
             appendAddDom = appendAddDom(),
             maxP = maxP(),
+            blockSize = associationBlockSize(glmWorkPerMarker(data.observationSets)),
             correction = correction(),
         )
         val parameters = values.toMap().mapNotNull { (name, value) -> value?.let { name to it.toString() } }.toMap()
@@ -251,3 +252,24 @@ internal fun streamingNeedsFiles(parameter: String): String =
 private fun notYet(requested: Boolean, what: String, task: String) {
     require(!requested) { "glm: $what is not ported yet ($task)" }
 }
+
+/**
+ * What one marker costs `glm`'s fast kernel, in units of one observation of the first trait of a group (tassel-6#242),
+ * for [associationBlockSize]. A group of traits with the same [observationSets] costs [GLM_GROUP_WORK] plus its
+ * observations, since the marker is encoded and factored once per group; each further trait of the group costs
+ * [GLM_TRAIT_WORK] plus a sixth of them, for its rotated response and its records.
+ *
+ * Fitted to the fast kernel in wasm on Node, one worker, `additive`, one to three traits of 48 to 5,000 taxa: 25, 29,
+ * 40, 66, and 162 microseconds a marker for one trait of 48, 281, 1,000, 2,000, and 5,000 taxa, and 6 to 48 more for
+ * each further trait. A unit was 0.017 to 0.028 microseconds across those fifteen timings.
+ */
+internal fun glmWorkPerMarker(observationSets: List<IntArray>): Long =
+    observationSets.groupBy { it.asList() }.entries.sumOf { (observations, traits) ->
+        GLM_GROUP_WORK + observations.size + (traits.size - 1) * (GLM_TRAIT_WORK + observations.size / 6L)
+    }
+
+/** [glmWorkPerMarker]'s fixed work of a group of traits at one marker. */
+internal const val GLM_GROUP_WORK: Long = 920L
+
+/** [glmWorkPerMarker]'s fixed work of each trait of a group after the first. */
+internal const val GLM_TRAIT_WORK: Long = 700L

@@ -151,7 +151,15 @@ internal fun markerTests(records: Sequence<AssociationRecord>): Sequence<MarkerT
  * are TASSEL 6's and have no row. A GLM marker of a trait the fixed effects fit exactly ([GLM_EXACT_FIT]) keeps the row
  * TASSEL 5 writes for it, with `NaN` where TASSEL 5 writes rounding (tassel-6#253); MLM's failed records have none.
  */
-internal fun AssociationRecord.reportedByTassel5(): Boolean = status == AssociationStatus.Ok ||
+internal fun AssociationRecord.reportedByTassel5(): Boolean = reportedByTassel5(model, status, skipReason, message)
+
+/** [AssociationRecord.reportedByTassel5] from the record's cells, for a pass that does not rebuild records. */
+internal fun reportedByTassel5(
+    model: AssociationModel,
+    status: AssociationStatus,
+    skipReason: SkipReason?,
+    message: String,
+): Boolean = status == AssociationStatus.Ok ||
     skipReason == SkipReason.Monomorphic ||
     (model == AssociationModel.Glm && skipReason == SkipReason.NotEstimable) ||
     (model == AssociationModel.Glm && status == AssociationStatus.Failed && message == GLM_EXACT_FIT)

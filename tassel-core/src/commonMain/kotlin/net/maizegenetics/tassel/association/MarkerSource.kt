@@ -289,3 +289,15 @@ internal interface MarkerSource {
         const val DEFAULT_MARKER_BLOCK_SIZE: Int = 4096
     }
 }
+
+/**
+ * The work one wasmJs site block holds ([associationBlockSize]), in [glmWorkPerMarker]'s units. On an Apple M2 Max, a
+ * block of this much `glm` work was 17 ms to 28 ms in wasm on Node across 48 to 5,000 taxa and one to three traits,
+ * and the million-site browser benchmark's (48 taxa, two traits) about 28 ms in Chromium (tassel-6#242).
+ */
+internal const val WASM_BLOCK_WORK: Long = 1_000_000L
+
+/** Markers per block of about [WASM_BLOCK_WORK] at [workPerMarker] each, from 1 to the default block size. */
+internal fun singleThreadBlockSize(workPerMarker: Long): Int = (WASM_BLOCK_WORK / workPerMarker.coerceAtLeast(1L))
+    .coerceIn(1L, MarkerSource.DEFAULT_MARKER_BLOCK_SIZE.toLong())
+    .toInt()

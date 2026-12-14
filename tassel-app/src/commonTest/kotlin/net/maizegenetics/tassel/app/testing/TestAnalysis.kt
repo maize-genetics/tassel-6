@@ -9,7 +9,9 @@ import net.maizegenetics.tassel.app.analysis.LocalAnalysisEngine
 import net.maizegenetics.tassel.app.export.ResultFiles
 import net.maizegenetics.tassel.engine.DataHandle
 import net.maizegenetics.tassel.engine.LocalEngine
+import net.maizegenetics.tassel.engine.RunRequest
 import net.maizegenetics.tassel.ops.OperationRegistry
+import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.ops.TasselOperations
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -24,13 +26,25 @@ import kotlin.coroutines.EmptyCoroutineContext
 fun testEngine(registry: OperationRegistry = TasselOperations.registry): AnalysisEngine =
     LocalAnalysisEngine(LocalEngine(registry, EmptyCoroutineContext))
 
-/** An [AnalysisEngine] that records which handles were released, over a real engine that does the releasing. */
+/**
+ * An [AnalysisEngine] that records which handles were issued and released, over a real engine that does the storing
+ * and releasing.
+ */
 class ReleaseRecordingEngine(private val delegate: AnalysisEngine = testEngine()) : AnalysisEngine by delegate {
     /** Handles the app asked the engine to free, in order. */
     val released: MutableList<DataHandle> = mutableListOf()
 
+    /** Handles the engine issued, for data put or a result run, and not yet released: what it still holds. */
+    val held: MutableSet<DataHandle> = linkedSetOf()
+
+    override suspend fun put(data: Any): DataHandle = delegate.put(data).also { held += it }
+
+    override suspend fun run(request: RunRequest, progress: ProgressReporter): DataHandle =
+        delegate.run(request, progress).also { held += it }
+
     override suspend fun release(handle: DataHandle) {
         released += handle
+        held -= handle
         delegate.release(handle)
     }
 }

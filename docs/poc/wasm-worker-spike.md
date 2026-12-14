@@ -76,3 +76,8 @@ once. Painting that bitmap in slices brings the longest kinship gap to 65 ms or 
 ([benchmarks.md](benchmarks.md)), so a worker does not fix the tutorial freeze. It buys a place to
 run longer analyses off the UI thread later. That is worth a follow-up issue, not a default in this
 change.
+
+A million-site `glm` (48 taxa, two traits, 2,000,000 records) did not need one either (#242): with
+site blocks sized to a few tens of milliseconds on wasmJs and the result's row index built in
+slices, its longest frame gap in the browser went from 1,201 ms to under 70 ms on the main thread
+([benchmarks.md](benchmarks.md#glm-at-a-million-sites-in-the-browser)).

@@ -441,7 +441,15 @@ class AppViewModel internal constructor(
                     engine.put(dataSetOf(selection)).also { transient = it }
                 }
                 val request = RunRequest(form.operationId, handle, form.parameters)
-                val output = engine.result(engine.run(request, runProgress()))
+                val output = engine.run(request, runProgress()).let { result ->
+                    // The app keeps the output itself, as a dataset or a result node, so the engine's copy would only
+                    // outlive the node: a closed million-marker result stayed in memory (tassel-6#242).
+                    try {
+                        engine.result(result)
+                    } finally {
+                        withContext(NonCancellable) { engine.release(result) }
+                    }
+                }
                 yield()
                 show(selection, form.operationId, output)
                 mutate { copy(activity = Activity.Idle, form = null) }
@@ -469,8 +477,11 @@ class AppViewModel internal constructor(
      * pairing becomes another dataset in the tree, because that is what a filter, a transform, `kinship`, or a join
      * produces and what the next analysis takes as input; everything else becomes a result node under the first
      * dataset it was run on.
+     *
+     * A result's tables are prepared first, pausing between slices (`TableView.prepare`), so the frame that shows the
+     * result does not index a million-row report in one piece (tassel-6#242).
      */
-    private fun show(selection: List<Dataset>, operationId: String, output: Any) {
+    private suspend fun show(selection: List<Dataset>, operationId: String, output: Any) {
         val first = selection.first()
         val source = if (selection.size ==
             1
@@ -512,6 +523,7 @@ class AppViewModel internal constructor(
         val parts = resultParts(output, baseName(source, operationId))
         // A run that streamed every report to files of its own (mlm's outputFile) has nothing left to show.
         if (parts.isEmpty()) return
+        for (part in parts) part.table.prepare { yieldToEventLoop() }
         val result = AnalysisResult(id = nextId++, datasetId = first.id, operationId = operationId, parts = parts)
         mutate { copy(results = results + result, showing = Showing.Result(result.id, 0)) }
     }

@@ -37,6 +37,13 @@ interface TableView {
 
     /** The cell at [row] and [column], formatted as TASSEL 5 writes it. */
     fun cell(row: Int, column: Int): String
+
+    /**
+     * Does now, calling [pause] between slices, whatever the first [rowCount] or [cell] would otherwise do in one
+     * piece, so the first frame of a million-row table does not wait on it (tassel-6#242). Most tables have nothing to
+     * do.
+     */
+    suspend fun prepare(pause: suspend () -> Unit) = Unit
 }
 
 /** A picture drawn beside a table. */
@@ -244,6 +251,8 @@ private class ReportTableView(private val table: ReportTable) : TableView {
     override val rowCount: Int get() = table.rowCount
     private var lastRow = -1
     private var lastCells: List<String> = emptyList()
+
+    override suspend fun prepare(pause: suspend () -> Unit) = table.prepare(pause)
 
     override fun cell(row: Int, column: Int): String {
         if (row != lastRow) {

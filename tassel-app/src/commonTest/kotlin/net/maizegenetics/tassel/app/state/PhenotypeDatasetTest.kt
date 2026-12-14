@@ -175,7 +175,9 @@ class PhenotypeDatasetTest {
         assertEquals("3 observations x 3 attributes", joined.dimensions)
         assertEquals(Showing.Dataset(joined.id), state.showing)
         assertEquals(emptyList(), state.checked)
-        assertEquals(1, engine.released.size)
+        // The joined DataSet and the run's output: the joined table lives on as a dataset of the app's own.
+        assertEquals(2, engine.released.size)
+        assertEquals(emptySet(), engine.held)
     }
 
     @Test
