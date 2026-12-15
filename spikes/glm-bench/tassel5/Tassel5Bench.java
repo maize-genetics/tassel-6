@@ -34,8 +34,8 @@ import net.maizegenetics.util.TableReportUtils;
  * <ul>
  *   <li>{@code t5-glm}: {@code FixedEffectLMPlugin.processData} with the defaults ({@code DiscreteSitesFELM}: genotype
  *   classes as a factor, G2 sweep, plus the additive model behind add_F and dom_F), in-memory TableReports.</li>
- *   <li>{@code t5-fast@N}: {@code FastMultithreadedAssociationPlugin} with {@code maxp 1.0} and {@code maxThreads N}
- *   (N - 1 site testers, at least one; one report writer).</li>
+ *   <li>{@code t5-fast@N}: {@code FastMultithreadedAssociationPlugin} with {@code maxp 1.0} (kernel mode takes
+ *   {@code --maxp}) and {@code maxThreads N} (N - 1 site testers, at least one; one report writer).</li>
  * </ul>
  *
  * <p>Modes: {@code kernel} (inputs read once, untimed; the plugin timed warm-up + measured runs), {@code e2e} (one run
@@ -108,6 +108,9 @@ public class Tassel5Bench {
 
     // --- implementations ---------------------------------------------------------------------------------------------
 
+    /** FastAssociation's MaxPValue in kernel mode ({@code --maxp}, default 1: every test is a row). */
+    static double fastMaxP = 1.0;
+
     static DataSet run(String impl, DataSet input) {
         String id = impl.contains("@") ? impl.substring(0, impl.indexOf('@')) : impl;
         int threads = impl.contains("@") ? Integer.parseInt(impl.substring(impl.indexOf('@') + 1)) : 1;
@@ -121,7 +124,7 @@ public class Tassel5Bench {
                 PrintStream out = System.out;
                 System.setOut(new PrintStream(PrintStream.nullOutputStream()));  // its debug printf
                 try {
-                    return new FastMultithreadedAssociationPlugin(null, false).maxp(1.0).maxThreads(maxThreads)
+                    return new FastMultithreadedAssociationPlugin(null, false).maxp(fastMaxP).maxThreads(maxThreads)
                             .saveAsFile(false).processData(input);
                 } finally {
                     System.setOut(out);
@@ -224,6 +227,7 @@ public class Tassel5Bench {
         int warmup = Integer.parseInt(a.getOrDefault("warmup", "1"));
         int iterations = Integer.parseInt(a.getOrDefault("iterations", "5"));
         double budget = Double.parseDouble(a.getOrDefault("budget", "0"));
+        fastMaxP = Double.parseDouble(a.getOrDefault("maxp", "1"));
         Inputs in = read(dir, traits, covariates);
         DataSet input = join(in);
         int taxa = in.genotypes.numberOfTaxa();
