@@ -1,0 +1,615 @@
+date	dataset	analysis	method	mode	threads	workers	heap	max_p	run	status	wall_s	model_s	test_s	read_s	rss_mib	rows	bytes	taxa	markers	traits	report
+2026-12-12T18:24:06Z	large	fast-association	t5-fast	compute	1	1 testers + reader + writer	32g	1	warmup	ok	92.166183778	NA	NA	NA	10974	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:24:06Z	large	fast-association	t5-fast	compute	1	1 testers + reader + writer	32g	1	1	ok	82.166013935	NA	NA	NA	10974	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:24:06Z	large	fast-association	t5-fast	compute	1	1 testers + reader + writer	32g	1	2	ok	82.423763972	NA	NA	NA	10974	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:24:06Z	large	fast-association	t5-fast	compute	1	1 testers + reader + writer	32g	1	3	ok	80.363256233	NA	NA	NA	10974	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:26:09Z	large	fast-association	t5-fast	e2e	1	1 testers + reader + writer	32g	1	warmup	ok	122.834	NA	NA	NA	11170	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:28:14Z	large	fast-association	t5-fast	e2e	1	1 testers + reader + writer	32g	1	1	ok	124.141	NA	NA	NA	11172	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:30:18Z	large	fast-association	t5-fast	e2e	1	1 testers + reader + writer	32g	1	2	ok	124.248	NA	NA	NA	11177	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:32:23Z	large	fast-association	t5-fast	e2e	1	1 testers + reader + writer	32g	1	3	ok	124.366	NA	NA	NA	11171	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:35:29Z	large	fast-association	t5-fast	compute	2	2 testers + reader + writer	32g	1	warmup	ok	43.186638592	NA	NA	NA	5298	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:35:29Z	large	fast-association	t5-fast	compute	2	2 testers + reader + writer	32g	1	1	ok	41.323470688	NA	NA	NA	5298	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:35:29Z	large	fast-association	t5-fast	compute	2	2 testers + reader + writer	32g	1	2	ok	41.949884893	NA	NA	NA	5298	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:35:29Z	large	fast-association	t5-fast	compute	2	2 testers + reader + writer	32g	1	3	ok	41.740885869	NA	NA	NA	5298	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:36:35Z	large	fast-association	t5-fast	e2e	2	2 testers + reader + writer	32g	1	warmup	ok	66.117	NA	NA	NA	4655	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:37:39Z	large	fast-association	t5-fast	e2e	2	2 testers + reader + writer	32g	1	1	ok	63.444	NA	NA	NA	4524	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:38:45Z	large	fast-association	t5-fast	e2e	2	2 testers + reader + writer	32g	1	2	ok	66.192	NA	NA	NA	4477	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:39:49Z	large	fast-association	t5-fast	e2e	2	2 testers + reader + writer	32g	1	3	ok	64.262	NA	NA	NA	4266	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:41:28Z	large	fast-association	t5-fast	compute	4	4 testers + reader + writer	32g	1	warmup	ok	23.530068395	NA	NA	NA	7954	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:41:28Z	large	fast-association	t5-fast	compute	4	4 testers + reader + writer	32g	1	1	ok	20.463539008	NA	NA	NA	7954	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:41:28Z	large	fast-association	t5-fast	compute	4	4 testers + reader + writer	32g	1	2	ok	19.521668581	NA	NA	NA	7954	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:41:28Z	large	fast-association	t5-fast	compute	4	4 testers + reader + writer	32g	1	3	ok	19.197270687	NA	NA	NA	7954	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:42:04Z	large	fast-association	t5-fast	e2e	4	4 testers + reader + writer	32g	1	warmup	ok	36.109	NA	NA	NA	11766	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:42:40Z	large	fast-association	t5-fast	e2e	4	4 testers + reader + writer	32g	1	1	ok	35.881	NA	NA	NA	11578	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:43:17Z	large	fast-association	t5-fast	e2e	4	4 testers + reader + writer	32g	1	2	ok	36.494	NA	NA	NA	9832	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:43:52Z	large	fast-association	t5-fast	e2e	4	4 testers + reader + writer	32g	1	3	ok	35.266	NA	NA	NA	10105	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:45:31Z	large	fast-association	t5-fast	compute	8	8 testers + reader + writer	32g	1	warmup	ok	22.835896493	NA	NA	NA	10684	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:45:31Z	large	fast-association	t5-fast	compute	8	8 testers + reader + writer	32g	1	1	ok	20.810419788	NA	NA	NA	10684	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:45:31Z	large	fast-association	t5-fast	compute	8	8 testers + reader + writer	32g	1	2	ok	19.629868488	NA	NA	NA	10684	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:45:31Z	large	fast-association	t5-fast	compute	8	8 testers + reader + writer	32g	1	3	ok	19.60332744	NA	NA	NA	10684	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:46:11Z	large	fast-association	t5-fast	e2e	8	8 testers + reader + writer	32g	1	warmup	ok	39.673	NA	NA	NA	12779	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:46:53Z	large	fast-association	t5-fast	e2e	8	8 testers + reader + writer	32g	1	1	ok	41.629	NA	NA	NA	14921	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:47:34Z	large	fast-association	t5-fast	e2e	8	8 testers + reader + writer	32g	1	2	ok	40.929	NA	NA	NA	17331	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:48:14Z	large	fast-association	t5-fast	e2e	8	8 testers + reader + writer	32g	1	3	ok	39.831	NA	NA	NA	13191	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:49:44Z	large	fast-association	t5-fast	compute	16	16 testers + reader + writer	32g	1	warmup	ok	19.012966688	NA	NA	NA	14647	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:49:44Z	large	fast-association	t5-fast	compute	16	16 testers + reader + writer	32g	1	1	ok	18.830796618	NA	NA	NA	14647	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:49:44Z	large	fast-association	t5-fast	compute	16	16 testers + reader + writer	32g	1	2	ok	17.431677507	NA	NA	NA	14647	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:49:44Z	large	fast-association	t5-fast	compute	16	16 testers + reader + writer	32g	1	3	ok	17.744596546	NA	NA	NA	14647	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:50:18Z	large	fast-association	t5-fast	e2e	16	16 testers + reader + writer	32g	1	warmup	ok	33.841	NA	NA	NA	10474	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:50:54Z	large	fast-association	t5-fast	e2e	16	16 testers + reader + writer	32g	1	1	ok	35.139	NA	NA	NA	19035	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:51:27Z	large	fast-association	t5-fast	e2e	16	16 testers + reader + writer	32g	1	2	ok	33.015	NA	NA	NA	19190	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:51:57Z	large	fast-association	t5-fast	e2e	16	16 testers + reader + writer	32g	1	3	ok	29.939	NA	NA	NA	19255	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:53:31Z	large	fast-association	t5-fast	compute	32	32 testers + reader + writer	32g	1	warmup	ok	22.225912729	NA	NA	NA	19309	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:53:31Z	large	fast-association	t5-fast	compute	32	32 testers + reader + writer	32g	1	1	ok	20.077051877	NA	NA	NA	19309	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:53:31Z	large	fast-association	t5-fast	compute	32	32 testers + reader + writer	32g	1	2	ok	20.005971974	NA	NA	NA	19309	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:53:31Z	large	fast-association	t5-fast	compute	32	32 testers + reader + writer	32g	1	3	ok	19.094120934	NA	NA	NA	19309	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:54:06Z	large	fast-association	t5-fast	e2e	32	32 testers + reader + writer	32g	1	warmup	ok	34.570	NA	NA	NA	15422	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:54:42Z	large	fast-association	t5-fast	e2e	32	32 testers + reader + writer	32g	1	1	ok	35.631	NA	NA	NA	18876	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:55:18Z	large	fast-association	t5-fast	e2e	32	32 testers + reader + writer	32g	1	2	ok	36.329	NA	NA	NA	18824	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:55:55Z	large	fast-association	t5-fast	e2e	32	32 testers + reader + writer	32g	1	3	ok	36.217	NA	NA	NA	18832	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:57:21Z	large	fast-association	t5-fast	compute	64	64 testers + reader + writer	32g	1	warmup	ok	19.87204464	NA	NA	NA	17540	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:57:21Z	large	fast-association	t5-fast	compute	64	64 testers + reader + writer	32g	1	1	ok	17.858529153	NA	NA	NA	17540	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:57:21Z	large	fast-association	t5-fast	compute	64	64 testers + reader + writer	32g	1	2	ok	17.613169928	NA	NA	NA	17540	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:57:21Z	large	fast-association	t5-fast	compute	64	64 testers + reader + writer	32g	1	3	ok	17.054375273	NA	NA	NA	17540	2999607	NA	1000	1000000	3	in-memory TableReport
+2026-12-12T18:57:54Z	large	fast-association	t5-fast	e2e	64	64 testers + reader + writer	32g	1	warmup	ok	32.285	NA	NA	NA	16157	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:58:24Z	large	fast-association	t5-fast	e2e	64	64 testers + reader + writer	32g	1	1	ok	30.530	NA	NA	NA	12181	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:58:57Z	large	fast-association	t5-fast	e2e	64	64 testers + reader + writer	32g	1	2	ok	32.558	NA	NA	NA	19107	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T18:59:29Z	large	fast-association	t5-fast	e2e	64	64 testers + reader + writer	32g	1	3	ok	31.654	NA	NA	NA	15568	2999607	190540046	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:02:34Z	large	fast-association	t6-fast	compute	1	1	32g	1	warmup	ok	45.394554	0.107925	45.286629	13.627453	12917	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:02:35Z	large	fast-association	t6-fast	compute	1	1	32g	1	1	ok	41.105385	0.011840	41.093545	13.627453	12917	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:02:35Z	large	fast-association	t6-fast	compute	1	1	32g	1	2	ok	42.927727	0.024731	42.902996	13.627453	12917	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:02:35Z	large	fast-association	t6-fast	compute	1	1	32g	1	3	ok	40.835997	0.027685	40.808312	13.627453	12917	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:04:00Z	large	fast-association	t6-fast	e2e	1	1	32g	1	warmup	ok	85.715	NA	NA	NA	11272	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:05:26Z	large	fast-association	t6-fast	e2e	1	1	32g	1	1	ok	85.608	NA	NA	NA	11273	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:06:53Z	large	fast-association	t6-fast	e2e	1	1	32g	1	2	ok	86.632	NA	NA	NA	11273	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:08:19Z	large	fast-association	t6-fast	e2e	1	1	32g	1	3	ok	86.223	NA	NA	NA	11272	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:10:18Z	large	fast-association	t6-fast	compute	2	2	32g	1	warmup	ok	27.660252	0.054998	27.605253	12.514125	5915	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:10:18Z	large	fast-association	t6-fast	compute	2	2	32g	1	1	ok	26.031645	0.014101	26.017544	12.514125	5915	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:10:18Z	large	fast-association	t6-fast	compute	2	2	32g	1	2	ok	25.604753	0.011952	25.592801	12.514125	5915	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:10:18Z	large	fast-association	t6-fast	compute	2	2	32g	1	3	ok	26.047429	0.012513	26.034916	12.514125	5915	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:11:27Z	large	fast-association	t6-fast	e2e	2	2	32g	1	warmup	ok	68.560	NA	NA	NA	15029	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:12:36Z	large	fast-association	t6-fast	e2e	2	2	32g	1	1	ok	68.311	NA	NA	NA	15381	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:14:02Z	large	fast-association	t6-fast	e2e	2	2	32g	1	2	ok	85.851	NA	NA	NA	14232	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:15:17Z	large	fast-association	t6-fast	e2e	2	2	32g	1	3	ok	74.817	NA	NA	NA	15337	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:16:42Z	large	fast-association	t6-fast	compute	4	4	32g	1	warmup	ok	19.499399	0.064115	19.435283	11.904063	6156	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:16:42Z	large	fast-association	t6-fast	compute	4	4	32g	1	1	ok	17.510388	0.014684	17.495704	11.904063	6156	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:16:42Z	large	fast-association	t6-fast	compute	4	4	32g	1	2	ok	17.583503	0.013787	17.569715	11.904063	6156	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:16:42Z	large	fast-association	t6-fast	compute	4	4	32g	1	3	ok	17.760676	0.012426	17.748249	11.904063	6156	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:17:41Z	large	fast-association	t6-fast	e2e	4	4	32g	1	warmup	ok	59.303	NA	NA	NA	20061	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:18:41Z	large	fast-association	t6-fast	e2e	4	4	32g	1	1	ok	59.897	NA	NA	NA	20057	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:19:42Z	large	fast-association	t6-fast	e2e	4	4	32g	1	2	ok	59.997	NA	NA	NA	19809	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:20:41Z	large	fast-association	t6-fast	e2e	4	4	32g	1	3	ok	58.859	NA	NA	NA	19994	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:21:44Z	large	fast-association	t6-fast	compute	8	8	32g	1	warmup	ok	13.858209	0.064347	13.793861	12.075460	6340	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:21:44Z	large	fast-association	t6-fast	compute	8	8	32g	1	1	ok	12.127582	0.015233	12.112349	12.075460	6340	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:21:44Z	large	fast-association	t6-fast	compute	8	8	32g	1	2	ok	12.140229	0.011597	12.128631	12.075460	6340	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:21:44Z	large	fast-association	t6-fast	compute	8	8	32g	1	3	ok	11.888465	0.011297	11.877168	12.075460	6340	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:22:40Z	large	fast-association	t6-fast	e2e	8	8	32g	1	warmup	ok	56.563	NA	NA	NA	21635	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:23:39Z	large	fast-association	t6-fast	e2e	8	8	32g	1	1	ok	58.092	NA	NA	NA	21631	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:24:36Z	large	fast-association	t6-fast	e2e	8	8	32g	1	2	ok	56.804	NA	NA	NA	21643	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:25:35Z	large	fast-association	t6-fast	e2e	8	8	32g	1	3	ok	58.731	NA	NA	NA	21647	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:26:28Z	large	fast-association	t6-fast	compute	16	16	32g	1	warmup	ok	12.102824	0.063678	12.039145	11.927519	7081	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:26:28Z	large	fast-association	t6-fast	compute	16	16	32g	1	1	ok	10.140229	0.015419	10.124810	11.927519	7081	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:26:28Z	large	fast-association	t6-fast	compute	16	16	32g	1	2	ok	9.432125	0.011672	9.420453	11.927519	7081	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:26:28Z	large	fast-association	t6-fast	compute	16	16	32g	1	3	ok	8.939356	0.010489	8.928866	11.927519	7081	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:27:23Z	large	fast-association	t6-fast	e2e	16	16	32g	1	warmup	ok	54.640	NA	NA	NA	21081	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:28:17Z	large	fast-association	t6-fast	e2e	16	16	32g	1	1	ok	53.812	NA	NA	NA	21595	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:29:11Z	large	fast-association	t6-fast	e2e	16	16	32g	1	2	ok	53.810	NA	NA	NA	21604	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:30:05Z	large	fast-association	t6-fast	e2e	16	16	32g	1	3	ok	53.545	NA	NA	NA	21611	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:30:53Z	large	fast-association	t6-fast	compute	32	32	32g	1	warmup	ok	11.172748	0.057911	11.114836	11.309085	8813	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:30:53Z	large	fast-association	t6-fast	compute	32	32	32g	1	1	ok	8.821794	0.013568	8.808226	11.309085	8813	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:30:53Z	large	fast-association	t6-fast	compute	32	32	32g	1	2	ok	7.911513	0.011968	7.899544	11.309085	8813	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:30:53Z	large	fast-association	t6-fast	compute	32	32	32g	1	3	ok	8.081405	0.013172	8.068232	11.309085	8813	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:31:47Z	large	fast-association	t6-fast	e2e	32	32	32g	1	warmup	ok	54.023	NA	NA	NA	20287	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:32:43Z	large	fast-association	t6-fast	e2e	32	32	32g	1	1	ok	55.879	NA	NA	NA	20757	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:33:39Z	large	fast-association	t6-fast	e2e	32	32	32g	1	2	ok	55.109	NA	NA	NA	20562	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:34:32Z	large	fast-association	t6-fast	e2e	32	32	32g	1	3	ok	53.439	NA	NA	NA	21592	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:35:20Z	large	fast-association	t6-fast	compute	64	64	32g	1	warmup	ok	11.605948	0.058632	11.547316	11.617953	8522	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:35:20Z	large	fast-association	t6-fast	compute	64	64	32g	1	1	ok	7.868340	0.015029	7.853311	11.617953	8522	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:35:20Z	large	fast-association	t6-fast	compute	64	64	32g	1	2	ok	7.518258	0.014722	7.503535	11.617953	8522	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:35:20Z	large	fast-association	t6-fast	compute	64	64	32g	1	3	ok	7.739569	0.011930	7.727638	11.617953	8522	2999607	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:36:15Z	large	fast-association	t6-fast	e2e	64	64	32g	1	warmup	ok	55.024	NA	NA	NA	19041	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:37:08Z	large	fast-association	t6-fast	e2e	64	64	32g	1	1	ok	52.803	NA	NA	NA	17050	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:38:03Z	large	fast-association	t6-fast	e2e	64	64	32g	1	2	ok	55.369	NA	NA	NA	20337	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:38:57Z	large	fast-association	t6-fast	e2e	64	64	32g	1	3	ok	52.973	NA	NA	NA	17164	2999607	190538923	1000	1000000	3	fast association (writeToFile)
+2026-12-12T19:52:26Z	large	fast-association	t6-glm-add	compute	1	1	32g	1	warmup	ok	194.624872	0.132739	194.492133	13.498019	14061	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:52:26Z	large	fast-association	t6-glm-add	compute	1	1	32g	1	1	ok	191.452578	0.020892	191.431686	13.498019	14061	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:52:26Z	large	fast-association	t6-glm-add	compute	1	1	32g	1	2	ok	191.013521	0.019414	190.994106	13.498019	14061	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:52:26Z	large	fast-association	t6-glm-add	compute	1	1	32g	1	3	ok	191.122711	0.012450	191.110260	13.498019	14061	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T19:57:24Z	large	fast-association	t6-glm-add	e2e	1	1	32g	1	warmup	ok	297.334	NA	NA	NA	11283	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T20:02:22Z	large	fast-association	t6-glm-add	e2e	1	1	32g	1	1	ok	297.935	NA	NA	NA	11286	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T20:07:19Z	large	fast-association	t6-glm-add	e2e	1	1	32g	1	2	ok	296.449	NA	NA	NA	11282	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T20:12:14Z	large	fast-association	t6-glm-add	e2e	1	1	32g	1	3	ok	294.243	NA	NA	NA	11285	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T20:21:02Z	large	fast-association	t6-glm-add	compute	2	2	32g	1	warmup	ok	126.023898	0.068564	125.955333	12.457747	24269	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T20:21:02Z	large	fast-association	t6-glm-add	compute	2	2	32g	1	1	ok	122.554097	0.025608	122.528488	12.457747	24269	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T20:21:02Z	large	fast-association	t6-glm-add	compute	2	2	32g	1	2	ok	119.490311	0.015468	119.474843	12.457747	24269	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T20:21:02Z	large	fast-association	t6-glm-add	compute	2	2	32g	1	3	ok	119.098189	0.012627	119.085561	12.457747	24269	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T20:24:37Z	large	fast-association	t6-glm-add	e2e	2	2	32g	1	warmup	ok	214.649	NA	NA	NA	21639	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T20:28:05Z	large	fast-association	t6-glm-add	e2e	2	2	32g	1	1	ok	207.040	NA	NA	NA	21635	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T20:31:34Z	large	fast-association	t6-glm-add	e2e	2	2	32g	1	2	ok	208.492	NA	NA	NA	21645	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T20:35:19Z	large	fast-association	t6-glm-add	e2e	2	2	32g	1	3	ok	224.082	NA	NA	NA	21642	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T20:40:19Z	large	fast-association	t6-glm-add	compute	4	4	32g	1	warmup	ok	66.801922	0.080221	66.721701	12.205556	24213	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T20:40:19Z	large	fast-association	t6-glm-add	compute	4	4	32g	1	1	ok	63.880890	0.017792	63.863098	12.205556	24213	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T20:40:19Z	large	fast-association	t6-glm-add	compute	4	4	32g	1	2	ok	64.053627	0.014885	64.038742	12.205556	24213	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T20:40:19Z	large	fast-association	t6-glm-add	compute	4	4	32g	1	3	ok	64.189627	0.013268	64.176358	12.205556	24213	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T20:43:08Z	large	fast-association	t6-glm-add	e2e	4	4	32g	1	warmup	ok	168.486	NA	NA	NA	21671	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T20:45:54Z	large	fast-association	t6-glm-add	e2e	4	4	32g	1	1	ok	165.429	NA	NA	NA	21672	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T20:48:40Z	large	fast-association	t6-glm-add	e2e	4	4	32g	1	2	ok	165.387	NA	NA	NA	21672	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T20:51:26Z	large	fast-association	t6-glm-add	e2e	4	4	32g	1	3	ok	165.969	NA	NA	NA	21671	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T20:54:49Z	large	fast-association	t6-glm-add	compute	8	8	32g	1	warmup	ok	39.896723	0.085672	39.811050	12.158278	24130	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T20:54:49Z	large	fast-association	t6-glm-add	compute	8	8	32g	1	1	ok	37.265054	0.016855	37.248198	12.158278	24130	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T20:54:49Z	large	fast-association	t6-glm-add	compute	8	8	32g	1	2	ok	38.443389	0.013984	38.429404	12.158278	24130	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T20:54:49Z	large	fast-association	t6-glm-add	compute	8	8	32g	1	3	ok	39.060281	0.014516	39.045765	12.158278	24130	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T20:57:38Z	large	fast-association	t6-glm-add	e2e	8	8	32g	1	warmup	ok	168.909	NA	NA	NA	21689	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:00:09Z	large	fast-association	t6-glm-add	e2e	8	8	32g	1	1	ok	150.052	NA	NA	NA	21684	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:02:45Z	large	fast-association	t6-glm-add	e2e	8	8	32g	1	2	ok	156.305	NA	NA	NA	21683	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:05:13Z	large	fast-association	t6-glm-add	e2e	8	8	32g	1	3	ok	147.445	NA	NA	NA	21684	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:07:36Z	large	fast-association	t6-glm-add	compute	16	16	32g	1	warmup	ok	25.806975	0.071790	25.735184	11.378285	24238	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T21:07:36Z	large	fast-association	t6-glm-add	compute	16	16	32g	1	1	ok	24.570941	0.016057	24.554883	11.378285	24238	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T21:07:36Z	large	fast-association	t6-glm-add	compute	16	16	32g	1	2	ok	23.214014	0.014250	23.199764	11.378285	24238	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T21:07:36Z	large	fast-association	t6-glm-add	compute	16	16	32g	1	3	ok	23.544807	0.012553	23.532253	11.378285	24238	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T21:10:02Z	large	fast-association	t6-glm-add	e2e	16	16	32g	1	warmup	ok	144.887	NA	NA	NA	21655	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:12:25Z	large	fast-association	t6-glm-add	e2e	16	16	32g	1	1	ok	142.903	NA	NA	NA	21654	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:14:46Z	large	fast-association	t6-glm-add	e2e	16	16	32g	1	2	ok	139.917	NA	NA	NA	21664	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:17:10Z	large	fast-association	t6-glm-add	e2e	16	16	32g	1	3	ok	143.783	NA	NA	NA	21659	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:19:11Z	large	fast-association	t6-glm-add	compute	32	32	32g	1	warmup	ok	19.416585	0.074302	19.342282	11.979315	24991	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T21:19:11Z	large	fast-association	t6-glm-add	compute	32	32	32g	1	1	ok	17.490193	0.016431	17.473761	11.979315	24991	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T21:19:11Z	large	fast-association	t6-glm-add	compute	32	32	32g	1	2	ok	17.283717	0.013647	17.270069	11.979315	24991	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T21:19:11Z	large	fast-association	t6-glm-add	compute	32	32	32g	1	3	ok	17.126613	0.014052	17.112560	11.979315	24991	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T21:21:24Z	large	fast-association	t6-glm-add	e2e	32	32	32g	1	warmup	ok	132.800	NA	NA	NA	21649	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:23:42Z	large	fast-association	t6-glm-add	e2e	32	32	32g	1	1	ok	138.169	NA	NA	NA	21675	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:26:00Z	large	fast-association	t6-glm-add	e2e	32	32	32g	1	2	ok	136.880	NA	NA	NA	21748	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:28:17Z	large	fast-association	t6-glm-add	e2e	32	32	32g	1	3	ok	136.986	NA	NA	NA	21746	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:30:08Z	large	fast-association	t6-glm-add	compute	64	64	32g	1	warmup	ok	17.651090	0.077785	17.573305	11.169266	24062	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T21:30:08Z	large	fast-association	t6-glm-add	compute	64	64	32g	1	1	ok	15.505434	0.015991	15.489442	11.169266	24062	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T21:30:08Z	large	fast-association	t6-glm-add	compute	64	64	32g	1	2	ok	14.621032	0.016874	14.604158	11.169266	24062	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T21:30:08Z	large	fast-association	t6-glm-add	compute	64	64	32g	1	3	ok	14.666380	0.013457	14.652922	11.169266	24062	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-12T21:32:13Z	large	fast-association	t6-glm-add	e2e	64	64	32g	1	warmup	ok	124.673	NA	NA	NA	21671	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:34:24Z	large	fast-association	t6-glm-add	e2e	64	64	32g	1	1	ok	130.498	NA	NA	NA	21672	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:36:39Z	large	fast-association	t6-glm-add	e2e	64	64	32g	1	2	ok	133.669	NA	NA	NA	21672	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:38:44Z	large	fast-association	t6-glm-add	e2e	64	64	32g	1	3	ok	124.876	NA	NA	NA	21667	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:39:43Z	traits-check	fast-association	t5-fast	compute	64	64 testers + reader + writer	16g	1	warmup	ok	7.235925549	NA	NA	NA	2217	1999800	NA	1000	10000	200	in-memory TableReport
+2026-12-12T21:39:43Z	traits-check	fast-association	t5-fast	compute	64	64 testers + reader + writer	16g	1	1	ok	6.648623588	NA	NA	NA	2217	1999800	NA	1000	10000	200	in-memory TableReport
+2026-12-12T21:39:43Z	traits-check	fast-association	t5-fast	compute	64	64 testers + reader + writer	16g	1	2	ok	6.339972663	NA	NA	NA	2217	1999800	NA	1000	10000	200	in-memory TableReport
+2026-12-12T21:39:43Z	traits-check	fast-association	t5-fast	compute	64	64 testers + reader + writer	16g	1	3	ok	5.664559689	NA	NA	NA	2217	1999800	NA	1000	10000	200	in-memory TableReport
+2026-12-12T21:39:51Z	traits-check	fast-association	t5-fast	e2e	64	64 testers + reader + writer	16g	1	warmup	ok	8.543	NA	NA	NA	1023	1999800	121950161	1000	10000	200	fast association (writeToFile)
+2026-12-12T21:40:00Z	traits-check	fast-association	t5-fast	e2e	64	64 testers + reader + writer	16g	1	1	ok	8.651	NA	NA	NA	1032	1999800	121950161	1000	10000	200	fast association (writeToFile)
+2026-12-12T21:40:09Z	traits-check	fast-association	t5-fast	e2e	64	64 testers + reader + writer	16g	1	2	ok	8.580	NA	NA	NA	1032	1999800	121950161	1000	10000	200	fast association (writeToFile)
+2026-12-12T21:40:17Z	traits-check	fast-association	t5-fast	e2e	64	64 testers + reader + writer	16g	1	3	ok	8.112	NA	NA	NA	1183	1999800	121950161	1000	10000	200	fast association (writeToFile)
+2026-12-12T21:40:30Z	traits-check	fast-association	t6-fast	compute	64	64	16g	1	warmup	ok	4.248054	0.128879	4.119175	1.015945	2760	1999800	NA	1000	10000	200	in-memory AssociationTable
+2026-12-12T21:40:30Z	traits-check	fast-association	t6-fast	compute	64	64	16g	1	1	ok	2.418140	0.030632	2.387507	1.015945	2760	1999800	NA	1000	10000	200	in-memory AssociationTable
+2026-12-12T21:40:30Z	traits-check	fast-association	t6-fast	compute	64	64	16g	1	2	ok	2.237561	0.015803	2.221757	1.015945	2760	1999800	NA	1000	10000	200	in-memory AssociationTable
+2026-12-12T21:40:30Z	traits-check	fast-association	t6-fast	compute	64	64	16g	1	3	ok	1.969924	0.016504	1.953420	1.015945	2760	1999800	NA	1000	10000	200	in-memory AssociationTable
+2026-12-12T21:40:57Z	traits-check	fast-association	t6-fast	e2e	64	64	16g	1	warmup	ok	27.363	NA	NA	NA	10224	1999800	121950224	1000	10000	200	fast association (writeToFile)
+2026-12-12T21:41:24Z	traits-check	fast-association	t6-fast	e2e	64	64	16g	1	1	ok	26.104	NA	NA	NA	10222	1999800	121950224	1000	10000	200	fast association (writeToFile)
+2026-12-12T21:41:51Z	traits-check	fast-association	t6-fast	e2e	64	64	16g	1	2	ok	26.912	NA	NA	NA	10226	1999800	121950224	1000	10000	200	fast association (writeToFile)
+2026-12-12T21:42:17Z	traits-check	fast-association	t6-fast	e2e	64	64	16g	1	3	ok	26.670	NA	NA	NA	10234	1999800	121950224	1000	10000	200	fast association (writeToFile)
+2026-12-12T21:43:32Z	traits-check	fast-association	t6-glm-add	compute	64	64	16g	1	warmup	ok	8.645695	0.226295	8.419399	1.004252	14165	2000000	NA	1000	10000	200	in-memory AssociationTable
+2026-12-12T21:43:32Z	traits-check	fast-association	t6-glm-add	compute	64	64	16g	1	1	ok	6.762747	0.085594	6.677152	1.004252	14165	2000000	NA	1000	10000	200	in-memory AssociationTable
+2026-12-12T21:43:32Z	traits-check	fast-association	t6-glm-add	compute	64	64	16g	1	2	ok	6.912033	0.036914	6.875118	1.004252	14165	2000000	NA	1000	10000	200	in-memory AssociationTable
+2026-12-12T21:43:32Z	traits-check	fast-association	t6-glm-add	compute	64	64	16g	1	3	ok	6.468462	0.030199	6.438263	1.004252	14165	2000000	NA	1000	10000	200	in-memory AssociationTable
+2026-12-12T21:44:50Z	traits-check	fast-association	t6-glm-add	e2e	64	64	16g	1	warmup	ok	77.440	NA	NA	NA	11364	2000000	336236605	1000	10000	200	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:46:09Z	traits-check	fast-association	t6-glm-add	e2e	64	64	16g	1	1	ok	79.006	NA	NA	NA	10991	2000000	336236605	1000	10000	200	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:47:28Z	traits-check	fast-association	t6-glm-add	e2e	64	64	16g	1	2	ok	77.939	NA	NA	NA	11090	2000000	336236605	1000	10000	200	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:48:47Z	traits-check	fast-association	t6-glm-add	e2e	64	64	16g	1	3	ok	79.572	NA	NA	NA	10874	2000000	336236605	1000	10000	200	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T21:51:29Z	traits100k	fast-association	t5-fast	compute	64	64 testers + reader + writer	32g	1e-5	warmup	ok	38.581291303	NA	NA	NA	2696	18133	NA	1000	100000	2000	in-memory TableReport
+2026-12-12T21:51:29Z	traits100k	fast-association	t5-fast	compute	64	64 testers + reader + writer	32g	1e-5	1	ok	29.694894239	NA	NA	NA	2696	18133	NA	1000	100000	2000	in-memory TableReport
+2026-12-12T21:51:29Z	traits100k	fast-association	t5-fast	compute	64	64 testers + reader + writer	32g	1e-5	2	ok	28.688076402	NA	NA	NA	2696	18133	NA	1000	100000	2000	in-memory TableReport
+2026-12-12T21:51:29Z	traits100k	fast-association	t5-fast	compute	64	64 testers + reader + writer	32g	1e-5	3	ok	29.047545477	NA	NA	NA	2696	18133	NA	1000	100000	2000	in-memory TableReport
+2026-12-12T21:52:07Z	traits100k	fast-association	t5-fast	e2e	64	64 testers + reader + writer	32g	1e-5	warmup	ok	38.230	NA	NA	NA	2018	18133	1187777	1000	100000	2000	fast association (writeToFile)
+2026-12-12T21:52:44Z	traits100k	fast-association	t5-fast	e2e	64	64 testers + reader + writer	32g	1e-5	1	ok	36.578	NA	NA	NA	2028	18133	1187777	1000	100000	2000	fast association (writeToFile)
+2026-12-12T21:53:22Z	traits100k	fast-association	t5-fast	e2e	64	64 testers + reader + writer	32g	1e-5	2	ok	38.368	NA	NA	NA	2030	18133	1187777	1000	100000	2000	fast association (writeToFile)
+2026-12-12T21:54:01Z	traits100k	fast-association	t5-fast	e2e	64	64 testers + reader + writer	32g	1e-5	3	ok	38.987	NA	NA	NA	2027	18133	1187777	1000	100000	2000	fast association (writeToFile)
+2026-12-12T21:59:16Z	traits100k	fast-association	t6-fast	compute	64	64	32g	1e-5	warmup	ok	77.042283	0.428569	76.613713	4.206066	2263	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-12T21:59:16Z	traits100k	fast-association	t6-fast	compute	64	64	32g	1e-5	1	ok	75.634344	0.152813	75.481531	4.206066	2263	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-12T21:59:16Z	traits100k	fast-association	t6-fast	compute	64	64	32g	1e-5	2	ok	96.025489	0.111691	95.913798	4.206066	2263	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-12T21:59:16Z	traits100k	fast-association	t6-fast	compute	64	64	32g	1e-5	3	ok	61.533589	0.083073	61.450515	4.206066	2263	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-12T22:00:43Z	traits100k	fast-association	t6-fast	e2e	64	64	32g	1e-5	warmup	ok	86.580	NA	NA	NA	2197	18133	1187803	1000	100000	2000	fast association (writeToFile)
+2026-12-12T22:02:15Z	traits100k	fast-association	t6-fast	e2e	64	64	32g	1e-5	1	ok	92.057	NA	NA	NA	2186	18133	1187803	1000	100000	2000	fast association (writeToFile)
+2026-12-12T22:03:45Z	traits100k	fast-association	t6-fast	e2e	64	64	32g	1e-5	2	ok	90.093	NA	NA	NA	2198	18133	1187803	1000	100000	2000	fast association (writeToFile)
+2026-12-12T22:05:09Z	traits100k	fast-association	t6-fast	e2e	64	64	32g	1e-5	3	ok	83.408	NA	NA	NA	2194	18133	1187803	1000	100000	2000	fast association (writeToFile)
+2026-12-12T23:04:25Z	traits100k	fast-association	t6-glm-add	compute	64	64	32g	1e-5	warmup	ok	887.991064	0.528217	887.462847	5.702768	33611	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-12T23:04:25Z	traits100k	fast-association	t6-glm-add	compute	64	64	32g	1e-5	1	ok	889.498288	0.220756	889.277531	5.702768	33611	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-12T23:04:25Z	traits100k	fast-association	t6-glm-add	compute	64	64	32g	1e-5	2	ok	883.942108	0.286025	883.656083	5.702768	33611	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-12T23:04:25Z	traits100k	fast-association	t6-glm-add	compute	64	64	32g	1e-5	3	ok	887.463157	0.185916	887.277241	5.702768	33611	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-12T23:19:05Z	traits100k	fast-association	t6-glm-add	e2e	64	64	32g	1e-5	warmup	ok	880.268	NA	NA	NA	33615	18133	3104946	1000	100000	2000	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T23:33:51Z	traits100k	fast-association	t6-glm-add	e2e	64	64	32g	1e-5	1	ok	886.065	NA	NA	NA	33626	18133	3104946	1000	100000	2000	glm_stats + glm_genotypes (saveToFile)
+2026-12-12T23:49:34Z	traits100k	fast-association	t6-glm-add	e2e	64	64	32g	1e-5	2	ok	942.798	NA	NA	NA	33581	18133	3104946	1000	100000	2000	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:04:09Z	traits100k	fast-association	t6-glm-add	e2e	64	64	32g	1e-5	3	ok	874.726	NA	NA	NA	33602	18133	3104946	1000	100000	2000	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:04:41Z	medium-missing	fast-association	t5-fast	compute	64	64 testers + reader + writer	16g	1	warmup	ok	2.223234302	NA	NA	NA	2464	299952	NA	1000	100000	3	in-memory TableReport
+2026-12-13T00:04:41Z	medium-missing	fast-association	t5-fast	compute	64	64 testers + reader + writer	16g	1	1	ok	1.914481625	NA	NA	NA	2464	299952	NA	1000	100000	3	in-memory TableReport
+2026-12-13T00:04:41Z	medium-missing	fast-association	t5-fast	compute	64	64 testers + reader + writer	16g	1	2	ok	1.990798003	NA	NA	NA	2464	299952	NA	1000	100000	3	in-memory TableReport
+2026-12-13T00:04:41Z	medium-missing	fast-association	t5-fast	compute	64	64 testers + reader + writer	16g	1	3	ok	1.622451325	NA	NA	NA	2464	299952	NA	1000	100000	3	in-memory TableReport
+2026-12-13T00:04:46Z	medium-missing	fast-association	t5-fast	e2e	64	64 testers + reader + writer	16g	1	warmup	ok	5.167	NA	NA	NA	1429	299952	18453271	1000	100000	3	fast association (writeToFile)
+2026-12-13T00:04:51Z	medium-missing	fast-association	t5-fast	e2e	64	64 testers + reader + writer	16g	1	1	ok	5.036	NA	NA	NA	1225	299952	18453271	1000	100000	3	fast association (writeToFile)
+2026-12-13T00:04:57Z	medium-missing	fast-association	t5-fast	e2e	64	64 testers + reader + writer	16g	1	2	ok	5.561	NA	NA	NA	1353	299952	18453271	1000	100000	3	fast association (writeToFile)
+2026-12-13T00:05:02Z	medium-missing	fast-association	t5-fast	e2e	64	64 testers + reader + writer	16g	1	3	ok	5.088	NA	NA	NA	1492	299952	18453271	1000	100000	3	fast association (writeToFile)
+2026-12-13T00:05:11Z	medium-missing	fast-association	t6-fast	compute	64	64	16g	1	warmup	ok	4.071137	0.057708	4.013428	1.700885	1410	299952	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:05:11Z	medium-missing	fast-association	t6-fast	compute	64	64	16g	1	1	ok	0.826664	0.016689	0.809975	1.700885	1410	299952	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:05:11Z	medium-missing	fast-association	t6-fast	compute	64	64	16g	1	2	ok	0.882300	0.012762	0.869537	1.700885	1410	299952	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:05:11Z	medium-missing	fast-association	t6-fast	compute	64	64	16g	1	3	ok	0.744147	0.010807	0.733340	1.700885	1410	299952	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:05:21Z	medium-missing	fast-association	t6-fast	e2e	64	64	16g	1	warmup	ok	9.834	NA	NA	NA	1522	299952	18453434	1000	100000	3	fast association (writeToFile)
+2026-12-13T00:05:30Z	medium-missing	fast-association	t6-fast	e2e	64	64	16g	1	1	ok	9.142	NA	NA	NA	1528	299952	18453434	1000	100000	3	fast association (writeToFile)
+2026-12-13T00:05:40Z	medium-missing	fast-association	t6-fast	e2e	64	64	16g	1	2	ok	10.007	NA	NA	NA	1502	299952	18453434	1000	100000	3	fast association (writeToFile)
+2026-12-13T00:05:49Z	medium-missing	fast-association	t6-fast	e2e	64	64	16g	1	3	ok	9.175	NA	NA	NA	1529	299952	18453434	1000	100000	3	fast association (writeToFile)
+2026-12-13T00:06:06Z	medium-missing	fast-association	t6-glm-add	compute	64	64	16g	1	warmup	ok	4.793807	0.072027	4.721779	1.697724	10697	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:06:06Z	medium-missing	fast-association	t6-glm-add	compute	64	64	16g	1	1	ok	1.839838	0.015995	1.823843	1.697724	10697	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:06:06Z	medium-missing	fast-association	t6-glm-add	compute	64	64	16g	1	2	ok	1.826153	0.012234	1.813919	1.697724	10697	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:06:06Z	medium-missing	fast-association	t6-glm-add	compute	64	64	16g	1	3	ok	1.799191	0.014389	1.784802	1.697724	10697	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:06:25Z	medium-missing	fast-association	t6-glm-add	e2e	64	64	16g	1	warmup	ok	19.063	NA	NA	NA	10456	300000	50570503	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:06:44Z	medium-missing	fast-association	t6-glm-add	e2e	64	64	16g	1	1	ok	18.651	NA	NA	NA	10445	300000	50570503	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:07:02Z	medium-missing	fast-association	t6-glm-add	e2e	64	64	16g	1	2	ok	18.310	NA	NA	NA	10463	300000	50570503	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:07:21Z	medium-missing	fast-association	t6-glm-add	e2e	64	64	16g	1	3	ok	18.145	NA	NA	NA	8491	300000	50570503	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:07:28Z	tutorial	glm	t5-glm	compute	64	64	4g	1	-	skipped: the TASSEL 5 harness reads the generated layout only	NA	NA	NA	NA	NA	NA	NA	281	3093	3	
+2026-12-13T00:07:39Z	tutorial	glm	t6-glm	compute	64	64	4g	1	warmup	ok	1.677673	0.026629	1.651044	0.288396	874	9279	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T00:07:39Z	tutorial	glm	t6-glm	compute	64	64	4g	1	1	ok	0.370255	0.003870	0.366384	0.288396	874	9279	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T00:07:39Z	tutorial	glm	t6-glm	compute	64	64	4g	1	2	ok	0.118341	0.003375	0.114966	0.288396	874	9279	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T00:07:39Z	tutorial	glm	t6-glm	compute	64	64	4g	1	3	ok	0.103166	0.003256	0.099910	0.288396	874	9279	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T00:07:42Z	tutorial	glm	t6-glm	e2e	64	64	4g	1	warmup	ok	3.587	NA	NA	NA	728	9279	3013071	281	3093	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:07:46Z	tutorial	glm	t6-glm	e2e	64	64	4g	1	1	ok	3.545	NA	NA	NA	727	9279	3013071	281	3093	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:07:49Z	tutorial	glm	t6-glm	e2e	64	64	4g	1	2	ok	3.454	NA	NA	NA	722	9279	3013071	281	3093	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:07:53Z	tutorial	glm	t6-glm	e2e	64	64	4g	1	3	ok	3.478	NA	NA	NA	730	9279	3013071	281	3093	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:07:56Z	tutorial	glm	t6-glm-add	compute	64	64	4g	1	warmup	ok	1.525144	0.024604	1.500540	0.277273	692	9276	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T00:07:56Z	tutorial	glm	t6-glm-add	compute	64	64	4g	1	1	ok	0.076425	0.005368	0.071056	0.277273	692	9276	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T00:07:56Z	tutorial	glm	t6-glm-add	compute	64	64	4g	1	2	ok	0.270575	0.003385	0.267189	0.277273	692	9276	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T00:07:56Z	tutorial	glm	t6-glm-add	compute	64	64	4g	1	3	ok	0.068749	0.003278	0.065471	0.277273	692	9276	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T00:07:59Z	tutorial	glm	t6-glm-add	e2e	64	64	4g	1	warmup	ok	2.870	NA	NA	NA	458	9276	1600440	281	3093	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:08:02Z	tutorial	glm	t6-glm-add	e2e	64	64	4g	1	1	ok	3.065	NA	NA	NA	467	9276	1600440	281	3093	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:08:05Z	tutorial	glm	t6-glm-add	e2e	64	64	4g	1	2	ok	3.065	NA	NA	NA	461	9276	1600440	281	3093	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:08:08Z	tutorial	glm	t6-glm-add	e2e	64	64	4g	1	3	ok	3.058	NA	NA	NA	468	9276	1600440	281	3093	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:08:08Z	tutorial	glm	plink2-glm	compute	64	64	4g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	281	3093	3	
+2026-12-13T00:08:08Z	tutorial	glm	plink2-glm	e2e	64	64	4g	1	-	skipped: tutorial calls are partly missing and multiallelic; #205 covers it	NA	NA	NA	NA	NA	NA	NA	281	3093	3	
+2026-12-13T00:08:12Z	tutorial	mlm	kinship	compute	64	64	4g	1	median	ok	0.108403	NA	NA	NA	248	NA	NA	281	3093	3	none
+2026-12-13T00:08:14Z	tutorial	mlm	kinship	e2e	64	64	4g	1	warmup	ok	1.584	NA	NA	NA	236	NA	951651	281	3093	3	Centered IBS square matrix
+2026-12-13T00:08:15Z	tutorial	mlm	kinship	e2e	64	64	4g	1	1	ok	1.628	NA	NA	NA	236	NA	951651	281	3093	3	Centered IBS square matrix
+2026-12-13T00:08:17Z	tutorial	mlm	kinship	e2e	64	64	4g	1	2	ok	1.605	NA	NA	NA	237	NA	951651	281	3093	3	Centered IBS square matrix
+2026-12-13T00:08:18Z	tutorial	mlm	kinship	e2e	64	64	4g	1	3	ok	1.626	NA	NA	NA	237	NA	951651	281	3093	3	Centered IBS square matrix
+2026-12-13T00:08:18Z	tutorial	mlm	t5-mlm	compute	64	64	4g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	281	3093	3	
+2026-12-13T00:08:37Z	tutorial	mlm	t6-mlm	e2e	64	64	4g	1	warmup	ok	5.399	NA	NA	NA	1166	9282	2999829	281	3093	3	mlm statistics + effects (outputFile)
+2026-12-13T00:08:43Z	tutorial	mlm	t6-mlm	e2e	64	64	4g	1	1	ok	5.446	NA	NA	NA	1251	9282	2999829	281	3093	3	mlm statistics + effects (outputFile)
+2026-12-13T00:08:48Z	tutorial	mlm	t6-mlm	e2e	64	64	4g	1	2	ok	5.175	NA	NA	NA	1249	9282	2999829	281	3093	3	mlm statistics + effects (outputFile)
+2026-12-13T00:08:54Z	tutorial	mlm	t6-mlm	e2e	64	64	4g	1	3	ok	6.112	NA	NA	NA	1420	9282	2999829	281	3093	3	mlm statistics + effects (outputFile)
+2026-12-13T00:09:05Z	tutorial	mlm	t6-mlm-add	e2e	64	64	4g	1	warmup	ok	4.799	NA	NA	NA	1024	9279	2120220	281	3093	3	mlm statistics + effects (outputFile)
+2026-12-13T00:09:09Z	tutorial	mlm	t6-mlm-add	e2e	64	64	4g	1	1	ok	4.299	NA	NA	NA	1270	9279	2120220	281	3093	3	mlm statistics + effects (outputFile)
+2026-12-13T00:09:14Z	tutorial	mlm	t6-mlm-add	e2e	64	64	4g	1	2	ok	4.832	NA	NA	NA	977	9279	2120220	281	3093	3	mlm statistics + effects (outputFile)
+2026-12-13T00:09:19Z	tutorial	mlm	t6-mlm-add	e2e	64	64	4g	1	3	ok	4.479	NA	NA	NA	1334	9279	2120220	281	3093	3	mlm statistics + effects (outputFile)
+2026-12-13T00:09:19Z	tutorial	mlm	gcta-mlma	compute	64	64	4g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	281	3093	3	
+2026-12-13T00:09:19Z	tutorial	mlm	gcta-mlma	e2e	64	64	4g	1	-	skipped: tutorial calls are partly missing and multiallelic; #205 covers it	NA	NA	NA	NA	NA	NA	NA	281	3093	3	
+2026-12-13T00:10:12Z	tutorial	mlm	t6-mlm-em-add	e2e	64	64	4g	1	warmup	ok	13.354	NA	NA	NA	2897	9279	2093140	281	3093	3	mlm statistics + effects (outputFile)
+2026-12-13T00:10:26Z	tutorial	mlm	t6-mlm-em-add	e2e	64	64	4g	1	1	ok	13.534	NA	NA	NA	2895	9279	2093140	281	3093	3	mlm statistics + effects (outputFile)
+2026-12-13T00:10:40Z	tutorial	mlm	t6-mlm-em-add	e2e	64	64	4g	1	2	ok	14.447	NA	NA	NA	2889	9279	2093140	281	3093	3	mlm statistics + effects (outputFile)
+2026-12-13T00:10:55Z	tutorial	mlm	t6-mlm-em-add	e2e	64	64	4g	1	3	ok	14.925	NA	NA	NA	2884	9279	2093140	281	3093	3	mlm statistics + effects (outputFile)
+2026-12-13T00:10:55Z	tutorial	mlm	gemma-lmm	compute	64	64	4g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	281	3093	3	
+2026-12-13T00:10:55Z	tutorial	mlm	gemma-lmm	e2e	64	64	4g	1	-	skipped: tutorial calls are partly missing and multiallelic; #205 covers it	NA	NA	NA	NA	NA	NA	NA	281	3093	3	
+2026-12-13T00:11:03Z	small	glm	t5-glm	compute	64	1	4g	1	warmup	ok	1.269487023	NA	NA	NA	650	8994	NA	300	3000	3	in-memory TableReports
+2026-12-13T00:11:03Z	small	glm	t5-glm	compute	64	1	4g	1	1	ok	1.057297339	NA	NA	NA	650	8994	NA	300	3000	3	in-memory TableReports
+2026-12-13T00:11:03Z	small	glm	t5-glm	compute	64	1	4g	1	2	ok	0.948448482	NA	NA	NA	650	8994	NA	300	3000	3	in-memory TableReports
+2026-12-13T00:11:03Z	small	glm	t5-glm	compute	64	1	4g	1	3	ok	0.983230478	NA	NA	NA	650	8994	NA	300	3000	3	in-memory TableReports
+2026-12-13T00:11:06Z	small	glm	t5-glm	e2e	64	1	4g	1	warmup	ok	2.877	NA	NA	NA	401	9000	3007343	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:11:09Z	small	glm	t5-glm	e2e	64	1	4g	1	1	ok	3.137	NA	NA	NA	419	9000	3007343	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:11:13Z	small	glm	t5-glm	e2e	64	1	4g	1	2	ok	3.511	NA	NA	NA	409	9000	3007343	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:11:16Z	small	glm	t5-glm	e2e	64	1	4g	1	3	ok	2.923	NA	NA	NA	421	9000	3007343	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:11:19Z	small	glm	t6-glm	compute	64	64	4g	1	warmup	ok	1.383671	0.057843	1.325828	0.250284	637	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T00:11:19Z	small	glm	t6-glm	compute	64	64	4g	1	1	ok	0.346341	0.008735	0.337606	0.250284	637	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T00:11:19Z	small	glm	t6-glm	compute	64	64	4g	1	2	ok	0.251151	0.005459	0.245692	0.250284	637	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T00:11:19Z	small	glm	t6-glm	compute	64	64	4g	1	3	ok	0.090474	0.005777	0.084696	0.250284	637	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T00:11:23Z	small	glm	t6-glm	e2e	64	64	4g	1	warmup	ok	3.487	NA	NA	NA	628	9000	3007277	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:11:26Z	small	glm	t6-glm	e2e	64	64	4g	1	1	ok	3.167	NA	NA	NA	665	9000	3007277	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:11:29Z	small	glm	t6-glm	e2e	64	64	4g	1	2	ok	2.955	NA	NA	NA	667	9000	3007277	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:11:33Z	small	glm	t6-glm	e2e	64	64	4g	1	3	ok	3.290	NA	NA	NA	651	9000	3007277	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:11:35Z	small	glm	t6-glm-add	compute	64	64	4g	1	warmup	ok	1.051321	0.057024	0.994296	0.250604	372	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T00:11:35Z	small	glm	t6-glm-add	compute	64	64	4g	1	1	ok	0.077814	0.008426	0.069387	0.250604	372	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T00:11:35Z	small	glm	t6-glm-add	compute	64	64	4g	1	2	ok	0.064014	0.006142	0.057872	0.250604	372	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T00:11:35Z	small	glm	t6-glm-add	compute	64	64	4g	1	3	ok	0.058584	0.006455	0.052129	0.250604	372	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T00:11:38Z	small	glm	t6-glm-add	e2e	64	64	4g	1	warmup	ok	2.441	NA	NA	NA	418	9000	1494826	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:11:40Z	small	glm	t6-glm-add	e2e	64	64	4g	1	1	ok	2.778	NA	NA	NA	416	9000	1494826	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:11:43Z	small	glm	t6-glm-add	e2e	64	64	4g	1	2	ok	2.414	NA	NA	NA	411	9000	1494826	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:11:45Z	small	glm	t6-glm-add	e2e	64	64	4g	1	3	ok	2.526	NA	NA	NA	412	9000	1494826	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:11:45Z	small	glm	plink2-glm	compute	64	64	4g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	300	3000	3	
+2026-12-13T00:11:46Z	small	glm	plink2-glm	e2e	64	64	4g	1	warmup	ok	0.074	NA	NA	NA	21	8994	621720	300	3000	3	glm.linear (one file per trait)
+2026-12-13T00:11:46Z	small	glm	plink2-glm	e2e	64	64	4g	1	1	ok	0.091	NA	NA	NA	24	8994	621720	300	3000	3	glm.linear (one file per trait)
+2026-12-13T00:11:46Z	small	glm	plink2-glm	e2e	64	64	4g	1	2	ok	0.078	NA	NA	NA	21	8994	621720	300	3000	3	glm.linear (one file per trait)
+2026-12-13T00:11:46Z	small	glm	plink2-glm	e2e	64	64	4g	1	3	ok	0.132	NA	NA	NA	24	8994	621720	300	3000	3	glm.linear (one file per trait)
+2026-12-13T00:11:50Z	small	mlm	kinship	compute	64	64	4g	1	median	ok	0.135257	NA	NA	NA	246	NA	NA	300	3000	3	none
+2026-12-13T00:11:53Z	small	mlm	kinship	e2e	64	64	4g	1	warmup	ok	2.172	NA	NA	NA	234	NA	1102927	300	3000	3	Centered IBS square matrix
+2026-12-13T00:11:55Z	small	mlm	kinship	e2e	64	64	4g	1	1	ok	1.840	NA	NA	NA	237	NA	1102927	300	3000	3	Centered IBS square matrix
+2026-12-13T00:11:56Z	small	mlm	kinship	e2e	64	64	4g	1	2	ok	1.832	NA	NA	NA	240	NA	1102927	300	3000	3	Centered IBS square matrix
+2026-12-13T00:11:58Z	small	mlm	kinship	e2e	64	64	4g	1	3	ok	2.025	NA	NA	NA	236	NA	1102927	300	3000	3	Centered IBS square matrix
+2026-12-13T00:11:58Z	small	mlm	t5-mlm	compute	64	64	4g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	300	3000	3	
+2026-12-13T00:12:26Z	small	mlm	t5-mlm	e2e	64	64	4g	1	warmup	ok	27.341	NA	NA	NA	2651	9003	3302476	300	3000	3	mlm statistics + effects (mlmOutputFile)
+2026-12-13T00:12:49Z	small	mlm	t5-mlm	e2e	64	64	4g	1	1	ok	23.289	NA	NA	NA	2650	9003	3302476	300	3000	3	mlm statistics + effects (mlmOutputFile)
+2026-12-13T00:13:13Z	small	mlm	t5-mlm	e2e	64	64	4g	1	2	ok	23.379	NA	NA	NA	2648	9003	3302476	300	3000	3	mlm statistics + effects (mlmOutputFile)
+2026-12-13T00:13:36Z	small	mlm	t5-mlm	e2e	64	64	4g	1	3	ok	23.415	NA	NA	NA	2645	9003	3302476	300	3000	3	mlm statistics + effects (mlmOutputFile)
+2026-12-13T00:13:49Z	small	mlm	t6-mlm	e2e	64	64	4g	1	warmup	ok	5.551	NA	NA	NA	1108	9003	3305453	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:13:54Z	small	mlm	t6-mlm	e2e	64	64	4g	1	1	ok	5.405	NA	NA	NA	1124	9003	3305453	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:14:00Z	small	mlm	t6-mlm	e2e	64	64	4g	1	2	ok	5.652	NA	NA	NA	1229	9003	3305453	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:14:06Z	small	mlm	t6-mlm	e2e	64	64	4g	1	3	ok	6.154	NA	NA	NA	1049	9003	3305453	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:14:17Z	small	mlm	t6-mlm-add	e2e	64	64	4g	1	warmup	ok	4.324	NA	NA	NA	748	9003	1890924	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:14:21Z	small	mlm	t6-mlm-add	e2e	64	64	4g	1	1	ok	4.710	NA	NA	NA	720	9003	1890924	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:14:26Z	small	mlm	t6-mlm-add	e2e	64	64	4g	1	2	ok	4.283	NA	NA	NA	724	9003	1890924	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:14:30Z	small	mlm	t6-mlm-add	e2e	64	64	4g	1	3	ok	4.120	NA	NA	NA	751	9003	1890924	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:14:30Z	small	mlm	gcta-mlma	compute	64	64	4g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	300	3000	3	
+2026-12-13T00:14:45Z	small	mlm	gcta-mlma	e2e	64	64	4g	1	warmup	ok	15.060	NA	NA	NA	11	8994	494739	300	3000	3	mlma (one file per trait)
+2026-12-13T00:15:00Z	small	mlm	gcta-mlma	e2e	64	64	4g	1	1	ok	14.671	NA	NA	NA	11	8994	494739	300	3000	3	mlma (one file per trait)
+2026-12-13T00:15:16Z	small	mlm	gcta-mlma	e2e	64	64	4g	1	2	ok	15.863	NA	NA	NA	11	8994	494739	300	3000	3	mlma (one file per trait)
+2026-12-13T00:15:35Z	small	mlm	gcta-mlma	e2e	64	64	4g	1	3	ok	19.799	NA	NA	NA	11	8994	494739	300	3000	3	mlma (one file per trait)
+2026-12-13T00:16:03Z	small	mlm	t6-mlm-em-add	e2e	64	64	4g	1	warmup	ok	9.200	NA	NA	NA	2701	9003	1888778	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:16:11Z	small	mlm	t6-mlm-em-add	e2e	64	64	4g	1	1	ok	8.318	NA	NA	NA	2745	9003	1888778	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:16:20Z	small	mlm	t6-mlm-em-add	e2e	64	64	4g	1	2	ok	8.849	NA	NA	NA	2705	9003	1888778	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:16:29Z	small	mlm	t6-mlm-em-add	e2e	64	64	4g	1	3	ok	8.609	NA	NA	NA	2691	9003	1888778	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:16:29Z	small	mlm	gemma-lmm	compute	64	64	4g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	300	3000	3	
+2026-12-13T00:16:47Z	small	mlm	gemma-lmm	e2e	64	1	4g	1	warmup	ok	17.321	NA	NA	NA	229	8994	830179	300	3000	3	assoc.txt (one file per trait)
+2026-12-13T00:16:59Z	small	mlm	gemma-lmm	e2e	64	1	4g	1	1	ok	12.119	NA	NA	NA	229	8994	830178	300	3000	3	assoc.txt (one file per trait)
+2026-12-13T00:17:11Z	small	mlm	gemma-lmm	e2e	64	1	4g	1	2	ok	12.117	NA	NA	NA	229	8994	830179	300	3000	3	assoc.txt (one file per trait)
+2026-12-13T00:17:23Z	small	mlm	gemma-lmm	e2e	64	1	4g	1	3	ok	12.167	NA	NA	NA	229	8994	830177	300	3000	3	assoc.txt (one file per trait)
+2026-12-13T00:23:37Z	medium	glm	t5-glm	compute	64	1	16g	1	warmup	ok	88.182198465	NA	NA	NA	10716	299952	NA	1000	100000	3	in-memory TableReports
+2026-12-13T00:23:37Z	medium	glm	t5-glm	compute	64	1	16g	1	1	ok	87.311996359	NA	NA	NA	10716	299952	NA	1000	100000	3	in-memory TableReports
+2026-12-13T00:23:37Z	medium	glm	t5-glm	compute	64	1	16g	1	2	ok	86.824850865	NA	NA	NA	10716	299952	NA	1000	100000	3	in-memory TableReports
+2026-12-13T00:23:37Z	medium	glm	t5-glm	compute	64	1	16g	1	3	ok	86.771666481	NA	NA	NA	10716	299952	NA	1000	100000	3	in-memory TableReports
+2026-12-13T00:25:12Z	medium	glm	t5-glm	e2e	64	1	16g	1	warmup	ok	94.304	NA	NA	NA	10237	300000	104085997	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:26:46Z	medium	glm	t5-glm	e2e	64	1	16g	1	1	ok	94.359	NA	NA	NA	10239	300000	104085997	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:28:22Z	medium	glm	t5-glm	e2e	64	1	16g	1	2	ok	95.573	NA	NA	NA	10238	300000	104085997	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:29:56Z	medium	glm	t5-glm	e2e	64	1	16g	1	3	ok	94.422	NA	NA	NA	10233	300000	104085997	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:30:20Z	medium	glm	t6-glm	compute	64	64	16g	1	warmup	ok	5.475982	0.079759	5.396222	1.725621	11070	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:30:20Z	medium	glm	t6-glm	compute	64	64	16g	1	1	ok	2.488156	0.016930	2.471226	1.725621	11070	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:30:20Z	medium	glm	t6-glm	compute	64	64	16g	1	2	ok	2.716697	0.012807	2.703890	1.725621	11070	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:30:20Z	medium	glm	t6-glm	compute	64	64	16g	1	3	ok	2.669601	0.013920	2.655681	1.725621	11070	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:30:50Z	medium	glm	t6-glm	e2e	64	64	16g	1	warmup	ok	29.503	NA	NA	NA	10432	300000	104083411	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:31:19Z	medium	glm	t6-glm	e2e	64	64	16g	1	1	ok	28.748	NA	NA	NA	10408	300000	104083411	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:31:48Z	medium	glm	t6-glm	e2e	64	64	16g	1	2	ok	29.412	NA	NA	NA	10464	300000	104083411	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:32:16Z	medium	glm	t6-glm	e2e	64	64	16g	1	3	ok	27.280	NA	NA	NA	10418	300000	104083411	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:32:30Z	medium	glm	t6-glm-add	compute	64	64	16g	1	warmup	ok	3.588645	0.072912	3.515733	1.738772	10665	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:32:30Z	medium	glm	t6-glm-add	compute	64	64	16g	1	1	ok	1.553258	0.015086	1.538172	1.738772	10665	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:32:30Z	medium	glm	t6-glm-add	compute	64	64	16g	1	2	ok	1.333712	0.013798	1.319914	1.738772	10665	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:32:30Z	medium	glm	t6-glm-add	compute	64	64	16g	1	3	ok	1.511970	0.014703	1.497267	1.738772	10665	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T00:32:47Z	medium	glm	t6-glm-add	e2e	64	64	16g	1	warmup	ok	16.856	NA	NA	NA	9902	300000	50541024	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:33:04Z	medium	glm	t6-glm-add	e2e	64	64	16g	1	1	ok	16.635	NA	NA	NA	9981	300000	50541024	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:33:21Z	medium	glm	t6-glm-add	e2e	64	64	16g	1	2	ok	16.951	NA	NA	NA	8317	300000	50541024	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:33:38Z	medium	glm	t6-glm-add	e2e	64	64	16g	1	3	ok	16.464	NA	NA	NA	10457	300000	50541024	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T00:33:38Z	medium	glm	plink2-glm	compute	64	64	16g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	1000	100000	3	
+2026-12-13T00:33:38Z	medium	glm	plink2-glm	e2e	64	64	16g	1	warmup	ok	0.333	NA	NA	NA	69	299952	21495395	1000	100000	3	glm.linear (one file per trait)
+2026-12-13T00:33:38Z	medium	glm	plink2-glm	e2e	64	64	16g	1	1	ok	0.322	NA	NA	NA	69	299952	21495395	1000	100000	3	glm.linear (one file per trait)
+2026-12-13T00:33:39Z	medium	glm	plink2-glm	e2e	64	64	16g	1	2	ok	0.334	NA	NA	NA	67	299952	21495395	1000	100000	3	glm.linear (one file per trait)
+2026-12-13T00:33:39Z	medium	glm	plink2-glm	e2e	64	64	16g	1	3	ok	0.324	NA	NA	NA	66	299952	21495395	1000	100000	3	glm.linear (one file per trait)
+2026-12-13T00:34:22Z	medium	mlm	kinship	compute	64	64	16g	1	median	ok	6.702897	NA	NA	NA	2338	NA	NA	1000	100000	3	none
+2026-12-13T00:34:33Z	medium	mlm	kinship	e2e	64	64	16g	1	warmup	ok	11.058	NA	NA	NA	1355	NA	12369477	1000	100000	3	Centered IBS square matrix
+2026-12-13T00:34:44Z	medium	mlm	kinship	e2e	64	64	16g	1	1	ok	11.133	NA	NA	NA	1332	NA	12369477	1000	100000	3	Centered IBS square matrix
+2026-12-13T00:34:55Z	medium	mlm	kinship	e2e	64	64	16g	1	2	ok	10.813	NA	NA	NA	1352	NA	12369477	1000	100000	3	Centered IBS square matrix
+2026-12-13T00:35:06Z	medium	mlm	kinship	e2e	64	64	16g	1	3	ok	11.403	NA	NA	NA	1371	NA	12369477	1000	100000	3	Centered IBS square matrix
+2026-12-13T00:41:37Z	medium	mlm	t6-mlm	e2e	64	64	16g	1	warmup	ok	107.084	NA	NA	NA	10695	300003	114169564	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:43:18Z	medium	mlm	t6-mlm	e2e	64	64	16g	1	1	ok	101.546	NA	NA	NA	10662	300003	114169564	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:45:04Z	medium	mlm	t6-mlm	e2e	64	64	16g	1	2	ok	105.259	NA	NA	NA	10704	300003	114169564	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:46:51Z	medium	mlm	t6-mlm	e2e	64	64	16g	1	3	ok	107.267	NA	NA	NA	10739	300003	114169564	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:52:56Z	medium	mlm	t6-mlm-add	e2e	64	64	16g	1	warmup	ok	88.753	NA	NA	NA	10547	300003	64732371	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:54:24Z	medium	mlm	t6-mlm-add	e2e	64	64	16g	1	1	ok	87.773	NA	NA	NA	10570	300003	64732371	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:55:46Z	medium	mlm	t6-mlm-add	e2e	64	64	16g	1	2	ok	81.738	NA	NA	NA	10554	300003	64732371	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:57:17Z	medium	mlm	t6-mlm-add	e2e	64	64	16g	1	3	ok	91.025	NA	NA	NA	10536	300003	64732371	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-13T00:57:17Z	medium	mlm	gcta-mlma	compute	64	64	16g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	1000	100000	3	
+2026-12-13T01:16:03Z	medium	mlm	gcta-mlma	e2e	64	64	16g	1	warmup	exit-1	1125.245	NA	NA	NA	145	99984	5564227	1000	100000	3	mlma (one file per trait)
+2026-12-13T01:52:50Z	medium	mlm	t6-mlm-em-add	e2e	64	64	16g	1	warmup	ok	464.077	NA	NA	NA	10540	300003	64756524	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-13T02:00:40Z	medium	mlm	t6-mlm-em-add	e2e	64	64	16g	1	1	ok	470.064	NA	NA	NA	10572	300003	64756524	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-13T02:08:04Z	medium	mlm	t6-mlm-em-add	e2e	64	64	16g	1	2	ok	444.115	NA	NA	NA	10544	300003	64756524	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-13T02:15:50Z	medium	mlm	t6-mlm-em-add	e2e	64	64	16g	1	3	ok	465.293	NA	NA	NA	10543	300003	64756524	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-13T02:15:50Z	medium	mlm	gemma-lmm	compute	64	64	16g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	1000	100000	3	
+2026-12-13T02:31:11Z	medium	mlm	gemma-lmm	e2e	64	1	16g	1	warmup	ok	921.521	NA	NA	NA	510	299952	25464377	1000	100000	3	assoc.txt (one file per trait)
+2026-12-13T02:46:28Z	medium	mlm	gemma-lmm	e2e	64	1	16g	1	1	ok	916.988	NA	NA	NA	509	299952	25464379	1000	100000	3	assoc.txt (one file per trait)
+2026-12-13T03:01:44Z	medium	mlm	gemma-lmm	e2e	64	1	16g	1	2	ok	915.646	NA	NA	NA	509	299952	25464379	1000	100000	3	assoc.txt (one file per trait)
+2026-12-13T03:17:15Z	medium	mlm	gemma-lmm	e2e	64	1	16g	1	3	ok	930.807	NA	NA	NA	510	299952	25464379	1000	100000	3	assoc.txt (one file per trait)
+2026-12-13T04:17:05Z	large	glm	t5-glm	compute	64	1	32g	1	warmup	ok	882.223577098	NA	NA	NA	25879	2999607	NA	1000	1000000	3	in-memory TableReports
+2026-12-13T04:17:05Z	large	glm	t5-glm	compute	64	1	32g	1	1	ok	876.496263456	NA	NA	NA	25879	2999607	NA	1000	1000000	3	in-memory TableReports
+2026-12-13T04:17:05Z	large	glm	t5-glm	compute	64	1	32g	1	2	ok	862.652356925	NA	NA	NA	25879	2999607	NA	1000	1000000	3	in-memory TableReports
+2026-12-13T04:17:05Z	large	glm	t5-glm	compute	64	1	32g	1	3	ok	859.305067221	NA	NA	NA	25879	2999607	NA	1000	1000000	3	in-memory TableReports
+2026-12-13T04:32:29Z	large	glm	t5-glm	e2e	64	1	32g	1	warmup	ok	923.311	NA	NA	NA	22271	3000000	1065700074	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T04:47:56Z	large	glm	t5-glm	e2e	64	1	32g	1	1	ok	926.951	NA	NA	NA	22254	3000000	1065700074	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T05:03:21Z	large	glm	t5-glm	e2e	64	1	32g	1	2	ok	923.690	NA	NA	NA	22244	3000000	1065700074	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T05:18:55Z	large	glm	t5-glm	e2e	64	1	32g	1	3	ok	933.511	NA	NA	NA	22242	3000000	1065700074	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T05:22:08Z	large	glm	t6-glm	compute	64	64	32g	1	warmup	ok	31.354765	0.072203	31.282561	11.190128	31687	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-13T05:22:08Z	large	glm	t6-glm	compute	64	64	32g	1	1	ok	25.949134	0.016032	25.933101	11.190128	31687	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-13T05:22:08Z	large	glm	t6-glm	compute	64	64	32g	1	2	ok	25.564173	0.017818	25.546355	11.190128	31687	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-13T05:22:08Z	large	glm	t6-glm	compute	64	64	32g	1	3	ok	25.240019	0.013598	25.226421	11.190128	31687	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-13T05:25:45Z	large	glm	t6-glm	e2e	64	64	32g	1	warmup	ok	216.255	NA	NA	NA	21694	3000000	1065701549	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T05:29:30Z	large	glm	t6-glm	e2e	64	64	32g	1	1	ok	223.804	NA	NA	NA	21671	3000000	1065701549	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T05:33:18Z	large	glm	t6-glm	e2e	64	64	32g	1	2	ok	227.678	NA	NA	NA	21675	3000000	1065701549	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T05:36:58Z	large	glm	t6-glm	e2e	64	64	32g	1	3	ok	218.851	NA	NA	NA	21651	3000000	1065701549	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T05:38:46Z	large	glm	t6-glm-add	compute	64	64	32g	1	warmup	ok	17.408062	0.072517	17.335545	11.207973	24083	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-13T05:38:46Z	large	glm	t6-glm-add	compute	64	64	32g	1	1	ok	14.278476	0.015608	14.262868	11.207973	24083	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-13T05:38:46Z	large	glm	t6-glm-add	compute	64	64	32g	1	2	ok	14.609066	0.017095	14.591970	11.207973	24083	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-13T05:38:46Z	large	glm	t6-glm-add	compute	64	64	32g	1	3	ok	13.985984	0.012535	13.973448	11.207973	24083	3000000	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-13T05:41:03Z	large	glm	t6-glm-add	e2e	64	64	32g	1	warmup	ok	136.728	NA	NA	NA	21696	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T05:43:16Z	large	glm	t6-glm-add	e2e	64	64	32g	1	1	ok	132.287	NA	NA	NA	21748	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T05:45:29Z	large	glm	t6-glm-add	e2e	64	64	32g	1	2	ok	133.401	NA	NA	NA	21701	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T05:47:45Z	large	glm	t6-glm-add	e2e	64	64	32g	1	3	ok	135.239	NA	NA	NA	21696	3000000	512386160	1000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T05:47:45Z	large	glm	plink2-glm	compute	64	64	32g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	1000	1000000	3	
+2026-12-13T05:47:48Z	large	glm	plink2-glm	e2e	64	64	32g	1	warmup	ok	2.628	NA	NA	NA	131	2999607	221199493	1000	1000000	3	glm.linear (one file per trait)
+2026-12-13T05:47:51Z	large	glm	plink2-glm	e2e	64	64	32g	1	1	ok	2.572	NA	NA	NA	131	2999607	221199493	1000	1000000	3	glm.linear (one file per trait)
+2026-12-13T05:47:54Z	large	glm	plink2-glm	e2e	64	64	32g	1	2	ok	2.614	NA	NA	NA	131	2999607	221199493	1000	1000000	3	glm.linear (one file per trait)
+2026-12-13T05:47:57Z	large	glm	plink2-glm	e2e	64	64	32g	1	3	ok	2.727	NA	NA	NA	131	2999607	221199493	1000	1000000	3	glm.linear (one file per trait)
+2026-12-13T05:53:47Z	large	mlm	kinship	compute	64	64	32g	1	median	ok	62.999499	NA	NA	NA	21641	NA	NA	1000	1000000	3	none
+2026-12-13T05:55:04Z	large	mlm	kinship	e2e	64	64	32g	1	warmup	ok	77.674	NA	NA	NA	6925	NA	12380447	1000	1000000	3	Centered IBS square matrix
+2026-12-13T05:56:24Z	large	mlm	kinship	e2e	64	64	32g	1	1	ok	79.288	NA	NA	NA	6898	NA	12380447	1000	1000000	3	Centered IBS square matrix
+2026-12-13T05:57:40Z	large	mlm	kinship	e2e	64	64	32g	1	2	ok	76.405	NA	NA	NA	5792	NA	12380447	1000	1000000	3	Centered IBS square matrix
+2026-12-13T05:58:58Z	large	mlm	kinship	e2e	64	64	32g	1	3	ok	78.458	NA	NA	NA	6919	NA	12380447	1000	1000000	3	Centered IBS square matrix
+2026-12-13T06:46:54Z	large	mlm	t6-mlm	e2e	64	64	32g	1	warmup	ok	734.409	NA	NA	NA	22762	3000003	1166813374	1000	1000000	3	mlm statistics + effects (outputFile)
+2026-12-13T06:59:50Z	large	mlm	t6-mlm	e2e	64	64	32g	1	1	ok	774.895	NA	NA	NA	22287	3000003	1166813374	1000	1000000	3	mlm statistics + effects (outputFile)
+2026-12-13T07:11:30Z	large	mlm	t6-mlm	e2e	64	64	32g	1	2	ok	699.233	NA	NA	NA	22198	3000003	1166813374	1000	1000000	3	mlm statistics + effects (outputFile)
+2026-12-13T07:24:32Z	large	mlm	t6-mlm	e2e	64	64	32g	1	3	ok	780.897	NA	NA	NA	22536	3000003	1166813374	1000	1000000	3	mlm statistics + effects (outputFile)
+2026-12-13T08:08:48Z	large	mlm	t6-mlm-add	e2e	64	64	32g	1	warmup	ok	649.170	NA	NA	NA	22099	3000003	659943469	1000	1000000	3	mlm statistics + effects (outputFile)
+2026-12-13T08:19:19Z	large	mlm	t6-mlm-add	e2e	64	64	32g	1	1	ok	630.267	NA	NA	NA	22296	3000003	659943469	1000	1000000	3	mlm statistics + effects (outputFile)
+2026-12-13T08:30:38Z	large	mlm	t6-mlm-add	e2e	64	64	32g	1	2	ok	678.385	NA	NA	NA	22253	3000003	659943469	1000	1000000	3	mlm statistics + effects (outputFile)
+2026-12-13T08:41:03Z	large	mlm	t6-mlm-add	e2e	64	64	32g	1	3	ok	624.108	NA	NA	NA	22127	3000003	659943469	1000	1000000	3	mlm statistics + effects (outputFile)
+2026-12-13T08:41:03Z	large	mlm	gcta-mlma	compute	64	64	32g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	1000	1000000	3	
+2026-12-13T08:41:49Z	large	mlm	gcta-mlma	e2e	64	64	32g	1	warmup	exit-1	46.671	NA	NA	NA	846	0	7458	1000	1000000	3	mlma (one file per trait)
+2026-12-13T08:56:37Z	cohort3k	fast-association	t5-fast	compute	64	64 testers + reader + writer	96g	1	warmup	ok	139.846150652	NA	NA	NA	43401	2999904	NA	3000	1000000	3	in-memory TableReport
+2026-12-13T08:56:37Z	cohort3k	fast-association	t5-fast	compute	64	64 testers + reader + writer	96g	1	1	ok	110.715266331	NA	NA	NA	43401	2999904	NA	3000	1000000	3	in-memory TableReport
+2026-12-13T08:56:37Z	cohort3k	fast-association	t5-fast	compute	64	64 testers + reader + writer	96g	1	2	ok	118.843653146	NA	NA	NA	43401	2999904	NA	3000	1000000	3	in-memory TableReport
+2026-12-13T08:56:37Z	cohort3k	fast-association	t5-fast	compute	64	64 testers + reader + writer	96g	1	3	ok	114.22282462	NA	NA	NA	43401	2999904	NA	3000	1000000	3	in-memory TableReport
+2026-12-13T09:00:22Z	cohort3k	fast-association	t5-fast	e2e	64	64 testers + reader + writer	96g	1	warmup	ok	225.231	NA	NA	NA	32494	2999904	190524827	3000	1000000	3	fast association (writeToFile)
+2026-12-13T09:04:06Z	cohort3k	fast-association	t5-fast	e2e	64	64 testers + reader + writer	96g	1	1	ok	223.365	NA	NA	NA	34845	2999904	190524827	3000	1000000	3	fast association (writeToFile)
+2026-12-13T09:07:52Z	cohort3k	fast-association	t5-fast	e2e	64	64 testers + reader + writer	96g	1	2	ok	226.131	NA	NA	NA	38935	2999904	190524827	3000	1000000	3	fast association (writeToFile)
+2026-12-13T09:11:38Z	cohort3k	fast-association	t5-fast	e2e	64	64 testers + reader + writer	96g	1	3	ok	225.550	NA	NA	NA	25545	2999904	190524827	3000	1000000	3	fast association (writeToFile)
+2026-12-13T09:13:17Z	cohort3k	fast-association	t6-fast	compute	64	64	96g	1	warmup	ok	19.738833	0.082079	19.656754	30.638024	11592	2999904	NA	3000	1000000	3	in-memory AssociationTable
+2026-12-13T09:13:17Z	cohort3k	fast-association	t6-fast	compute	64	64	96g	1	1	ok	16.309299	0.035208	16.274090	30.638024	11592	2999904	NA	3000	1000000	3	in-memory AssociationTable
+2026-12-13T09:13:17Z	cohort3k	fast-association	t6-fast	compute	64	64	96g	1	2	ok	15.312433	0.033130	15.279303	30.638024	11592	2999904	NA	3000	1000000	3	in-memory AssociationTable
+2026-12-13T09:13:17Z	cohort3k	fast-association	t6-fast	compute	64	64	96g	1	3	ok	16.111347	0.025012	16.086335	30.638024	11592	2999904	NA	3000	1000000	3	in-memory AssociationTable
+2026-12-13T09:14:38Z	cohort3k	fast-association	t6-fast	e2e	64	64	96g	1	warmup	ok	81.132	NA	NA	NA	13259	2999904	190524527	3000	1000000	3	fast association (writeToFile)
+2026-12-13T09:16:00Z	cohort3k	fast-association	t6-fast	e2e	64	64	96g	1	1	ok	80.974	NA	NA	NA	13677	2999904	190524527	3000	1000000	3	fast association (writeToFile)
+2026-12-13T09:17:23Z	cohort3k	fast-association	t6-fast	e2e	64	64	96g	1	2	ok	83.301	NA	NA	NA	9263	2999904	190524527	3000	1000000	3	fast association (writeToFile)
+2026-12-13T09:18:44Z	cohort3k	fast-association	t6-fast	e2e	64	64	96g	1	3	ok	80.422	NA	NA	NA	13327	2999904	190524527	3000	1000000	3	fast association (writeToFile)
+2026-12-13T09:21:49Z	cohort3k	fast-association	t6-glm-add	compute	64	64	96g	1	warmup	ok	34.375649	0.100053	34.275595	30.777072	65527	3000000	NA	3000	1000000	3	in-memory AssociationTable
+2026-12-13T09:21:49Z	cohort3k	fast-association	t6-glm-add	compute	64	64	96g	1	1	ok	27.895416	0.035421	27.859995	30.777072	65527	3000000	NA	3000	1000000	3	in-memory AssociationTable
+2026-12-13T09:21:49Z	cohort3k	fast-association	t6-glm-add	compute	64	64	96g	1	2	ok	27.905745	0.027162	27.878582	30.777072	65527	3000000	NA	3000	1000000	3	in-memory AssociationTable
+2026-12-13T09:21:49Z	cohort3k	fast-association	t6-glm-add	compute	64	64	96g	1	3	ok	27.198934	0.025939	27.172995	30.777072	65527	3000000	NA	3000	1000000	3	in-memory AssociationTable
+2026-12-13T09:24:42Z	cohort3k	fast-association	t6-glm-add	e2e	64	64	96g	1	warmup	ok	172.117	NA	NA	NA	63208	3000000	518138252	3000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T09:27:34Z	cohort3k	fast-association	t6-glm-add	e2e	64	64	96g	1	1	ok	172.066	NA	NA	NA	63205	3000000	518138252	3000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T09:30:30Z	cohort3k	fast-association	t6-glm-add	e2e	64	64	96g	1	2	ok	174.829	NA	NA	NA	63207	3000000	518138252	3000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T09:33:25Z	cohort3k	fast-association	t6-glm-add	e2e	64	64	96g	1	3	ok	174.051	NA	NA	NA	63241	3000000	518138252	3000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T09:51:21Z	wide	fast-association	t5-fast	compute	64	64 testers + reader + writer	128g	1	warmup	ok	249.088176248	NA	NA	NA	81391	2999955	NA	5000	1000000	3	in-memory TableReport
+2026-12-13T09:51:21Z	wide	fast-association	t5-fast	compute	64	64 testers + reader + writer	128g	1	1	ok	182.56922355	NA	NA	NA	81391	2999955	NA	5000	1000000	3	in-memory TableReport
+2026-12-13T09:51:21Z	wide	fast-association	t5-fast	compute	64	64 testers + reader + writer	128g	1	2	ok	212.222561836	NA	NA	NA	81391	2999955	NA	5000	1000000	3	in-memory TableReport
+2026-12-13T09:51:21Z	wide	fast-association	t5-fast	compute	64	64 testers + reader + writer	128g	1	3	ok	212.177093711	NA	NA	NA	81391	2999955	NA	5000	1000000	3	in-memory TableReport
+2026-12-13T09:57:50Z	wide	fast-association	t5-fast	e2e	64	64 testers + reader + writer	128g	1	warmup	ok	388.629	NA	NA	NA	46513	2999955	190542303	5000	1000000	3	fast association (writeToFile)
+2026-12-13T10:04:24Z	wide	fast-association	t5-fast	e2e	64	64 testers + reader + writer	128g	1	1	ok	393.593	NA	NA	NA	39345	2999955	190542303	5000	1000000	3	fast association (writeToFile)
+2026-12-13T10:10:38Z	wide	fast-association	t5-fast	e2e	64	64 testers + reader + writer	128g	1	2	ok	373.781	NA	NA	NA	47866	2999955	190542303	5000	1000000	3	fast association (writeToFile)
+2026-12-13T16:10:38Z	wide	fast-association	t5-fast	e2e	64	64 testers + reader + writer	128g	1	3	timeout	21600.039	NA	NA	NA	NA	88039	5447680	5000	1000000	3	fast association (writeToFile)
+2026-12-13T16:13:07Z	wide	fast-association	t6-fast	compute	64	64	128g	1	warmup	ok	25.791956	0.108026	25.683930	50.316324	26641	2999955	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-13T16:13:07Z	wide	fast-association	t6-fast	compute	64	64	128g	1	1	ok	24.561325	0.062763	24.498562	50.316324	26641	2999955	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-13T16:13:07Z	wide	fast-association	t6-fast	compute	64	64	128g	1	2	ok	23.625125	0.037902	23.587223	50.316324	26641	2999955	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-13T16:13:07Z	wide	fast-association	t6-fast	compute	64	64	128g	1	3	ok	22.171448	0.029707	22.141741	50.316324	26641	2999955	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-13T16:14:57Z	wide	fast-association	t6-fast	e2e	64	64	128g	1	warmup	ok	109.939	NA	NA	NA	13639	2999955	190541615	5000	1000000	3	fast association (writeToFile)
+2026-12-13T16:16:52Z	wide	fast-association	t6-fast	e2e	64	64	128g	1	1	ok	114.567	NA	NA	NA	13641	2999955	190541615	5000	1000000	3	fast association (writeToFile)
+2026-12-13T16:18:43Z	wide	fast-association	t6-fast	e2e	64	64	128g	1	2	ok	111.196	NA	NA	NA	13647	2999955	190541615	5000	1000000	3	fast association (writeToFile)
+2026-12-13T16:20:34Z	wide	fast-association	t6-fast	e2e	64	64	128g	1	3	ok	110.761	NA	NA	NA	13680	2999955	190541615	5000	1000000	3	fast association (writeToFile)
+2026-12-13T16:24:49Z	wide	fast-association	t6-glm-add	compute	64	64	128g	1	warmup	ok	48.728316	0.139997	48.588319	50.616554	87609	3000000	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-13T16:24:49Z	wide	fast-association	t6-glm-add	compute	64	64	128g	1	1	ok	40.076664	0.055265	40.021399	50.616554	87609	3000000	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-13T16:24:49Z	wide	fast-association	t6-glm-add	compute	64	64	128g	1	2	ok	38.139946	0.036697	38.103249	50.616554	87609	3000000	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-13T16:24:49Z	wide	fast-association	t6-glm-add	compute	64	64	128g	1	3	ok	39.278648	0.031205	39.247443	50.616554	87609	3000000	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-13T16:28:12Z	wide	fast-association	t6-glm-add	e2e	64	64	128g	1	warmup	ok	202.049	NA	NA	NA	85823	3000000	518381179	5000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T16:31:36Z	wide	fast-association	t6-glm-add	e2e	64	64	128g	1	1	ok	204.063	NA	NA	NA	85838	3000000	518381179	5000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T16:35:01Z	wide	fast-association	t6-glm-add	e2e	64	64	128g	1	2	ok	204.215	NA	NA	NA	85839	3000000	518381179	5000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T16:38:30Z	wide	fast-association	t6-glm-add	e2e	64	64	128g	1	3	ok	208.015	NA	NA	NA	85834	3000000	518381179	5000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T22:41:02Z	cohort10k	fast-association	t5-fast	compute	64	64 testers + reader + writer	192g	1	all	timeout	21600.018	NA	NA	NA	NA	NA	NA	10000	1000000	3	in-memory TableReport
+2026-12-13T22:53:29Z	cohort10k	fast-association	t5-fast	e2e	64	64 testers + reader + writer	192g	1	warmup	ok	746.820	NA	NA	NA	79026	2999976	190591943	10000	1000000	3	fast association (writeToFile)
+2026-12-13T23:48:44Z	tutorial	glm	t5-glm	e2e	64	1	4g	1	warmup	ok	2.884	NA	NA	NA	359	9279	3013320	281	3093	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T23:48:47Z	tutorial	glm	t5-glm	e2e	64	1	4g	1	1	ok	2.748	NA	NA	NA	354	9279	3013320	281	3093	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T23:48:50Z	tutorial	glm	t5-glm	e2e	64	1	4g	1	2	ok	2.786	NA	NA	NA	358	9279	3013320	281	3093	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T23:48:53Z	tutorial	glm	t5-glm	e2e	64	1	4g	1	3	ok	2.770	NA	NA	NA	359	9279	3013320	281	3093	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-13T23:49:21Z	tutorial	mlm	t5-mlm	e2e	64	64	4g	1	warmup	ok	28.144	NA	NA	NA	2642	9282	2990593	281	3093	3	mlm statistics + effects (mlmOutputFile)
+2026-12-13T23:49:50Z	tutorial	mlm	t5-mlm	e2e	64	64	4g	1	1	ok	28.843	NA	NA	NA	2654	9282	2990593	281	3093	3	mlm statistics + effects (mlmOutputFile)
+2026-12-13T23:50:18Z	tutorial	mlm	t5-mlm	e2e	64	64	4g	1	2	ok	27.928	NA	NA	NA	2647	9282	2990593	281	3093	3	mlm statistics + effects (mlmOutputFile)
+2026-12-13T23:50:47Z	tutorial	mlm	t5-mlm	e2e	64	64	4g	1	3	ok	29.184	NA	NA	NA	2649	9282	2990593	281	3093	3	mlm statistics + effects (mlmOutputFile)
+2026-12-13T23:51:01Z	tutorial	mlm	t6-mlm	compute	64	64	4g	1	warmup	ok	3.370317	1.002850	2.367466	0.495647	2250	9282	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T23:51:01Z	tutorial	mlm	t6-mlm	compute	64	64	4g	1	1	ok	0.644692	0.312833	0.331859	0.495647	2250	9282	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T23:51:01Z	tutorial	mlm	t6-mlm	compute	64	64	4g	1	2	ok	0.463283	0.270431	0.192851	0.495647	2250	9282	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T23:51:01Z	tutorial	mlm	t6-mlm	compute	64	64	4g	1	3	ok	0.482994	0.261679	0.221315	0.495647	2250	9282	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T23:51:07Z	tutorial	mlm	t6-mlm-add	compute	64	64	4g	1	warmup	ok	3.089562	1.033724	2.055838	0.486826	2081	9279	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T23:51:07Z	tutorial	mlm	t6-mlm-add	compute	64	64	4g	1	1	ok	0.552612	0.289967	0.262644	0.486826	2081	9279	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T23:51:07Z	tutorial	mlm	t6-mlm-add	compute	64	64	4g	1	2	ok	0.473806	0.277639	0.196167	0.486826	2081	9279	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T23:51:07Z	tutorial	mlm	t6-mlm-add	compute	64	64	4g	1	3	ok	0.474206	0.269937	0.204269	0.486826	2081	9279	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T23:51:48Z	tutorial	mlm	t6-mlm-em-add	compute	64	64	4g	1	warmup	ok	11.906587	0.800407	11.106180	0.476926	3033	9279	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T23:51:48Z	tutorial	mlm	t6-mlm-em-add	compute	64	64	4g	1	1	ok	9.216845	0.266122	8.950723	0.476926	3033	9279	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T23:51:48Z	tutorial	mlm	t6-mlm-em-add	compute	64	64	4g	1	2	ok	9.040901	0.261862	8.779038	0.476926	3033	9279	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T23:51:48Z	tutorial	mlm	t6-mlm-em-add	compute	64	64	4g	1	3	ok	9.178691	0.255677	8.923014	0.476926	3033	9279	NA	281	3093	3	in-memory AssociationTable
+2026-12-13T23:51:54Z	small	mlm	t6-mlm	compute	64	64	4g	1	warmup	ok	3.352985	1.237596	2.115388	0.432537	1362	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T23:51:54Z	small	mlm	t6-mlm	compute	64	64	4g	1	1	ok	0.711588	0.440436	0.271151	0.432537	1362	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T23:51:54Z	small	mlm	t6-mlm	compute	64	64	4g	1	2	ok	0.624859	0.429219	0.195639	0.432537	1362	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T23:51:54Z	small	mlm	t6-mlm	compute	64	64	4g	1	3	ok	0.644302	0.418157	0.226144	0.432537	1362	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T23:52:01Z	small	mlm	t6-mlm-add	compute	64	64	4g	1	warmup	ok	2.708242	1.169411	1.538830	0.449456	1339	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T23:52:01Z	small	mlm	t6-mlm-add	compute	64	64	4g	1	1	ok	0.682639	0.512439	0.170200	0.449456	1339	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T23:52:01Z	small	mlm	t6-mlm-add	compute	64	64	4g	1	2	ok	0.583720	0.426938	0.156781	0.449456	1339	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T23:52:01Z	small	mlm	t6-mlm-add	compute	64	64	4g	1	3	ok	0.596484	0.407473	0.189011	0.449456	1339	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T23:52:18Z	small	mlm	t6-mlm-em-add	compute	64	64	4g	1	warmup	ok	5.639662	1.175533	4.464129	0.440737	2702	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T23:52:18Z	small	mlm	t6-mlm-em-add	compute	64	64	4g	1	1	ok	3.453640	0.439577	3.014062	0.440737	2702	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T23:52:18Z	small	mlm	t6-mlm-em-add	compute	64	64	4g	1	2	ok	3.309917	0.424693	2.885223	0.440737	2702	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T23:52:18Z	small	mlm	t6-mlm-em-add	compute	64	64	4g	1	3	ok	3.434392	0.420956	3.013436	0.440737	2702	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-13T23:57:04Z	medium	mlm	t6-mlm	compute	64	64	16g	1	warmup	ok	76.523528	14.390505	62.133023	2.538243	11959	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T23:57:04Z	medium	mlm	t6-mlm	compute	64	64	16g	1	1	ok	59.687900	16.418705	43.269194	2.538243	11959	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T23:57:04Z	medium	mlm	t6-mlm	compute	64	64	16g	1	2	ok	66.090554	15.064125	51.026428	2.538243	11959	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-13T23:57:04Z	medium	mlm	t6-mlm	compute	64	64	16g	1	3	ok	72.811466	15.789068	57.022398	2.538243	11959	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-14T00:01:48Z	medium	mlm	t6-mlm-add	compute	64	64	16g	1	warmup	ok	73.884624	14.645726	59.238897	2.559262	10891	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-14T00:01:48Z	medium	mlm	t6-mlm-add	compute	64	64	16g	1	1	ok	70.794902	14.863700	55.931202	2.559262	10891	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-14T00:01:48Z	medium	mlm	t6-mlm-add	compute	64	64	16g	1	2	ok	67.631029	13.778237	53.852791	2.559262	10891	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-14T00:01:48Z	medium	mlm	t6-mlm-add	compute	64	64	16g	1	3	ok	65.402572	14.721367	50.681204	2.559262	10891	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-14T00:30:46Z	medium	mlm	t6-mlm-em-add	compute	64	64	16g	1	warmup	ok	446.581914	17.127990	429.453923	3.476763	10950	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-14T00:30:46Z	medium	mlm	t6-mlm-em-add	compute	64	64	16g	1	1	ok	421.443139	17.285509	404.157630	3.476763	10950	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-14T00:30:46Z	medium	mlm	t6-mlm-em-add	compute	64	64	16g	1	2	ok	438.388353	13.695448	424.692905	3.476763	10950	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-14T00:30:46Z	medium	mlm	t6-mlm-em-add	compute	64	64	16g	1	3	ok	423.387414	18.149924	405.237489	3.476763	10950	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-14T01:10:29Z	large	mlm	t6-mlm	compute	64	64	32g	1	warmup	ok	578.273671	16.982505	561.291165	16.361379	32713	3000003	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-14T01:10:29Z	large	mlm	t6-mlm	compute	64	64	32g	1	1	ok	578.763488	16.108586	562.654901	16.361379	32713	3000003	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-14T01:10:29Z	large	mlm	t6-mlm	compute	64	64	32g	1	2	ok	565.718991	17.013601	548.705389	16.361379	32713	3000003	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-14T01:10:29Z	large	mlm	t6-mlm	compute	64	64	32g	1	3	ok	559.988046	15.055988	544.932058	16.361379	32713	3000003	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-14T01:45:47Z	large	mlm	t6-mlm-add	compute	64	64	32g	1	warmup	ok	506.069542	17.721339	488.348203	12.272606	25883	3000003	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-14T01:45:47Z	large	mlm	t6-mlm-add	compute	64	64	32g	1	1	ok	532.107507	18.042614	514.064892	12.272606	25883	3000003	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-14T01:45:47Z	large	mlm	t6-mlm-add	compute	64	64	32g	1	2	ok	522.742574	15.932809	506.809764	12.272606	25883	3000003	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-14T01:45:47Z	large	mlm	t6-mlm-add	compute	64	64	32g	1	3	ok	514.424114	15.722775	498.701339	12.272606	25883	3000003	NA	1000	1000000	3	in-memory AssociationTable
+2026-12-14T01:50:38Z	cohort10k	fast-association	t6-fast	compute	64	64	192g	1	warmup	ok	47.568457	0.164332	47.404125	99.060059	54689	2999976	NA	10000	1000000	3	in-memory AssociationTable
+2026-12-14T01:50:38Z	cohort10k	fast-association	t6-fast	compute	64	64	192g	1	1	ok	43.018984	0.107318	42.911665	99.060059	54689	2999976	NA	10000	1000000	3	in-memory AssociationTable
+2026-12-14T01:50:38Z	cohort10k	fast-association	t6-fast	compute	64	64	192g	1	2	ok	41.823360	0.053700	41.769659	99.060059	54689	2999976	NA	10000	1000000	3	in-memory AssociationTable
+2026-12-14T01:50:38Z	cohort10k	fast-association	t6-fast	compute	64	64	192g	1	3	ok	46.511653	0.037187	46.474466	99.060059	54689	2999976	NA	10000	1000000	3	in-memory AssociationTable
+2026-12-14T01:54:22Z	cohort10k	fast-association	t6-fast	e2e	64	64	192g	1	warmup	ok	224.310	NA	NA	NA	24749	2999976	190593543	10000	1000000	3	fast association (writeToFile)
+2026-12-14T01:58:02Z	cohort10k	fast-association	t6-fast	e2e	64	64	192g	1	1	ok	219.635	NA	NA	NA	24700	2999976	190593543	10000	1000000	3	fast association (writeToFile)
+2026-12-14T02:01:45Z	cohort10k	fast-association	t6-fast	e2e	64	64	192g	1	2	ok	222.534	NA	NA	NA	24701	2999976	190593543	10000	1000000	3	fast association (writeToFile)
+2026-12-14T02:05:29Z	cohort10k	fast-association	t6-fast	e2e	64	64	192g	1	3	ok	223.673	NA	NA	NA	24813	2999976	190593543	10000	1000000	3	fast association (writeToFile)
+2026-12-14T02:13:15Z	cohort10k	fast-association	t6-glm-add	compute	64	64	192g	1	warmup	ok	84.580130	0.203258	84.376872	141.193532	134776	3000000	NA	10000	1000000	3	in-memory AssociationTable
+2026-12-14T02:13:15Z	cohort10k	fast-association	t6-glm-add	compute	64	64	192g	1	1	ok	68.696499	0.071875	68.624624	141.193532	134776	3000000	NA	10000	1000000	3	in-memory AssociationTable
+2026-12-14T02:13:15Z	cohort10k	fast-association	t6-glm-add	compute	64	64	192g	1	2	ok	67.151303	0.041896	67.109407	141.193532	134776	3000000	NA	10000	1000000	3	in-memory AssociationTable
+2026-12-14T02:13:15Z	cohort10k	fast-association	t6-glm-add	compute	64	64	192g	1	3	ok	67.346969	0.033811	67.313157	141.193532	134776	3000000	NA	10000	1000000	3	in-memory AssociationTable
+2026-12-14T02:18:53Z	cohort10k	fast-association	t6-glm-add	e2e	64	64	192g	1	warmup	ok	337.835	NA	NA	NA	131433	3000000	517813901	10000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-14T02:24:15Z	cohort10k	fast-association	t6-glm-add	e2e	64	64	192g	1	1	ok	321.872	NA	NA	NA	131459	3000000	517813901	10000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-14T02:29:31Z	cohort10k	fast-association	t6-glm-add	e2e	64	64	192g	1	2	ok	315.079	NA	NA	NA	131444	3000000	517813901	10000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-14T02:35:03Z	cohort10k	fast-association	t6-glm-add	e2e	64	64	192g	1	3	ok	331.178	NA	NA	NA	131449	3000000	517813901	10000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-14T02:40:54Z	traits1m	fast-association	t5-fast	compute	64	64 testers + reader + writer	64g	1e-5	1	ok	327.262411455	NA	NA	NA	7216	36343	NA	1000	1000000	2000	in-memory TableReport
+2026-12-14T02:47:17Z	traits1m	fast-association	t5-fast	e2e	64	64 testers + reader + writer	64g	1e-5	1	ok	383.002	NA	NA	NA	21643	36343	2446072	1000	1000000	2000	fast association (writeToFile)
+2026-12-14T03:13:42Z	traits1m	fast-association	t6-fast	compute	64	64	64g	1e-5	warmup	ok	755.410623	0.314090	755.096533	13.987581	5590	36343	NA	1000	1000000	2000	in-memory AssociationTable
+2026-12-14T03:13:42Z	traits1m	fast-association	t6-fast	compute	64	64	64g	1e-5	1	ok	814.751344	0.310351	814.440993	13.987581	5590	36343	NA	1000	1000000	2000	in-memory AssociationTable
+2026-12-14T03:25:17Z	traits1m	fast-association	t6-fast	e2e	64	64	64g	1e-5	1	ok	695.368	NA	NA	NA	5538	36343	2446398	1000	1000000	2000	fast association (writeToFile)
+2026-12-14T03:39:30Z	wide	glm	t6-glm	compute	64	64	128g	1	warmup	ok	88.995966	0.147743	88.848222	52.792065	96022	3000000	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-14T03:39:30Z	wide	glm	t6-glm	compute	64	64	128g	1	1	ok	75.559801	0.052137	75.507664	52.792065	96022	3000000	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-14T03:39:30Z	wide	glm	t6-glm	compute	64	64	128g	1	2	ok	73.210440	0.036162	73.174278	52.792065	96022	3000000	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-14T03:39:30Z	wide	glm	t6-glm	compute	64	64	128g	1	3	ok	73.802358	0.037700	73.764658	52.792065	96022	3000000	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-14T03:44:44Z	wide	glm	t6-glm	e2e	64	64	128g	1	warmup	ok	313.710	NA	NA	NA	85434	3000000	1082570272	5000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-14T03:50:00Z	wide	glm	t6-glm	e2e	64	64	128g	1	1	ok	315.058	NA	NA	NA	85412	3000000	1082570272	5000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-14T03:55:17Z	wide	glm	t6-glm	e2e	64	64	128g	1	2	ok	316.386	NA	NA	NA	85434	3000000	1082570272	5000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-14T04:00:42Z	wide	glm	t6-glm	e2e	64	64	128g	1	3	ok	323.342	NA	NA	NA	85418	3000000	1082570272	5000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-14T04:04:54Z	wide	glm	t6-glm-add	compute	64	64	128g	1	warmup	ok	46.058157	0.134053	45.924104	51.977648	87888	3000000	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-14T04:04:54Z	wide	glm	t6-glm-add	compute	64	64	128g	1	1	ok	39.659423	0.053809	39.605613	51.977648	87888	3000000	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-14T04:04:54Z	wide	glm	t6-glm-add	compute	64	64	128g	1	2	ok	37.210016	0.041917	37.168098	51.977648	87888	3000000	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-14T04:04:54Z	wide	glm	t6-glm-add	compute	64	64	128g	1	3	ok	38.767713	0.026276	38.741436	51.977648	87888	3000000	NA	5000	1000000	3	in-memory AssociationTable
+2026-12-14T04:08:22Z	wide	glm	t6-glm-add	e2e	64	64	128g	1	warmup	ok	207.967	NA	NA	NA	85851	3000000	518381179	5000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-14T04:11:52Z	wide	glm	t6-glm-add	e2e	64	64	128g	1	1	ok	209.208	NA	NA	NA	85845	3000000	518381179	5000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-14T04:15:17Z	wide	glm	t6-glm-add	e2e	64	64	128g	1	2	ok	204.213	NA	NA	NA	85816	3000000	518381179	5000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-14T04:18:46Z	wide	glm	t6-glm-add	e2e	64	64	128g	1	3	ok	208.648	NA	NA	NA	85830	3000000	518381179	5000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-14T04:18:46Z	wide	glm	plink2-glm	compute	64	64	128g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	5000	1000000	3	
+2026-12-14T04:18:49Z	wide	glm	plink2-glm	e2e	64	64	128g	1	warmup	ok	3.086	NA	NA	NA	196	2999955	223584169	5000	1000000	3	glm.linear (one file per trait)
+2026-12-14T04:18:53Z	wide	glm	plink2-glm	e2e	64	64	128g	1	1	ok	3.162	NA	NA	NA	190	2999955	223584169	5000	1000000	3	glm.linear (one file per trait)
+2026-12-14T04:18:56Z	wide	glm	plink2-glm	e2e	64	64	128g	1	2	ok	3.063	NA	NA	NA	192	2999955	223584169	5000	1000000	3	glm.linear (one file per trait)
+2026-12-14T04:18:59Z	wide	glm	plink2-glm	e2e	64	64	128g	1	3	ok	3.061	NA	NA	NA	190	2999955	223584169	5000	1000000	3	glm.linear (one file per trait)
+2026-12-14T05:14:16Z	wide	mlm	kinship	e2e	64	64	128g	1	1	ok	1653.591	NA	NA	NA	85092	NA	309248922	5000	1000000	3	Centered IBS square matrix
+2026-12-14T11:14:17Z	wide	mlm	t6-mlm-add	e2e	64	64	128g	1	1	timeout	21600.022	NA	NA	NA	NA	2000003	439227206	5000	1000000	3	mlm statistics + effects (outputFile)
+2026-12-14T11:23:11Z	traits100k	fast-association	t5-fast	compute	1	1 testers + reader + writer	32g	1e-5	1	ok	481.767183542	NA	NA	NA	3838	18133	NA	1000	100000	2000	in-memory TableReport
+2026-12-14T11:27:17Z	traits100k	fast-association	t5-fast	compute	2	2 testers + reader + writer	32g	1e-5	1	ok	238.140185267	NA	NA	NA	2489	18133	NA	1000	100000	2000	in-memory TableReport
+2026-12-14T11:29:46Z	traits100k	fast-association	t5-fast	compute	4	4 testers + reader + writer	32g	1e-5	1	ok	141.7530986	NA	NA	NA	2509	18133	NA	1000	100000	2000	in-memory TableReport
+2026-12-14T11:31:42Z	traits100k	fast-association	t5-fast	compute	8	8 testers + reader + writer	32g	1e-5	1	ok	109.42657283	NA	NA	NA	2529	18133	NA	1000	100000	2000	in-memory TableReport
+2026-12-14T11:33:11Z	traits100k	fast-association	t5-fast	compute	16	16 testers + reader + writer	32g	1e-5	1	ok	82.734432535	NA	NA	NA	2544	18133	NA	1000	100000	2000	in-memory TableReport
+2026-12-14T11:34:17Z	traits100k	fast-association	t5-fast	compute	32	32 testers + reader + writer	32g	1e-5	1	ok	60.621547283	NA	NA	NA	2547	18133	NA	1000	100000	2000	in-memory TableReport
+2026-12-14T11:47:36Z	traits100k	fast-association	t6-fast	compute	1	1	32g	1e-5	warmup	ok	400.677343	0.894794	399.782549	9.867589	2961	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-14T11:47:36Z	traits100k	fast-association	t6-fast	compute	1	1	32g	1e-5	1	ok	386.562619	0.273545	386.289073	9.867589	2961	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-14T11:54:50Z	traits100k	fast-association	t6-fast	compute	2	2	32g	1e-5	warmup	ok	209.371862	0.295007	209.076855	5.055998	2179	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-14T11:54:50Z	traits100k	fast-association	t6-fast	compute	2	2	32g	1e-5	1	ok	218.591916	0.265143	218.326773	5.055998	2179	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-14T11:59:05Z	traits100k	fast-association	t6-fast	compute	4	4	32g	1e-5	warmup	ok	124.968564	0.364115	124.604448	5.035209	2195	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-14T11:59:05Z	traits100k	fast-association	t6-fast	compute	4	4	32g	1e-5	1	ok	123.785003	0.135392	123.649611	5.035209	2195	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-14T12:03:25Z	traits100k	fast-association	t6-fast	compute	8	8	32g	1e-5	warmup	ok	125.999382	0.363248	125.636134	5.546416	2195	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-14T12:03:25Z	traits100k	fast-association	t6-fast	compute	8	8	32g	1e-5	1	ok	128.153016	0.219586	127.933430	5.546416	2195	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-14T12:08:16Z	traits100k	fast-association	t6-fast	compute	16	16	32g	1e-5	warmup	ok	163.342565	0.410526	162.932038	4.138119	2217	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-14T12:08:16Z	traits100k	fast-association	t6-fast	compute	16	16	32g	1e-5	1	ok	122.622319	0.132922	122.489396	4.138119	2217	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-14T12:13:01Z	traits100k	fast-association	t6-fast	compute	32	32	32g	1e-5	warmup	ok	137.508722	0.388856	137.119866	4.058272	2238	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-14T12:13:01Z	traits100k	fast-association	t6-fast	compute	32	32	32g	1e-5	1	ok	142.013753	0.120993	141.892759	4.058272	2238	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-14T12:27:56Z	cohort25k	fast-association	t6-fast	compute	64	64	384g	1	warmup	ok	111.598734	0.273104	111.325630	294.263147	94105	3000000	NA	25000	1000000	3	in-memory AssociationTable
+2026-12-14T12:27:56Z	cohort25k	fast-association	t6-fast	compute	64	64	384g	1	1	ok	109.637904	0.190907	109.446997	294.263147	94105	3000000	NA	25000	1000000	3	in-memory AssociationTable
+2026-12-14T12:35:07Z	cohort25k	fast-association	t6-fast	e2e	64	64	384g	1	1	ok	431.271	NA	NA	NA	65043	3000000	190557950	25000	1000000	3	fast association (writeToFile)
+2026-12-14T12:47:13Z	cohort25k	fast-association	t6-glm-add	compute	64	64	384g	1	warmup	ok	232.007159	0.279258	231.727901	290.910979	268208	3000000	NA	25000	1000000	3	in-memory AssociationTable
+2026-12-14T12:47:13Z	cohort25k	fast-association	t6-glm-add	compute	64	64	384g	1	1	ok	178.580750	0.107679	178.473071	290.910979	268208	3000000	NA	25000	1000000	3	in-memory AssociationTable
+2026-12-14T12:57:33Z	cohort25k	fast-association	t6-glm-add	e2e	64	64	384g	1	1	ok	620.203	NA	NA	NA	267092	3000000	523591498	25000	1000000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-14T12:57:45Z	medium	mlm	t5-mlm	compute	64	64	16g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	1000	100000	3	
+2026-12-14T15:36:58Z	medium	mlm	t5-mlm	e2e	64	64	16g	1	1	ok	9552.716	NA	NA	NA	11595	300003	114552916	1000	100000	3	mlm statistics + effects (mlmOutputFile)
+2026-12-14T18:08:40Z	traits1m	fast-association	t6-glm-add	e2e	64	64	64g	1e-5	1	ok	9088.464	NA	NA	NA	66852	36343	6287777	1000	1000000	2000	glm_stats + glm_genotypes (saveToFile)
+2026-12-14T18:08:53Z	large	mlm	t5-mlm	compute	64	64	32g	1	-	skipped: no in-process harness; end to end only	NA	NA	NA	NA	NA	NA	NA	1000	1000000	3	
+2026-12-15T00:08:53Z	large	mlm	t5-mlm	e2e	64	64	32g	1	1	timeout	21600.021	NA	NA	NA	NA	682976	267259249	1000	1000000	3	mlm statistics + effects (mlmOutputFile)

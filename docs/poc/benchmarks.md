@@ -621,6 +621,225 @@ writing the reports included): before 15.57 s, 16.41 s, 16.31 s (median 16.31 s)
 15.94 s, 16.61 s (median 15.94 s). The statistics (2,000,000 rows, 222 MB), effects, and both
 residuals reports are byte-identical.
 
+## Association at HPC and eQTL scale (#206)
+
+This section times GLM, MLM, and FastAssociation against TASSEL 5 v5.2.98, PLINK 2, GCTA, and GEMMA,
+from the tutorial up to 25,000 taxa x 1,000,000 markers and 2,000 traits. The full medians, the
+scaling table, and every skipped or failed run are in
+[`bench-206/report.md`](bench-206/report.md). The raw per-run rows are in
+[`bench-206/results.tsv`](bench-206/results.tsv).
+
+### Machine
+
+| | |
+|---|---|
+| Node | BioHPC compute node, one user, no scheduler: affinity `0-63`, no cgroup memory limit, no CPU-time limit |
+| CPU | 4 x AMD Opteron 6272 (2011, Bulldozer), 64 cores, 1 thread per core, no AVX2. Each pair of cores (a module) shares its FPU and L2, so 64 cores have 32 FPUs. Per core it is about 5x slower than the M2 Max above |
+| NUMA | 8 nodes of 8 cores |
+| Memory | 503 GiB |
+| Scratch | local ext4, 14 TB |
+| OS | Rocky Linux 9.8, kernel 5.14.0-687.60.1.el9_8 |
+| JDK | Temurin 25.0.5.1 for both TASSEL 5 and TASSEL 6; `-Xms` = `-Xmx` per dataset (4 to 384 GiB) |
+| Tools | TASSEL 5 v5.2.98 standalone, PLINK v2.0.0-b.1.6LM (8 Dec 2026), GCTA 1.94.1, GEMMA 0.98.5, pinned and checked as in #205 |
+| TASSEL 6 | commit `3799f84` plus this branch |
+| Runs | One warm-up, then the median of 3; spread over 10% is flagged `!` in the report. Exceptions are listed under the tables |
+
+Threads are pinned with `taskset`, one core per module first (even CPUs, then odd), so 32 threads use
+32 FPUs and 64 threads double up on them. `-XX:ActiveProcessorCount=N` sets TASSEL 6's worker count
+and GC threads. TASSEL 5's FastAssociation gets `-maxThreads N+1`, which gives N site testers plus
+its reader and writer. PLINK 2 and GCTA get N threads. GEMMA is single threaded apart from
+OpenBLAS.
+
+### Reproduce
+
+```bash
+# smoke: tutorial-sized and 1,000 x 100,000, every method, both modes
+scripts/bench/run-benchmarks.sh --analysis glm,mlm,fast-association --datasets small,medium
+
+# the HPC runs (each line one step of the campaign; see scripts/bench/association.sh for datasets)
+B="scripts/bench/run-benchmarks.sh --scratch /local/scratch/tassel-bench --timeout 21600"
+$B --analysis fast-association --datasets large --threads 1,2,4,8,16,32,64
+$B --analysis fast-association --datasets traits-check --threads 64 --max-p 1
+$B --analysis fast-association --datasets traits100k,medium-missing,cohort3k,wide,cohort10k --threads 64
+$B --analysis glm,mlm --datasets tutorial,small,medium,large,wide --threads 64
+$B --analysis fast-association --datasets traits100k --threads 1,2,4,8,16,32 --modes compute --warmup 0 --runs 1
+$B --analysis fast-association --datasets traits1m,cohort25k --threads 64 --warmup 0 --runs 1
+python3 scripts/bench/association-agree.py /local/scratch/tassel-bench large 64
+```
+
+The campaign narrowed some steps with `--methods` and `--warmup 0 --runs 1` to fit in two days. The
+tables mark every single run, and `bench-206/report.md` lists what was skipped or timed out.
+
+`--scratch` holds the inputs (`data/`), every output (`out/`), the logs, the machine record
+(`environment-*.tsv`), and `results.tsv`. The runner builds the CLI and the
+[`spikes/glm-bench`](../../spikes/glm-bench) generator, downloads and checks the four external tools
+into `build/bench/tools`, and writes inputs once, outside every timer. That covers the HapMap and
+phenotypes, the Centered IBS kinship from `tassel kinship`, and the PLINK files that `plink2 --vcf
+... --mac 1` makes from TASSEL 6's VCF export. `--mac 1` drops monomorphic markers, which GCTA
+refuses. `--methods`, `--modes`, `--heap`, `--max-p`, and `--warmup` narrow a run.
+
+Two modes are timed. **compute** runs the analysis on inputs already in memory, with no report I/O:
+`tassel dev association-bench` for TASSEL 6 and `Tassel5Bench` kernel mode for TASSEL 5. It also
+splits TASSEL 6's time into model (designs, base model, null models) and test from the progress
+reports. **e2e** is the CLI from files to written reports. External tools have no in-process mode,
+so they are end to end only.
+
+### Inputs
+
+All generated sets come from the `glm-bench` generator, seed 2026: three Balding-Nichols
+subpopulations, covariates Q1, Q2, and E3, and 10 QTL per trait with no polygenic background.
+
+| Name | Taxa x markers x traits | Notes | `geno.hmp.txt` sha256 |
+|---|---|---|---|
+| tutorial | 281 x 3,093 x 3 | `testdata/tutorial`, Q1 and Q2 | (in the repository) |
+| small | 300 x 3,000 x 3 | | `5c810f3abeef...` |
+| medium | 1,000 x 100,000 x 3 | | `748a3ffe9b45...` |
+| medium-missing | 1,000 x 100,000 x 3 | 2% missing calls | |
+| large | 1,000 x 1,000,000 x 3 | the #247 baseline | `da1c19470760...` |
+| wide | 5,000 x 1,000,000 x 3 | plan §9 | `c48348ba587e...` |
+| cohort3k, cohort10k, cohort25k | 3,000 / 10,000 / 25,000 x 1,000,000 x 3 | | |
+| traits-check | 1,000 x 10,000 x 200 | unfiltered check of the many-trait path | |
+| traits100k, traits1m | 1,000 x 100,000 / 1,000,000 x 2,000 | maxP 1e-5, genotypes identical to medium / large | |
+
+Every dataset directory keeps a `checksums.sha256` of its files. The Ames panel and the Tripsacum
+set are not available offline, so the seeded panels stand in for them.
+
+### FastAssociation and the #247 baseline
+
+1,000 x 1,000,000 x 3, maxP 1, all 3M tests reported. TASSEL 5 is FastMultithreadedAssociationPlugin.
+
+| Threads | TASSEL 5 compute | TASSEL 6 compute | TASSEL 6 GLM additive compute | TASSEL 5 e2e | TASSEL 6 e2e | TASSEL 6 GLM additive e2e |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 82.2 s | 41.1 s | 191.1 s | 124.2 s | 86.2 s | 296.4 s |
+| 2 | 41.7 s | 26.0 s | 119.5 s | 64.3 s | 74.8 s ! | 208.5 s |
+| 4 | 19.5 s | 17.6 s | 64.1 s | 35.9 s | 59.9 s | 165.4 s |
+| 8 | 19.6 s | 12.1 s | 38.4 s | 40.9 s | 58.1 s | 150.1 s |
+| 16 | 17.7 s | 9.4 s ! | 23.5 s | 33.0 s ! | 53.8 s | 142.9 s |
+| 32 | 20.0 s | 8.1 s ! | 17.3 s | 36.2 s | 55.1 s | 137.0 s |
+| 64 | 17.6 s | 7.7 s | 14.7 s | 31.7 s | 53.0 s | 130.5 s |
+
+The #247 comparison of 11 TASSEL 5 testers against 12 TASSEL 6 workers falls between the 8 and 16
+rows here. TASSEL 5 stops scaling at 4 testers. TASSEL 6 keeps going to about 32 workers, and its
+compute is 2.3x faster at 64. TASSEL 6's read of the HapMap, outside the compute timer, takes
+11 to 14 s.
+
+**End to end, TASSEL 6 loses from 2 threads up.** At 64 threads, TASSEL 5 spends 14 s outside its
+compute time: reading and writing. TASSEL 6 spends 45 s for FastAssociation and 116 s for GLM
+additive, of which reading is 11 to 14 s. The rest is writing the report. In the code, every full-precision
+double goes through an exact big-decimal round-trip check (`shortestRoundTrip` in
+`table/ShortestDecimal.kt`), even though JDK 19 and later already print the shortest form. Writing
+also happens on the scan's driver coroutine, between site blocks, so formatting and compute never
+overlap. This is a follow-up, not part of #206.
+
+Larger cohorts, 64 threads:
+
+| Taxa | TASSEL 5 compute | TASSEL 6 compute | TASSEL 6 GLM additive compute | TASSEL 5 e2e | TASSEL 6 e2e | Peak RSS T5 / T6 / GLM additive (compute) |
+|---:|---:|---:|---:|---:|---:|---|
+| 1,000 | 17.6 s | 7.7 s | 14.7 s | 31.7 s | 53.0 s | 17 / 8 / 24 GiB |
+| 3,000 | 114.2 s | 16.1 s | 27.9 s | 225.6 s | 81.0 s | 42 / 11 / 64 GiB |
+| 5,000 | 212.2 s ! | 23.6 s ! | 39.3 s | 373.8 s (2 runs) | 111.2 s | 79 / 26 / 86 GiB |
+| 10,000 | hung | 43.0 s ! | 67.3 s | 746.8 s (warm-up only) | 222.5 s | - / 53 / 132 GiB |
+| 25,000 | not run | 109.6 s (1 run) | 178.6 s (1 run) | not run | 431.3 s (1 run) | - / 92 / 262 GiB |
+
+From 3,000 taxa up, TASSEL 6 is 7x to 9x faster in compute and about 3x faster end to end. TASSEL 5
+hung twice at 64 testers:
+- At 5,000 taxa, the third end-to-end run had all 64 testers and the report thread print
+  "finished", but it had written 88,041 of 3M rows and did not exit for 6 hours.
+- At 10,000 taxa, the compute run printed nothing in 6 hours, while its warm-up end-to-end run had
+  finished in 747 s.
+
+So TASSEL 5 was not run at 25,000 taxa. At 25,000 taxa TASSEL 6's GLM additive path peaks at
+262 GiB and FastAssociation at 92 GiB. Why GLM needs that much was not investigated.
+
+### Many traits
+
+1,000 taxa, 2,000 traits, maxP 1e-5, streamed reports. traits100k keeps 18,133 rows and traits1m
+keeps 36,343.
+
+| Set | Threads | TASSEL 5 compute | TASSEL 6 compute | TASSEL 5 e2e | TASSEL 6 e2e | TASSEL 6 GLM additive e2e |
+|---|---:|---:|---:|---:|---:|---:|
+| traits100k | 1 | 481.8 s (1 run) | 386.6 s (1 run) | | | |
+| traits100k | 4 | 141.8 s (1 run) | 123.8 s (1 run) | | | |
+| traits100k | 16 | 82.7 s (1 run) | 122.6 s (1 run) | | | |
+| traits100k | 64 | 29.0 s | 75.6 s ! (61.5 to 96.0) | 38.4 s | 90.1 s | 886.1 s |
+| traits1m | 64 | 327.3 s (1 run) | 814.8 s (1 run) | 383.0 s (1 run) | 695.4 s (1 run) | 9,088 s (1 run) |
+
+**With 2,000 traits, TASSEL 6 FastAssociation is 2.5x slower than TASSEL 5 at 64 threads.** It
+stops scaling at 4 workers, while TASSEL 5 scales to 64. The kernel does a dot product of each
+marker with all 2,000 residual columns, a 16 MB matrix, for each marker separately. It also cuts a
+block into runs of `max(65,536 / traits, workers)` markers, which is 32 to 64 here, with a
+synchronization and a chunk hand-off after each run. Either the memory traffic or the hand-offs, or
+both, plausibly limit it. That is a hypothesis from reading the code; a follow-up should profile it.
+GLM additive is about 12x slower than TASSEL 6 FastAssociation here, as expected for one QR per
+test.
+
+### GLM and MLM
+
+64 threads. Median of 3 unless marked. Kinship construction (`tassel kinship`, Centered IBS) is
+timed separately and is not part of any MLM time.
+
+| Set | TASSEL 5 GLM e2e | TASSEL 6 GLM compute / e2e | PLINK 2 `--glm` e2e | Kinship e2e | TASSEL 5 MLM e2e | TASSEL 6 MLM compute (model + test) / e2e | GCTA `--mlma` e2e | TASSEL 6 EachMarker additive e2e | GEMMA `-lmm 1` e2e |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| tutorial | 2.8 s | 0.12 / 3.5 s | not run | 1.6 s | 28.8 s | 0.48 (0.26 + 0.22) / 5.4 s | not run | 14.4 s | not run |
+| small | 3.1 s | 0.25 / 3.2 s | 0.09 s | 1.8 s | 23.4 s | 0.64 (0.42 + 0.23) / 5.7 s | 15.9 s | 8.6 s | 12.1 s |
+| medium | 94.4 s | 2.7 / 28.7 s | 0.32 s | 11.1 s | 9,553 s (1 run) | 66.1 (15.1 + 51.0) / 105.3 s | failed | 465.3 s | 917.0 s |
+| large | 927.0 s | 25.6 / 223.8 s | 2.6 s | 78.5 s | over 6 h (1 run) | 565.7 (17.0 + 548.7) / 774.9 s | failed | not run | not run |
+| wide | not run (§9) | 73.8 / 316.4 s | 3.1 s | 1,654 s (1 run) | not run (§9) | additive: over 6 h (1 run) | not run | not run | not run |
+
+- TASSEL 6 GLM computes 33x faster than TASSEL 5 on medium and large. End to end the margin is
+  3.3x to 4.1x, because of the report cost above. PLINK 2 is 50x to 70x faster than TASSEL 6 GLM
+  additive end to end. It reads PLINK binary
+  genotypes rather than HapMap, prints six significant digits, and fits only the additive model.
+- TASSEL 6 MLM (P3D) is 90x faster than TASSEL 5 on medium. On large, TASSEL 5 did not finish in
+  6 hours, and TASSEL 6 took 13 minutes.
+- On 5,000 taxa, TASSEL 6's P3D did not finish in 6 hours. The marker test rotates every marker by
+  the 5,000 x 5,000 eigenvector matrix, so it costs about 25x the 1,000-taxon run per marker. The
+  kinship alone took 28 minutes. Making MLM fast at this size, for example by compressing or
+  projecting the kinship, is outside this issue.
+- Per-marker REML (`EachMarker`) is 2x faster than GEMMA on medium. It was timed only up to medium,
+  where a run takes minutes and not days.
+- GCTA's REML failed on medium and large because the traits sit at the h^2 = 1 boundary for this
+  kinship. Medium y2 stopped with "more than half of the variance components are constrained". Large
+  y1 overflowed to `-nan`. TASSEL 6 fits these null models at the boundary, with a residual variance of 1e-5 of the genetic
+  variance. GEMMA's null REML on medium y1 returned `nan`, and so did 99,980 of its 99,984 marker
+  tests. On small, GCTA took 15.9 s and GEMMA
+  12.1 s.
+
+### Agreement
+
+`association-agree.py` compares the end-to-end reports by (trait, marker). It reports the largest
+and median |Δ log10 p|, the largest relative difference of the statistic (F or r²), and how many
+pairs fall on different sides of p = 1e-5 and 1e-3.
+
+| Pair | Sets | Pairs compared | Max \|Δ log10 p\| | Crossings |
+|---|---|---:|---:|---:|
+| TASSEL 6 vs TASSEL 5 FastAssociation | large, cohort3k, traits-check (unfiltered), medium-missing | up to 3.0M per set | 7.6e-12 | 0 |
+| same, maxP 1e-5 | traits100k, traits1m | 18,133 and 36,343, identical sets | 3.9e-13 | 0 |
+| same, partial TASSEL 5 output | wide, cohort10k | 88,039 and 108,283 | 3.3e-12 | 0 |
+| TASSEL 6 GLM additive vs TASSEL 6 FastAssociation | every FastAssociation set but medium-missing | up to 3.0M | 4.8e-10 | 0 |
+| TASSEL 6 vs TASSEL 5 GLM | tutorial, small, medium, large | 2,999,607 at large | 2.0e-10 | 0 |
+| TASSEL 6 GLM additive vs PLINK 2 | small, medium, large, wide | 2,999,955 at wide | 2.2e-6 | 0 |
+| TASSEL 6 vs TASSEL 5 MLM (P3D) | tutorial, small | 8,839 and 8,994 | 6.4e-9 | 0 |
+| TASSEL 6 MLM additive vs GCTA, F read as chi-square | small; medium y1 | 8,994; 99,984 | 3.5e-3; 3.7e-2 | 0; 1 at 1e-3 |
+| TASSEL 6 EachMarker additive vs GEMMA | small; medium y2, y3 | 8,952; 199,967 | 2.1e-6; 1.1e-5 | 0 |
+
+- **PLINK 2:** its differences are its six printed digits.
+- **GCTA:** it uses a Wald chi-square with 1 df, where TASSEL uses F(1, error df). Read as printed,
+  the p-values differ by up to 0.56 in log10 on small, with 2 crossings at 1e-5. After converting
+  TASSEL's F to chi-square, what remains is GCTA's single-precision arithmetic and REML stopping
+  rule.
+- **GEMMA:** it printed `nan` for 42 of 8,994 tests on small, where its per-marker REML did not
+  converge. On medium y1 its null REML failed, as described above.
+- **medium-missing:** GLM and FastAssociation differ there by design, since GLM drops a missing call
+  and FastAssociation mean-imputes it. The largest difference is 0.30, with 18 crossings at 1e-3.
+- **Matched departures:** TASSEL 5 MLM reports `errordf` 300 where TASSEL 6 reports 294 (plan Q6,
+  departure M1).
+
+The JVM, Native, and Wasm builds are checked for agreement by the same commonTest suites on every
+target (`./gradlew :tassel-core:allTests` runs jvm, wasmJs, and linuxX64). That includes the
+external-tool oracles of #205 (`ExternalToolOracleTest`), the GLM and MLM goldens, and the
+FastAssociation reference test. There is no native or Wasm CLI to time yet.
+
 ## What is not here
 
 - **1,000 x 1,000,000 sites.** Behind `--million`. TASSEL 5's PCA will not fit in a reasonable heap
