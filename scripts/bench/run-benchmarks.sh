@@ -32,6 +32,12 @@
 # (1,000 x 1,000,000) are part of that sweep. Both need --heap 16g. A smaller heap skips them,
 # unless --dataset names one, in which case the script stops. The 1,000,000-site HapMap is about
 # 2 GB of text. vcf needs --heap 8g and does not use --dataset or --million.
+#
+# --analysis glm,mlm,fast-association runs the association benchmarks instead (tassel-6#206; see
+# scripts/bench/association.sh for every option): --datasets, --threads, --modes compute,e2e,
+# --methods, --max-p, --scratch, --timeout, --warmup, and --heap, which overrides each dataset's heap. They
+# also need python3 and Linux taskset, and download pinned PLINK 2, GCTA, and GEMMA binaries.
+#   scripts/bench/run-benchmarks.sh --analysis glm,mlm,fast-association --datasets small,medium
 set -euo pipefail
 
 TASSEL5_VERSION="5.2.98"
@@ -60,15 +66,35 @@ HEAP="8g"
 MILLION=0
 ONLY=""
 DATASET=""
+# Association benchmarks (tassel-6#206); see scripts/bench/association.sh.
+ASSOC_ANALYSES=""
+ASSOC_DATASETS=""
+ASSOC_THREADS=""
+ASSOC_MODES=""
+ASSOC_METHODS=""
+ASSOC_MAXP=""
+ASSOC_SCRATCH=""
+ASSOC_TIMEOUT=86400
+ASSOC_HEAP=""
+ASSOC_WARMUP=1
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --runs) RUNS="$2"; shift 2 ;;
-    --heap) HEAP="$2"; shift 2 ;;
+    --heap) HEAP="$2"; ASSOC_HEAP="$2"; shift 2 ;;
     --million) MILLION=1; shift ;;
     --only) ONLY="$2"; shift 2 ;;
     --dataset) DATASET="$2"; shift 2 ;;
-    -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --analysis) ASSOC_ANALYSES="$2"; shift 2 ;;
+    --datasets) ASSOC_DATASETS="$2"; shift 2 ;;
+    --threads) ASSOC_THREADS="$2"; shift 2 ;;
+    --modes) ASSOC_MODES="$2"; shift 2 ;;
+    --methods) ASSOC_METHODS="$2"; shift 2 ;;
+    --max-p) ASSOC_MAXP="$2"; shift 2 ;;
+    --scratch) ASSOC_SCRATCH="$2"; shift 2 ;;
+    --timeout) ASSOC_TIMEOUT="$2"; shift 2 ;;
+    --warmup) ASSOC_WARMUP="$2"; shift 2 ;;
+    -h|--help) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 1 ;;
   esac
 done
@@ -98,7 +124,9 @@ JAVA_MAJOR="$("$JAVA" -XshowSettings:properties -version 2>&1 |
 # `java` on PATH. TASSEL 5 keeps the JDK chosen above, which only has to be 21 or newer.
 if ((JAVA_MAJOR < 25)); then
   JDK25_HOME=""
-  for candidate in "$HOME"/.gradle/jdks/*/jdk-*/Contents/Home; do
+  # macOS toolchains unpack to jdk-*/Contents/Home, Linux ones to the directory itself.
+  for candidate in "$HOME"/.gradle/jdks/*/jdk-*/Contents/Home "$HOME"/.gradle/jdks/*/; do
+    candidate="${candidate%/}"
     [[ -x "$candidate/bin/java" ]] || continue
     major=$("$candidate/bin/java" -XshowSettings:properties -version 2>&1 |
       awk -F' = ' '/java\.specification\.version/ { print $2; exit }')
@@ -188,6 +216,13 @@ repeat_measure() {
 
 TASSEL5_CMD=("$JAVA" "-Xmx$HEAP" -cp "$T5/sTASSEL.jar" net.maizegenetics.pipeline.TasselPipeline -maxThreads 4)
 export JAVA_OPTS="-Xmx$HEAP --enable-native-access=ALL-UNNAMED"
+
+if [[ -n "$ASSOC_ANALYSES" ]]; then
+  # shellcheck source=association.sh
+  source "$ROOT/scripts/bench/association.sh"
+  run_association
+  exit 0
+fi
 
 # --- Inputs ---------------------------------------------------------------------
 

@@ -175,7 +175,9 @@ class PhenotypeDatasetTest {
         assertEquals("3 observations x 3 attributes", joined.dimensions)
         assertEquals(Showing.Dataset(joined.id), state.showing)
         assertEquals(emptyList(), state.checked)
-        assertEquals(1, engine.released.size)
+        // The joined DataSet and the run's output: the joined table lives on as a dataset of the app's own.
+        assertEquals(2, engine.released.size)
+        assertEquals(emptySet(), engine.held)
     }
 
     @Test
@@ -206,7 +208,7 @@ class PhenotypeDatasetTest {
     }
 
     @Test
-    fun aJoinOfAGenotypeAndAPhenotypeIsAResultOfTheAlignedPhenotype() = runTest {
+    fun aJoinOfAGenotypeAndAPhenotypeIsADatasetThatOffersTheAssociations() = runTest {
         val files = FakeGenotypeFiles(tutorial = tutorialGenotype, tutorialPhenotypes = listOf(traits))
         val viewModel = AppViewModel(files, testEngine(), RecordingResultFiles(), this)
         viewModel.handle(AppEvent.OpenTutorial)
@@ -219,11 +221,16 @@ class PhenotypeDatasetTest {
         viewModel.handle(AppEvent.Run)
         testScheduler.advanceUntilIdle()
 
+        // The joined data goes into the tree beneath its inputs, where it can be picked on its own as an input
+        // (#201): glm runs on it alone, as TASSEL 5 runs FixedEffectLMPlugin on a joined data set.
         val state = viewModel.state.value
         assertEquals(Activity.Idle, state.activity)
-        val result = state.results.single()
-        assertEquals(genotype.id, result.datasetId)
-        assertEquals("Phenotype", result.parts.single().title)
+        assertEquals(emptyList(), state.results)
+        val joined = state.datasets.last()
+        assertEquals("mdp_genotype + traits + join-genotype-phenotype", joined.name)
+        assertIs<DatasetData.GenotypePhenotype>(joined.data)
+        assertEquals(Showing.Dataset(joined.id), state.showing)
+        assertTrue("glm" in operationsFor(state.operations, listOf(joined)).map { it.id })
     }
 
     @Test

@@ -399,6 +399,447 @@ reported once.
 
 ![TASSEL 6 running Centered IBS on the tutorial data in a browser](../images/browser-kinship.png)
 
+## Manhattan and QQ plots at a million markers
+
+Measured on 2026-12-10 for #202, the same way as the browser table above: the production bundle
+(`./gradlew :tassel-app:wasmJsBrowserDistribution`, on `feature/202-manhattan-qq`) served at
+`http://127.0.0.1:8765`, a Chromium tab in the foreground on the same Mac whose idle frames were
+16.7 ms apart, viewport 1440 x 900 at a device pixel ratio of 2. The input is synthetic: a seeded
+HapMap of 1,000,000 biallelic sites on 10 chromosomes of 100,000 sites each, 48 homozygous taxa,
+and two traits (`EarHT`, `dpoll`) with a few causal sites plus noise. `glm` with
+`encoding = additive` writes 2,000,000 statistics rows; `EarHT` has 999,715 tested markers.
+
+Wall time runs from the frame that first shows the result pane, or from the click, to the last
+frame that changes a plot. The longest frame gap is measured as above, and anything past 100 ms
+reads as a freeze.
+
+| Step | Wall time | Longest frame gap | Frame gaps over 50 ms |
+|------|----------:|------------------:|----------------------:|
+| Both plots after `glm`, run 1 | 1,322 ms | 67 ms | 1 |
+| Both plots after `glm`, run 2 | 1,252 ms | 33 ms | 0 |
+| Switch trait to `dpoll` | 723 ms | 50 ms | 0 |
+| Switch trait back to `EarHT` | 714 ms | 50 ms | 0 |
+| Manhattan SVG export (1.22 MB) | 608 ms | 18 ms | 0 |
+| QQ SVG export (12.6 KB) | 718 ms | 18 ms | 0 |
+
+In run 1, reading the points from the result's columns took 532 ms in slices of 65,536 rows. The
+Manhattan plot then kept 19,566 of the 999,715 points at that size and finished painting at
+796 ms. The QQ plot finished sorting at 1,232 ms and was drawn by 1,271 ms. Before the read paused
+between slices, it ran as one 200 ms task, and the same step had a 216 ms gap. Switching traits
+rebuilds the trait's arrays during the click's composition, which is the 50 ms gap in those rows.
+The rest of each switch stays under 35 ms.
+
+![TASSEL 6 drawing a Manhattan and a QQ plot of 999,715 markers in a browser](../images/browser-manhattan-1m.png)
+
+The `glm` run that makes this result was not part of #202 and was not responsive in a browser. On
+the same page, the first run took 77.5 s with a longest frame gap of 1,617 ms and 245 gaps over
+100 ms. A second run on the same page took 210 s, with one gap of 35.6 s and a 1,773 MB heap. Both
+runs had a gap of about 1.6 s just before the result appeared. The JVM CLI runs `glm` with
+additive encoding on this input in 54 s. The next section is the fix.
+
+## `glm` at a million sites in the browser
+
+Measured on 2026-12-12 for #242. The input is the same shape as the #202 input above: 1,000,000
+biallelic sites on 10 chromosomes of 100,000 sites each, 48 homozygous taxa coded as single IUPAC
+letters, gzipped HapMap, and two traits (`EarHT`, `dpoll`) of a few causal sites plus noise.
+[`scripts/bench/glm/browser-million-sites.py`](../../scripts/bench/glm/browser-million-sites.py)
+writes it. That script is the generator in #242 with the standard library's seeded generator in
+place of numpy's, so the draws are not #202's. Both files are opened in the web app, both datasets
+are ticked, and `glm` runs with `encoding = additive`, which writes 2,000,000 statistics rows.
+
+| | |
+|---|---|
+| Host | Apple M2 Max, 12 cores, 64 GiB, macOS 27.0.1 |
+| Browser | The Claude desktop app's browser pane, Chromium 156, foreground, idle frames 16.7 ms apart, JS heap limit 4.4 GB |
+| Page | Production bundle (`./gradlew :tassel-app:wasmJsBrowserDistribution`) served from `127.0.0.1`, viewport 1440 x 900, device pixel ratio 2 |
+| Before | `develop` at `3d1d9e0` |
+| After | `feature/242-glm-browser-responsive` |
+
+Frame gaps are measured as in the browser section above: the longest interval between
+`requestAnimationFrame` callbacks, from the click on Run until the result pane and both plots are
+drawn. Run time is from the click to the moment the app logs the run's lambda GC, which is the end
+of the analysis. Both runs are on the same page, and the first result stays open during the second.
+
+| Build | Run | Run time | Longest frame gap | Gaps over 100 ms | Gaps over 50 ms | Peak JS heap |
+|-------|-----|---------:|------------------:|-----------------:|----------------:|-------------:|
+| Before | 1 | 49.5 s | 1,201 ms | 245 | 245 | 1.58 GB |
+| Before | 2 | 50.9 s | 1,119 ms | 245 | 245 | 2.70 GB |
+| After | 1 | 58.4 s | 50 ms | 0 | 0 | 1.51 GB |
+| After | 2 | 57.6 s | 67 ms | 0 | 3 | 2.81 GB |
+
+After the change, frames during the scan are mostly 17 to 34 ms apart; the longest gaps are one of
+50 ms in run 1 and three of 50 to 67 ms in run 2. Run time varied by about 2 s between runs of the
+same build on this machine (56.1 s and 58.4 s for run 1). The page records `visibilitychange` events,
+because the pane throttles a hidden page to one frame a second: one run that had a single 1,033 ms
+gap, with the pane briefly hidden, is not in the table.
+
+The live heap is `performance.memory.usedJSHeapSize` read just after a full collection. The page
+forces one by allocating arrays it keeps for a few rounds and then drops, until the heap falls by
+more than 150 MB, and then subtracts what it still holds. `performance.measureUserAgentSpecificMemory`
+is not available in this browser pane.
+
+| State | Before | After |
+|-------|-------:|------:|
+| Both files loaded | 285 MB | 285 MB |
+| After run 1, its result open | 1,011 MB | 978 MB |
+| After run 2, both results open | 1,626 MB | 1,593 MB |
+| First result closed | 1,626 MB | 946 MB |
+| Both results closed | 1,591 MB | 297 MB |
+
+A `glm` result of 2,000,000 additive records holds about 610 to 730 MB here: 40 primitive columns,
+the marker names, the plot points, and the row index of its statistics pane. With both results
+open, the second run adds one result and nothing else, before and after. What changed is closing
+one: before, a closed result stayed in memory for the rest of the page.
+
+Where each gap came from, from a build that timed each step (the timing is not in the branch):
+
+- **The 245 gaps of about 200 ms were `glm`'s site blocks.** The progress reports did reach the
+  screen, once per block of 4,096 markers, and each block was one turn of the page's only thread.
+  Over the run, fitting took 46.6 s, encoding 0.3 s, the sink 1.0 s, and the 245 reports with their
+  frames 1.2 s. The median block was 196 ms and the longest 224 ms. On wasmJs a block now holds
+  about 1,000,000 units of `glm`'s work (`associationBlockSize` and `glmWorkPerMarker`, below): 596
+  markers of 48 taxa and two traits here, about 28 ms. The JVM and Native keep 4,096 markers, so
+  their scans are unchanged. The block size does not change the results (`GlmFastTest` runs several
+  sizes against each other). The 1,678 blocks cost about 4.6 ms each over the 245, for the yield and
+  the frame drawn in it, which is why the run is longer.
+- **The gap of 1.1 to 1.2 s before the result appeared was the statistics pane's row index.**
+  `ReportTable` built it the first time the pane asked for its row count, during the frame that
+  showed the result: 1.118 s for 2,000,000 records, because it rebuilt a record object for every row,
+  and again for the first row of every marker.
+  Collecting the result into its table took 40 ms (lambda GC) and the rest under 1 ms. The index
+  now reads only the trait, marker, and status cells, and the app builds it before the result is
+  shown (`ReportTable.prepare`), pausing every 262,144 rows: 252 ms in 28 slices here.
+- **The second run was not slower here, but the heap kept every result.** Three things held a
+  result after its node was closed: the engine handle `glm` returned, which the app never released;
+  the result pane, whose table's lazy list kept the rows of the result shown before it; and the data
+  tree, whose lazy list kept the composition of a removed row with the result it was given. The app
+  now releases the handle once it has the output, the pane is keyed by the result, and a tree row is
+  given only an id and a label. The 210 s second run and 35.6 s gap of #202 were not reproduced in
+  this tab (4.4 GB heap limit). That run's 1.77 GB heap matches two kept results on top of the
+  inputs, so the collector working near a smaller limit is the likely cause there.
+
+A marker's cost in `glm`'s fast kernel is mostly fixed, so the block size comes from a model of
+that cost rather than from the number of values fitted. Microseconds per marker for the fast kernel
+in wasm on Node, one worker, `encoding = additive`, homozygous calls, no covariates, 4,096 markers
+after a warm-up run:
+
+| Taxa | One trait | Two traits | Three traits |
+|-----:|----------:|-----------:|-------------:|
+| 48 | 25 | 46 | 68 |
+| 281 | 29 | 35 | 48 |
+| 1,000 | 40 | 50 | 62 |
+| 2,000 | 66 | 81 | 93 |
+| 5,000 | 162 | 210 | 253 |
+
+`glmWorkPerMarker` counts 920 units per group of traits that share their observations, plus those
+observations, and 700 units plus a sixth of them for each further trait of a group. A block of
+1,000,000 units is then 17 ms to 28 ms in each of these fifteen shapes. A first version sized blocks
+by traits times observations, which gave blocks of about 4 ms at 281 taxa and three traits, so a run
+would have spent about as long yielding as fitting.
+
+`ClosedResultMemoryTest` draws the app's screen off screen on the JVM and checks that a closed
+result is collected while another is shown, and once both are closed.
+
+`mlm` on the same input and page, with a 48 x 48 Centered IBS kinship from `kinship` and
+`encoding = additive`, after this change: run time 57.6 s, longest frame gap 150 ms, 142 gaps over
+100 ms, 488 over 50 ms, peak JS heap 2.56 GB. Its reports share the row index, so its four result
+tables were prepared in 377 ms in 42 slices, with no gap there. Its scan still uses 4,096-marker
+blocks, which is what the 100 ms to 150 ms gaps are; #269 sizes them with `associationBlockSize`
+(the next section). `kinship` on this input took about 23 s with no frame gap over 19 ms.
+
+On the JVM the scan did not change: the block stays 4,096 markers and the desktop reporter still
+calls `yield()`. `tassel --quiet glm --encoding additive` on this input, with `develop`'s CLI and this
+branch's interleaved, three runs each on JDK 25 with `-Xmx8g` (JVM startup, reading the gzipped
+HapMap, and writing both reports included): `develop` 14.43 s, 14.99 s, 15.12 s (median 14.99 s);
+this branch 14.14 s, 14.50 s, 15.89 s (median 14.50 s). The two `glm_stats.txt` files (2,000,000
+rows, 208 MB) are byte-identical.
+
+## `mlm` at a million sites in the browser
+
+Measured on 2026-12-13 for #269, with the input, host, browser, page, and harness of the `glm`
+section above. `kinship` runs on the genotypes first (a 48 x 48 Centered IBS matrix); then the
+genotypes, the traits, and the kinship are ticked and `mlm` runs with `encoding = additive` and the
+default P3D, which writes 2,000,000 statistics rows.
+
+| | |
+|---|---|
+| Before | `feature/242-glm-browser-responsive` at `6cae93c`; `mlm`'s code is the same at `d0abc4f` |
+| After | `feature/269-mlm-browser-responsive` |
+
+Frame gaps and run time are measured as in the `glm` section, both runs on one freshly loaded page,
+with the first result open during the second. Besides the `requestAnimationFrame` loop, the page
+ran a `setTimeout(0)` heartbeat and a `longtask` observer, which time how long the page's thread
+stayed busy whether or not frames are drawn. The table has only runs whose idle frames stayed
+16.7 ms apart: while the pane was hidden it drew one frame a second, and those runs are left out.
+
+| Build | Run | Run time | Longest frame gap | Gaps over 100 ms | Gaps over 50 ms | Tasks over 50 ms | Peak JS heap |
+|-------|-----|---------:|------------------:|-----------------:|----------------:|-----------------:|-------------:|
+| Before | 1 | 57.8 s | 167 ms | 101 | 488 | 488 | 2.50 GB |
+| Before | 2 | 61.4 s | 183 ms | 177 | 488 | 488 | 2.88 GB |
+| After | 1 | 66.6 s | 50 ms | 0 | 1 | 0 | 2.48 GB |
+| After | 2 | 69.6 s | 34 ms | 0 | 0 | 0 | 3.02 GB |
+
+- **The gaps were `mlm`'s site blocks.** `mlm` scans one trait at a time, and each of the 488
+  blocks of 4,096 markers (244 a trait) was one task of 113 ms (121 ms with a result open). On
+  wasmJs a block now holds about `WASM_BLOCK_WORK` of `mlm`'s work (`mlmWorkPerMarker`, below): 888
+  markers of 48 rows here, 2,254 blocks of 29 ms to 30 ms. No task of either after run reached
+  50 ms (`longtask` saw none; the heartbeat's longest busy stretch was 54 ms). The two 50 ms frame
+  gaps of run 1 are at 1.1 s, while the running banner first draws, and at 33 s, where the first
+  trait ends and the heap fell by 1.2 GB. The JVM and Native keep 4,096 markers. The block size
+  does not change the results (`MlmTest` runs several sizes and worker counts against each other).
+- **Major collections did not stop the page.** The heap fell by 0.8 GB to 1.6 GB two or three
+  times in each run, before and after, and no after run had a task of 50 ms there.
+- **The run is 13% to 15% longer** (8.8 s and 8.2 s), for 1,766 more reports: 5.0 ms and 4.6 ms
+  each, for the yield's timer, the state update, and the frames drawn. That is what a `glm` report
+  costs (4.6 ms, above), and it does not grow with a result open. A fit of the blocks' busy time
+  gives 26 µs to 28 µs a marker.
+
+`mlm`'s markers cost more than `glm`'s, and the cost grows with the rows, so the block size comes
+from its own model. Microseconds per marker in wasm on Node, one worker, one trait, homozygous
+calls, `encoding = additive`, no covariates, timed between progress reports by a test that is not
+in the branch:
+
+| Rows | P3D | EachMarker | Block, P3D | Block, EachMarker |
+|-----:|----:|-----------:|-----------:|------------------:|
+| 48 | 28 | 460 | 888 markers, 25 ms | 54 markers, 24 ms |
+| 281 | 44 | 2,500 | 505 markers, 23 ms | 9 markers, 22 ms |
+| 1,000 | 300 | 9,000 to 10,000 | 81 markers, 25 ms | 2 markers, 18 ms |
+| 2,000 | 1,100 | not run | 21 markers, 26 ms | not run |
+
+The block columns are the median block with `mlmWorkPerMarker` in the same runs. A marker costs a
+fixed part and its rotation into the trait's eigenbasis, `n^2` multiply-adds, which takes over past
+a few hundred rows; EachMarker's REML search adds about 9 µs a row. `mlmWorkPerMarker` counts
+1,100 units a marker, plus a unit for every 90 multiply-adds of the rotation, plus 360 units a row
+under EachMarker, for the trait with the most rows, since a block holds one trait. Under `genotype` the 48-row P3D blocks were
+5 ms, and the 2,000-row ones 26 ms. Missing calls and compression change what a marker costs, and
+the count leaves them out.
+
+On the JVM the scan did not change: `associationBlockSize` still gives 4,096 markers there.
+`tassel --quiet mlm --encoding additive` on this input with the same kinship, before and after
+interleaved, three runs each on JDK 25 with `-Xmx8g` (JVM startup, reading the gzipped HapMap, and
+writing the reports included): before 15.57 s, 16.41 s, 16.31 s (median 16.31 s); after 15.66 s,
+15.94 s, 16.61 s (median 15.94 s). The statistics (2,000,000 rows, 222 MB), effects, and both
+residuals reports are byte-identical.
+
+## Association at HPC and eQTL scale (#206)
+
+This section times GLM, MLM, and FastAssociation against TASSEL 5 v5.2.98, PLINK 2, GCTA, and GEMMA,
+from the tutorial up to 25,000 taxa x 1,000,000 markers and 2,000 traits. The full medians, the
+scaling table, and every skipped or failed run are in
+[`bench-206/report.md`](bench-206/report.md). The raw per-run rows are in
+[`bench-206/results.tsv`](bench-206/results.tsv).
+
+### Machine
+
+| | |
+|---|---|
+| Node | BioHPC compute node, one user, no scheduler: affinity `0-63`, no cgroup memory limit, no CPU-time limit |
+| CPU | 4 x AMD Opteron 6272 (2011, Bulldozer), 64 cores, 1 thread per core, no AVX2. Each pair of cores (a module) shares its FPU and L2, so 64 cores have 32 FPUs. Per core it is about 5x slower than the M2 Max above |
+| NUMA | 8 nodes of 8 cores |
+| Memory | 503 GiB |
+| Scratch | local ext4, 14 TB |
+| OS | Rocky Linux 9.8, kernel 5.14.0-687.60.1.el9_8 |
+| JDK | Temurin 25.0.5.1 for both TASSEL 5 and TASSEL 6; `-Xms` = `-Xmx` per dataset (4 to 384 GiB) |
+| Tools | TASSEL 5 v5.2.98 standalone, PLINK v2.0.0-b.1.6LM (8 Dec 2026), GCTA 1.94.1, GEMMA 0.98.5, pinned and checked as in #205 |
+| TASSEL 6 | commit `3799f84` plus this branch |
+| Runs | One warm-up, then the median of 3; spread over 10% is flagged `!` in the report. Exceptions are listed under the tables |
+
+Threads are pinned with `taskset`, one core per module first (even CPUs, then odd), so 32 threads use
+32 FPUs and 64 threads double up on them. `-XX:ActiveProcessorCount=N` sets TASSEL 6's worker count
+and GC threads. TASSEL 5's FastAssociation gets `-maxThreads N+1`, which gives N site testers plus
+its reader and writer. PLINK 2 and GCTA get N threads. GEMMA is single threaded apart from
+OpenBLAS.
+
+### Reproduce
+
+```bash
+# smoke: tutorial-sized and 1,000 x 100,000, every method, both modes
+scripts/bench/run-benchmarks.sh --analysis glm,mlm,fast-association --datasets small,medium
+
+# the HPC runs (each line one step of the campaign; see scripts/bench/association.sh for datasets)
+B="scripts/bench/run-benchmarks.sh --scratch /local/scratch/tassel-bench --timeout 21600"
+$B --analysis fast-association --datasets large --threads 1,2,4,8,16,32,64
+$B --analysis fast-association --datasets traits-check --threads 64 --max-p 1
+$B --analysis fast-association --datasets traits100k,medium-missing,cohort3k,wide,cohort10k --threads 64
+$B --analysis glm,mlm --datasets tutorial,small,medium,large,wide --threads 64
+$B --analysis fast-association --datasets traits100k --threads 1,2,4,8,16,32 --modes compute --warmup 0 --runs 1
+$B --analysis fast-association --datasets traits1m,cohort25k --threads 64 --warmup 0 --runs 1
+python3 scripts/bench/association-agree.py /local/scratch/tassel-bench large 64
+```
+
+The campaign narrowed some steps with `--methods` and `--warmup 0 --runs 1` to fit in two days. The
+tables mark every single run, and `bench-206/report.md` lists what was skipped or timed out.
+
+`--scratch` holds the inputs (`data/`), every output (`out/`), the logs, the machine record
+(`environment-*.tsv`), and `results.tsv`. The runner builds the CLI and the
+[`spikes/glm-bench`](../../spikes/glm-bench) generator, downloads and checks the four external tools
+into `build/bench/tools`, and writes inputs once, outside every timer. That covers the HapMap and
+phenotypes, the Centered IBS kinship from `tassel kinship`, and the PLINK files that `plink2 --vcf
+... --mac 1` makes from TASSEL 6's VCF export. `--mac 1` drops monomorphic markers, which GCTA
+refuses. `--methods`, `--modes`, `--heap`, `--max-p`, and `--warmup` narrow a run.
+
+Two modes are timed. **compute** runs the analysis on inputs already in memory, with no report I/O:
+`tassel dev association-bench` for TASSEL 6 and `Tassel5Bench` kernel mode for TASSEL 5. It also
+splits TASSEL 6's time into model (designs, base model, null models) and test from the progress
+reports. **e2e** is the CLI from files to written reports. External tools have no in-process mode,
+so they are end to end only.
+
+### Inputs
+
+All generated sets come from the `glm-bench` generator, seed 2026: three Balding-Nichols
+subpopulations, covariates Q1, Q2, and E3, and 10 QTL per trait with no polygenic background.
+
+| Name | Taxa x markers x traits | Notes | `geno.hmp.txt` sha256 |
+|---|---|---|---|
+| tutorial | 281 x 3,093 x 3 | `testdata/tutorial`, Q1 and Q2 | (in the repository) |
+| small | 300 x 3,000 x 3 | | `5c810f3abeef...` |
+| medium | 1,000 x 100,000 x 3 | | `748a3ffe9b45...` |
+| medium-missing | 1,000 x 100,000 x 3 | 2% missing calls | |
+| large | 1,000 x 1,000,000 x 3 | the #247 baseline | `da1c19470760...` |
+| wide | 5,000 x 1,000,000 x 3 | plan §9 | `c48348ba587e...` |
+| cohort3k, cohort10k, cohort25k | 3,000 / 10,000 / 25,000 x 1,000,000 x 3 | | |
+| traits-check | 1,000 x 10,000 x 200 | unfiltered check of the many-trait path | |
+| traits100k, traits1m | 1,000 x 100,000 / 1,000,000 x 2,000 | maxP 1e-5, genotypes identical to medium / large | |
+
+Every dataset directory keeps a `checksums.sha256` of its files. The Ames panel and the Tripsacum
+set are not available offline, so the seeded panels stand in for them.
+
+### FastAssociation and the #247 baseline
+
+1,000 x 1,000,000 x 3, maxP 1, all 3M tests reported. TASSEL 5 is FastMultithreadedAssociationPlugin.
+
+| Threads | TASSEL 5 compute | TASSEL 6 compute | TASSEL 6 GLM additive compute | TASSEL 5 e2e | TASSEL 6 e2e | TASSEL 6 GLM additive e2e |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 82.2 s | 41.1 s | 191.1 s | 124.2 s | 86.2 s | 296.4 s |
+| 2 | 41.7 s | 26.0 s | 119.5 s | 64.3 s | 74.8 s ! | 208.5 s |
+| 4 | 19.5 s | 17.6 s | 64.1 s | 35.9 s | 59.9 s | 165.4 s |
+| 8 | 19.6 s | 12.1 s | 38.4 s | 40.9 s | 58.1 s | 150.1 s |
+| 16 | 17.7 s | 9.4 s ! | 23.5 s | 33.0 s ! | 53.8 s | 142.9 s |
+| 32 | 20.0 s | 8.1 s ! | 17.3 s | 36.2 s | 55.1 s | 137.0 s |
+| 64 | 17.6 s | 7.7 s | 14.7 s | 31.7 s | 53.0 s | 130.5 s |
+
+The #247 comparison of 11 TASSEL 5 testers against 12 TASSEL 6 workers falls between the 8 and 16
+rows here. TASSEL 5 stops scaling at 4 testers. TASSEL 6 keeps going to about 32 workers, and its
+compute is 2.3x faster at 64. TASSEL 6's read of the HapMap, outside the compute timer, takes
+11 to 14 s.
+
+**End to end, TASSEL 6 loses from 2 threads up.** At 64 threads, TASSEL 5 spends 14 s outside its
+compute time: reading and writing. TASSEL 6 spends 45 s for FastAssociation and 116 s for GLM
+additive, of which reading is 11 to 14 s. The rest is writing the report. In the code, every full-precision
+double goes through an exact big-decimal round-trip check (`shortestRoundTrip` in
+`table/ShortestDecimal.kt`), even though JDK 19 and later already print the shortest form. Writing
+also happens on the scan's driver coroutine, between site blocks, so formatting and compute never
+overlap. This is a follow-up, not part of #206.
+
+Larger cohorts, 64 threads:
+
+| Taxa | TASSEL 5 compute | TASSEL 6 compute | TASSEL 6 GLM additive compute | TASSEL 5 e2e | TASSEL 6 e2e | Peak RSS T5 / T6 / GLM additive (compute) |
+|---:|---:|---:|---:|---:|---:|---|
+| 1,000 | 17.6 s | 7.7 s | 14.7 s | 31.7 s | 53.0 s | 17 / 8 / 24 GiB |
+| 3,000 | 114.2 s | 16.1 s | 27.9 s | 225.6 s | 81.0 s | 42 / 11 / 64 GiB |
+| 5,000 | 212.2 s ! | 23.6 s ! | 39.3 s | 373.8 s (2 runs) | 111.2 s | 79 / 26 / 86 GiB |
+| 10,000 | hung | 43.0 s ! | 67.3 s | 746.8 s (warm-up only) | 222.5 s | - / 53 / 132 GiB |
+| 25,000 | not run | 109.6 s (1 run) | 178.6 s (1 run) | not run | 431.3 s (1 run) | - / 92 / 262 GiB |
+
+From 3,000 taxa up, TASSEL 6 is 7x to 9x faster in compute and about 3x faster end to end. TASSEL 5
+hung twice at 64 testers:
+- At 5,000 taxa, the third end-to-end run had all 64 testers and the report thread print
+  "finished", but it had written 88,041 of 3M rows and did not exit for 6 hours.
+- At 10,000 taxa, the compute run printed nothing in 6 hours, while its warm-up end-to-end run had
+  finished in 747 s.
+
+So TASSEL 5 was not run at 25,000 taxa. At 25,000 taxa TASSEL 6's GLM additive path peaks at
+262 GiB and FastAssociation at 92 GiB. Why GLM needs that much was not investigated.
+
+### Many traits
+
+1,000 taxa, 2,000 traits, maxP 1e-5, streamed reports. traits100k keeps 18,133 rows and traits1m
+keeps 36,343.
+
+| Set | Threads | TASSEL 5 compute | TASSEL 6 compute | TASSEL 5 e2e | TASSEL 6 e2e | TASSEL 6 GLM additive e2e |
+|---|---:|---:|---:|---:|---:|---:|
+| traits100k | 1 | 481.8 s (1 run) | 386.6 s (1 run) | | | |
+| traits100k | 4 | 141.8 s (1 run) | 123.8 s (1 run) | | | |
+| traits100k | 16 | 82.7 s (1 run) | 122.6 s (1 run) | | | |
+| traits100k | 64 | 29.0 s | 75.6 s ! (61.5 to 96.0) | 38.4 s | 90.1 s | 886.1 s |
+| traits1m | 64 | 327.3 s (1 run) | 814.8 s (1 run) | 383.0 s (1 run) | 695.4 s (1 run) | 9,088 s (1 run) |
+
+**With 2,000 traits, TASSEL 6 FastAssociation is 2.5x slower than TASSEL 5 at 64 threads.** It
+stops scaling at 4 workers, while TASSEL 5 scales to 64. The kernel does a dot product of each
+marker with all 2,000 residual columns, a 16 MB matrix, for each marker separately. It also cuts a
+block into runs of `max(65,536 / traits, workers)` markers, which is 32 to 64 here, with a
+synchronization and a chunk hand-off after each run. Either the memory traffic or the hand-offs, or
+both, plausibly limit it. That is a hypothesis from reading the code; a follow-up should profile it.
+GLM additive is about 12x slower than TASSEL 6 FastAssociation here, as expected for one QR per
+test.
+
+### GLM and MLM
+
+64 threads. Median of 3 unless marked. Kinship construction (`tassel kinship`, Centered IBS) is
+timed separately and is not part of any MLM time.
+
+| Set | TASSEL 5 GLM e2e | TASSEL 6 GLM compute / e2e | PLINK 2 `--glm` e2e | Kinship e2e | TASSEL 5 MLM e2e | TASSEL 6 MLM compute (model + test) / e2e | GCTA `--mlma` e2e | TASSEL 6 EachMarker additive e2e | GEMMA `-lmm 1` e2e |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| tutorial | 2.8 s | 0.12 / 3.5 s | not run | 1.6 s | 28.8 s | 0.48 (0.26 + 0.22) / 5.4 s | not run | 14.4 s | not run |
+| small | 3.1 s | 0.25 / 3.2 s | 0.09 s | 1.8 s | 23.4 s | 0.64 (0.42 + 0.23) / 5.7 s | 15.9 s | 8.6 s | 12.1 s |
+| medium | 94.4 s | 2.7 / 28.7 s | 0.32 s | 11.1 s | 9,553 s (1 run) | 66.1 (15.1 + 51.0) / 105.3 s | failed | 465.3 s | 917.0 s |
+| large | 927.0 s | 25.6 / 223.8 s | 2.6 s | 78.5 s | over 6 h (1 run) | 565.7 (17.0 + 548.7) / 774.9 s | failed | not run | not run |
+| wide | not run (§9) | 73.8 / 316.4 s | 3.1 s | 1,654 s (1 run) | not run (§9) | additive: over 6 h (1 run) | not run | not run | not run |
+
+- TASSEL 6 GLM computes 33x faster than TASSEL 5 on medium and large. End to end the margin is
+  3.3x to 4.1x, because of the report cost above. PLINK 2 is 50x to 70x faster than TASSEL 6 GLM
+  additive end to end. It reads PLINK binary
+  genotypes rather than HapMap, prints six significant digits, and fits only the additive model.
+- TASSEL 6 MLM (P3D) is 90x faster than TASSEL 5 on medium. On large, TASSEL 5 did not finish in
+  6 hours, and TASSEL 6 took 13 minutes.
+- On 5,000 taxa, TASSEL 6's P3D did not finish in 6 hours. The marker test rotates every marker by
+  the 5,000 x 5,000 eigenvector matrix, so it costs about 25x the 1,000-taxon run per marker. The
+  kinship alone took 28 minutes. Making MLM fast at this size, for example by compressing or
+  projecting the kinship, is outside this issue.
+- Per-marker REML (`EachMarker`) is 2x faster than GEMMA on medium. It was timed only up to medium,
+  where a run takes minutes and not days.
+- GCTA's REML failed on medium and large because the traits sit at the h^2 = 1 boundary for this
+  kinship. Medium y2 stopped with "more than half of the variance components are constrained". Large
+  y1 overflowed to `-nan`. TASSEL 6 fits these null models at the boundary, with a residual variance of 1e-5 of the genetic
+  variance. GEMMA's null REML on medium y1 returned `nan`, and so did 99,980 of its 99,984 marker
+  tests. On small, GCTA took 15.9 s and GEMMA
+  12.1 s.
+
+### Agreement
+
+`association-agree.py` compares the end-to-end reports by (trait, marker). It reports the largest
+and median |Δ log10 p|, the largest relative difference of the statistic (F or r²), and how many
+pairs fall on different sides of p = 1e-5 and 1e-3.
+
+| Pair | Sets | Pairs compared | Max \|Δ log10 p\| | Crossings |
+|---|---|---:|---:|---:|
+| TASSEL 6 vs TASSEL 5 FastAssociation | large, cohort3k, traits-check (unfiltered), medium-missing | up to 3.0M per set | 7.6e-12 | 0 |
+| same, maxP 1e-5 | traits100k, traits1m | 18,133 and 36,343, identical sets | 3.9e-13 | 0 |
+| same, partial TASSEL 5 output | wide, cohort10k | 88,039 and 108,283 | 3.3e-12 | 0 |
+| TASSEL 6 GLM additive vs TASSEL 6 FastAssociation | every FastAssociation set but medium-missing | up to 3.0M | 4.8e-10 | 0 |
+| TASSEL 6 vs TASSEL 5 GLM | tutorial, small, medium, large | 2,999,607 at large | 2.0e-10 | 0 |
+| TASSEL 6 GLM additive vs PLINK 2 | small, medium, large, wide | 2,999,955 at wide | 2.2e-6 | 0 |
+| TASSEL 6 vs TASSEL 5 MLM (P3D) | tutorial, small | 8,839 and 8,994 | 6.4e-9 | 0 |
+| TASSEL 6 MLM additive vs GCTA, F read as chi-square | small; medium y1 | 8,994; 99,984 | 3.5e-3; 3.7e-2 | 0; 1 at 1e-3 |
+| TASSEL 6 EachMarker additive vs GEMMA | small; medium y2, y3 | 8,952; 199,967 | 2.1e-6; 1.1e-5 | 0 |
+
+- **PLINK 2:** its differences are its six printed digits.
+- **GCTA:** it uses a Wald chi-square with 1 df, where TASSEL uses F(1, error df). Read as printed,
+  the p-values differ by up to 0.56 in log10 on small, with 2 crossings at 1e-5. After converting
+  TASSEL's F to chi-square, what remains is GCTA's single-precision arithmetic and REML stopping
+  rule.
+- **GEMMA:** it printed `nan` for 42 of 8,994 tests on small, where its per-marker REML did not
+  converge. On medium y1 its null REML failed, as described above.
+- **medium-missing:** GLM and FastAssociation differ there by design, since GLM drops a missing call
+  and FastAssociation mean-imputes it. The largest difference is 0.30, with 18 crossings at 1e-3.
+- **Matched departures:** TASSEL 5 MLM reports `errordf` 300 where TASSEL 6 reports 294 (plan Q6,
+  departure M1).
+
+The JVM, Native, and Wasm builds are checked for agreement by the same commonTest suites on every
+target (`./gradlew :tassel-core:allTests` runs jvm, wasmJs, and linuxX64). That includes the
+external-tool oracles of #205 (`ExternalToolOracleTest`), the GLM and MLM goldens, and the
+FastAssociation reference test. There is no native or Wasm CLI to time yet.
+
 ## What is not here
 
 - **1,000 x 1,000,000 sites.** Behind `--million`. TASSEL 5's PCA will not fit in a reasonable heap

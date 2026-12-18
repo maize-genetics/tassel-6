@@ -1,0 +1,18 @@
+key	value
+date	2026-12-12T18:17:47Z
+cpu	AMD Opteron(TM) Processor 6272
+cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+affinity	0-63
+memory	503.4 GiB
+cgroup_memory_max	max
+numa	available: 8 nodes (0-7)
+scratch	local scratch (ext4, 14T free)
+os	Rocky Linux 9.8 (Blue Onyx) (5.14.0-687.60.1.el9_8.x86_64)
+jdk.tassel6	openjdk version "25.0.5.1" 2026-11-17 LTS
+jdk.tassel5	openjdk version "25.0.5.1" 2026-11-17 LTS
+tassel6.commit	3799f844a4704d0dde20cf1f209ec19f35b42a5a (with local changes)
+tassel5	v5.2.98 standalone (52e7675aec4c7ab34bb6e0cfe94b26709f8fd8dd761b4d7892b3aa0e38df3c6e)
+plink2	PLINK v2.0.0-b.1.6LM 64-bit Intel (8 Dec 2026)
+gcta	version v1.94.1 Linux
+gemma	GEMMA 0.98.5 (2021-08-25) by Xiang Zhou, Pjotr Prins and team (C) 2012-2021
+wall_time_limit	unlimited (cpu seconds, ulimit -t)

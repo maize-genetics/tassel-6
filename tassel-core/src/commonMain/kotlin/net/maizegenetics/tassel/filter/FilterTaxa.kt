@@ -3,7 +3,7 @@ package net.maizegenetics.tassel.filter
 import net.maizegenetics.tassel.genotype.Allele
 import net.maizegenetics.tassel.genotype.Genotype
 import net.maizegenetics.tassel.genotype.GenotypeTable
-import net.maizegenetics.tassel.genotype.InMemoryGenotypeTable
+import net.maizegenetics.tassel.genotype.SiteGenotypesBuilder
 import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.ops.operation
 import net.maizegenetics.tassel.ops.report
@@ -65,17 +65,13 @@ suspend fun filterTaxa(
     }
 
     val numberOfSites = table.numberOfSites
-    val genotypes = ByteArray(numberOfSites * selected.size)
-    var offset = 0
+    val genotypes = SiteGenotypesBuilder(selected.size, expectedSites = numberOfSites)
     for (block in table.siteBlocks(taxa = selected)) {
-        for (site in block.sites) {
-            block.copySiteGenotypes(site, genotypes, offset)
-            offset += selected.size
-        }
+        for (site in block.sites) genotypes.addSite(block, site)
         progress.report(block.sites.last + 1, numberOfSites, "Filtering taxa")
     }
     val taxa = TaxaList(selected.map { table.taxa[it] })
-    return InMemoryGenotypeTable.wrap(taxa, table.positions, genotypes)
+    return genotypes.build(taxa, table.positions)
 }
 
 /**

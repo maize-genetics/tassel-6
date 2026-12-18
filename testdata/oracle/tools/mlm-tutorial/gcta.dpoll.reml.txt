@@ -1,0 +1,16 @@
+Performing  REML analysis ... (Note: may take hours depending on sample size).
+262 observations, 3 fixed effect(s), and 2 variance component(s)(including residual variance).
+Calculating prior values of variance components by EM-REML ...
+Updated prior values: 11.6345 11.9539
+logL: -539.919
+Running AI-REML algorithm ...
+Iter.	logL	V(G)	V(e)	
+1	-519.25	12.50887	4.68339	
+2	-505.53	11.83943	3.80649	
+3	-503.27	11.41393	3.40837	
+4	-502.42	11.14297	3.18956	
+5	-502.07	10.58641	2.77346	
+6	-501.79	10.61495	2.80814	
+7	-501.79	10.61421	2.80921	
+8	-501.79	10.61418	2.80925	
+Log-likelihood ratio converged.

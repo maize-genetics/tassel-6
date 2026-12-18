@@ -1,0 +1,13 @@
+Trait	Marker	Chr	Pos	df	r2	p
+y1	half_calls	1	100	1	0.11765	0.16286
+y2	half_calls	1	100	1	0.02751	0.66734
+y3	half_calls	1	100	1	0.13181	0.1288
+y1	two_class_missing	1	300	1	0.01086	0.85363
+y2	two_class_missing	1	300	1	0.14962	0.09537
+y3	two_class_missing	1	300	1	0.00281	0.96008
+y1	hom_missing	1	400	1	0.03715	0.29054
+y2	hom_missing	1	400	1	0.00574	0.68024
+y3	hom_missing	1	400	1	0.12278	0.04928
+y1	multiallelic_hets	1	500	1	0.01667	0.48126
+y2	multiallelic_hets	1	500	1	0.00544	0.68833
+y3	multiallelic_hets	1	500	1	0.03151	0.33105

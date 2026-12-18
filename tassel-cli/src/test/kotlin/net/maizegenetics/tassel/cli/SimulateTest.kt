@@ -4,9 +4,13 @@ import com.github.ajalt.clikt.testing.test
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.buffered
 import kotlinx.io.files.SystemFileSystem
+import net.maizegenetics.tassel.distance.DistanceMatrices
 import net.maizegenetics.tassel.genotype.Genotype
 import net.maizegenetics.tassel.io.HapMap
+import net.maizegenetics.tassel.phenotype.PhenotypeFiles
+import net.maizegenetics.tassel.simulate.simulateGenotypes
 import java.nio.file.Path
+import java.security.MessageDigest
 import kotlin.io.path.readBytes
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -78,5 +82,85 @@ class SimulateTest {
         val result = tasselCommand().test("dev simulate --min-maf 0.4 --max-maf 0.1")
         assertEquals(EXIT_USER_ERROR, result.statusCode)
         assertContains(result.output, "--min-maf")
+    }
+
+    @Test
+    fun theMoveIntoTheCoreKeepsTheFileBytes() = runBlocking {
+        // SHA-256 of this command's file before simulateGenotypes moved from tassel-cli into tassel-core (#203).
+        val file =
+            simulate("--taxa 25 --sites 200 --seed 1", tempDirectory("tassel-simulate-pin").resolve("sim.hmp.txt"))
+        val digest = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") {
+            "%02x".format(it)
+        }
+        assertEquals("e8aff69e309ad9ebc4f3ae7681a167ac76336cde22867f82d457387e2422cb3c", digest)
+    }
+
+    @Test
+    fun traitsWriteThePhenotypeTheTruthTheSubpopulationsAndTheKinshipBesideTheGenotypes() = runBlocking {
+        val directory = tempDirectory("tassel-simulate-traits")
+        val arguments = "--taxa 30 --sites 80 --seed 4 --traits 2 --causal 5 --h2 0.4 --replicates 2 " +
+            "--environments 3 --subpopulations 2 --fst 0.2 --kinship"
+        simulate(arguments, directory.resolve("sim.vcf"))
+        val names = directory.toFile().list().orEmpty().sorted()
+        assertEquals(
+            listOf("sim.kinship.txt", "sim.phenotype.txt", "sim.subpopulations.txt", "sim.truth.tsv", "sim.vcf"),
+            names,
+        )
+
+        val phenotype = SystemFileSystem.source(
+            kotlinx.io.files.Path(directory.resolve("sim.phenotype.txt").toString()),
+        )
+            .buffered().use { PhenotypeFiles.read(it) }.table
+        assertEquals(30 * 2 * 3, phenotype.numberOfObservations)
+        assertEquals(listOf("Taxa", "Env", "trait1", "trait2"), phenotype.attributes.map { it.name })
+
+        val truth = outputText(directory.resolve("sim.truth.tsv")).lines().filter { it.isNotEmpty() }
+        assertEquals("#schema=simulation-truth/1", truth[0])
+        assertTrue("##parameter.subpopulations=2" in truth)
+        assertTrue("##parameter.fst=0.2" in truth)
+        assertTrue("##parameter.causal=5" in truth)
+        assertTrue("##seed=4" in truth)
+        assertEquals(2 * 5, truth.count { it.startsWith("trait1\t") || it.startsWith("trait2\t") })
+
+        val subpopulations = outputText(directory.resolve("sim.subpopulations.txt")).lines()
+        assertEquals("Taxa\tSubpopulation", subpopulations[2])
+        assertEquals("taxon_30\tP2", subpopulations[32])
+
+        val kinship = SystemFileSystem.source(kotlinx.io.files.Path(directory.resolve("sim.kinship.txt").toString()))
+            .buffered().use { DistanceMatrices.read(it) }
+        assertEquals(30, kinship.numberOfTaxa)
+    }
+
+    @Test
+    fun withoutTraitsTheGenotypesAreTheOnlyFile() = runBlocking {
+        val directory = tempDirectory("tassel-simulate-plain")
+        simulate("--taxa 10 --sites 20 --seed 1", directory.resolve("plain"))
+        assertEquals(listOf("plain.hmp.txt"), directory.toFile().list().orEmpty().toList())
+    }
+
+    @Test
+    fun filesBesideTheGenotypesNeedAnOutput() = runBlocking {
+        for (option in listOf("--traits 1", "--kinship")) {
+            val result = tasselCommand().test("dev simulate --taxa 10 --sites 20 $option")
+            assertEquals(EXIT_USER_ERROR, result.statusCode, option)
+            assertContains(result.output, "--output")
+        }
+        val tooMany = tasselCommand().test(
+            "dev simulate --taxa 10 --sites 20 --traits 1 --causal 21 --output ${tempDirectory(
+                "tassel-simulate-bad",
+            )}/x",
+        )
+        assertEquals(EXIT_USER_ERROR, tooMany.statusCode, tooMany.output)
+    }
+
+    @Test
+    fun theStemDropsAnyGenotypeExtension() {
+        assertEquals("run/sim", simulationStem("run/sim.hmp.txt"))
+        assertEquals("sim", simulationStem("sim.HMP.TXT"))
+        assertEquals("sim", simulationStem("sim.vcf.gz"))
+        assertEquals("sim", simulationStem("sim.vcf"))
+        assertEquals("sim", simulationStem("sim.bcf"))
+        assertEquals("sim", simulationStem("sim"))
+        assertEquals("sim.txt", simulationStem("sim.txt"))
     }
 }

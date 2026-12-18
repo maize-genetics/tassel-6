@@ -95,11 +95,35 @@ class AppViewModelTest {
         viewModel.handle(AppEvent.ShowForm("summary"))
         viewModel.handle(AppEvent.Run)
         testScheduler.advanceUntilIdle()
+        // The summary is a result node the app holds; the engine keeps only the dataset (tassel-6#242).
+        assertEquals(1, viewModel.state.value.results.size)
+        assertEquals(1, engine.held.size, "held handles: ${engine.held}")
 
         viewModel.handle(AppEvent.Close(viewModel.state.value.datasets.single().id))
         testScheduler.advanceUntilIdle()
 
-        assertEquals(1, engine.released.size, "released handles: ${engine.released}")
+        assertEquals(emptySet(), engine.held)
+    }
+
+    @Test
+    fun aRunGivesItsResultBackToTheEngineSoClosingTheResultFreesIt() = runTest {
+        val engine = ReleaseRecordingEngine()
+        val files = FakeGenotypeFiles(tutorial = TextGenotypeFile("mdp_genotype.hmp.txt", SMALL_HAPMAP))
+        val viewModel = AppViewModel(files, engine, RecordingResultFiles(), this)
+        viewModel.handle(AppEvent.OpenTutorial)
+        testScheduler.advanceUntilIdle()
+
+        repeat(2) {
+            viewModel.handle(AppEvent.ShowForm("summary"))
+            viewModel.handle(AppEvent.Run)
+            testScheduler.advanceUntilIdle()
+        }
+
+        // Two results in the tree, and the engine holds the dataset alone: each run's output handle was released
+        // once the app had the output, so closing a result node leaves nothing behind in the engine.
+        assertEquals(2, viewModel.state.value.results.size)
+        assertEquals(1, engine.held.size, "held handles: ${engine.held}")
+        assertEquals(2, engine.released.size, "released handles: ${engine.released}")
     }
 
     @Test

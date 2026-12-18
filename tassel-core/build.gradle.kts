@@ -54,6 +54,17 @@ tasks.withType<Test>().configureEach { environment(testDataEnv, testDataDir.asFi
 tasks.withType<KotlinJsTest>().configureEach { environment(testDataEnv, testDataDir.asFile.absolutePath) }
 tasks.withType<KotlinNativeTest>().configureEach { environment(testDataEnv, testDataDir.asFile.absolutePath) }
 
+// `-Ptassel.longValidation=true` runs the association validation simulations at full size (tassel-6#204,
+// docs/association-validation.md). It reaches commonTest on every target through this variable, and is a task input,
+// so turning it on or off reruns the tests.
+val longValidation = providers.gradleProperty("tassel.longValidation").orNull.toBoolean().toString()
+val longValidationEnv = "TASSEL_LONG_VALIDATION"
+
+tasks.withType<AbstractTestTask>().configureEach { inputs.property("longValidation", longValidation) }
+tasks.withType<Test>().configureEach { environment(longValidationEnv, longValidation) }
+tasks.withType<KotlinJsTest>().configureEach { environment(longValidationEnv, longValidation) }
+tasks.withType<KotlinNativeTest>().configureEach { environment(longValidationEnv, longValidation) }
+
 kotlin {
     jvmToolchain(libs.versions.jdk.get().toInt())
 

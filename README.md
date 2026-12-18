@@ -8,11 +8,13 @@ An analysis is written once, in `commonMain`, and the same code runs in a comman
 desktop application, and a browser tab with no server. Every ported analysis is tested against
 TASSEL 5's own output, byte for byte where the format allows it.
 
-> **Status: alpha (`6.0.0-alpha.2`).** Genotype summary, site and taxa filters, Centered IBS kinship,
-> and PCA are ported. This release reads bgzipped VCF, BCF, and one region of a CSI- or TBI-indexed
-> file, writes VCF and BCF, and reads, summarizes, transforms, and joins TASSEL 5 phenotype files,
-> on the command line, the desktop app, and in the browser. It is not a replacement for TASSEL 5 yet,
-> and the [known limits](docs/poc/benchmarks.md#known-limits) are written down rather than glossed over.
+> **Status: alpha (`6.0.0-alpha.3`).** Genotype summary, site and taxa filters, Centered IBS kinship,
+> and PCA are ported, and this release adds association mapping: GLM, MLM (P3D, per-marker variance
+> re-estimation, and compression), phenotype-only BLUEs, and TASSEL 5's FastAssociation, with
+> Manhattan and QQ plots in the app. It reads bgzipped VCF, BCF, and one region of a CSI- or
+> TBI-indexed file, writes VCF and BCF, and reads, summarizes, transforms, and joins TASSEL 5 phenotype
+> files, on the command line, the desktop app, and in the browser. It is not a replacement for TASSEL 5
+> yet, and the [known limits](docs/poc/benchmarks.md#known-limits) are written down rather than glossed over.
 
 ## What works today
 
@@ -27,6 +29,10 @@ TASSEL 5's own output, byte for byte where the format allows it.
 | `summary`, `filter-sites`, `filter-taxa` | yes | yes | yes |
 | `kinship` (Centered IBS) | yes | yes | yes |
 | `pca` (scores, eigenvalues, eigenvectors) | yes | yes | yes |
+| Read a kinship matrix (TASSEL square-matrix text) | yes | yes | yes |
+| `glm` and `mlm` (Bonferroni or BH corrections, lambda GC), and `blues` | yes | yes | yes |
+| `fast-association` (additive, or additive + dominance) | yes | yes | yes |
+| Manhattan and QQ plots, with SVG export | no | yes | yes |
 | Write TASSEL 5-readable output | yes | yes | yes |
 
 The desktop and browser apps are the same Compose Multiplatform code, and both compute locally. The
@@ -72,6 +78,32 @@ genotype and one or more phenotypes:
 $T phenotype-summary --input testdata/tutorial/mdp_traits.txt --output summary   # summary.attributes.txt, .levels.txt, .taxa.txt
 $T transform-phenotype --input testdata/tutorial/mdp_traits.txt --log natural --output logged
 $T join-phenotypes --input testdata/tutorial/mdp_traits.txt --input testdata/tutorial/mdp_population_structure.txt --output joined
+```
+
+Association scans repeat `--input` the same way: genotypes, phenotypes, and covariates in one run,
+matched by content. `fast-association` is TASSEL 5's `FastMultithreadedAssociationPlugin`: each
+marker's additive dosage tested against every trait, keeping the pairs with p at most `--max-p`
+(0.001 by default). For a panel with many traits, `--write-to-file` writes the rows to
+`--output-file` as the scan runs instead of holding them in memory:
+
+```bash
+$T fast-association --input testdata/tutorial/mdp_genotype_chr9_10.hmp.txt \
+  --input testdata/phenotype/mdp_traits_nomissing.txt --input testdata/tutorial/mdp_population_structure.txt \
+  --covariates Q1,Q2 --output fast                                     # fast.fast_association.txt
+$T fast-association --input testdata/tutorial/mdp_genotype_chr9_10.hmp.txt \
+  --input testdata/phenotype/mdp_traits_nomissing.txt --input testdata/tutorial/mdp_population_structure.txt \
+  --covariates Q1,Q2 --max-p 1 --write-to-file --output-file all       # all.txt, every pair
+```
+
+`--encoding additive-dominance` fits TASSEL 5's `EqtlAssociationPlugin` model instead: the dosage
+and a heterozygote indicator tested together, with 2 df, or 1 where the indicator adds nothing (a
+site with no heterozygote, say). The report's `df` column says which; TASSEL 5 writes 1 on every
+row. The default stays `additive`.
+
+```bash
+$T fast-association --input testdata/tutorial/mdp_genotype_chr9_10.hmp.txt \
+  --input testdata/phenotype/mdp_traits_nomissing.txt --input testdata/tutorial/mdp_population_structure.txt \
+  --covariates Q1,Q2 --encoding additive-dominance --output dom        # dom.fast_association.txt
 ```
 
 Every subcommand and every one of its options is generated from an operation spec, so `--help` is

@@ -3,7 +3,7 @@ package net.maizegenetics.tassel.filter
 import net.maizegenetics.tassel.genotype.AlleleStats
 import net.maizegenetics.tassel.genotype.Genotype
 import net.maizegenetics.tassel.genotype.GenotypeTable
-import net.maizegenetics.tassel.genotype.InMemoryGenotypeTable
+import net.maizegenetics.tassel.genotype.SiteGenotypesBuilder
 import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.ops.operation
 import net.maizegenetics.tassel.ops.report
@@ -116,9 +116,8 @@ suspend fun filterSites(
     val rewrites = filter.usesStats || filter.removeMinorSnpStates
     if (!rewrites && range.first == 0 && range.last == table.numberOfSites - 1) return table
 
-    val numberOfTaxa = table.numberOfTaxa
     val keptPositions = ArrayList<Position>()
-    val keptGenotypes = ArrayList<ByteArray>()
+    val keptGenotypes = SiteGenotypesBuilder(table.numberOfTaxa)
     for (block in table.siteBlocks()) {
         if (block.sites.last < range.first) continue
         if (block.sites.first > range.last) break
@@ -132,14 +131,12 @@ suspend fun filterSites(
                 if (filter.removeMinorSnpStates) maskMinorSnpStates(genotypes, stats)
             }
             keptPositions += table.positions[site]
-            keptGenotypes += genotypes
+            keptGenotypes.addSite(genotypes)
         }
         progress.report(block.sites.last + 1, table.numberOfSites, "Filtering sites")
     }
 
-    val combined = ByteArray(keptGenotypes.size * numberOfTaxa)
-    keptGenotypes.forEachIndexed { site, genotypes -> genotypes.copyInto(combined, site * numberOfTaxa) }
-    return InMemoryGenotypeTable.wrap(table.taxa, PositionList(keptPositions), combined)
+    return keptGenotypes.build(table.taxa, PositionList(keptPositions))
 }
 
 /**

@@ -1,0 +1,11 @@
+site	chromosome	position	status	a1	a2	a1_copies	a2_copies
+common_biallelic	1	100	kept	C	A	38	42
+no_hets	1	200	kept	G	A	36	44
+multiallelic	1	300	multiallelic				
+indel	1	400	kept	-	+	34	46
+monomorphic	2	100	monomorphic				
+rare_het	2	200	kept	T	C	18	62
+rare_homozygote	2	300	kept	T	G	9	71
+missing_calls	2	400	kept	C	A	30	34
+mostly_missing	2	500	kept	T	A	8	10
+two_class_het	3	100	kept	G	A	15	65

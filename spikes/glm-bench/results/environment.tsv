@@ -1,0 +1,22 @@
+key	value
+date	2026-11-29T17:05:27Z
+host.cpu	Apple M2 Max
+host.cores	12
+host.perf_cores	8
+host.eff_cores	4
+host.memory_bytes	68719476736
+os	macOS 27.2.1 (Darwin 27.2.0)
+jdk	openjdk version "25.0.4.1" 2026-08-18 LTS
+tassel6.commit	d4687b2f8d65f5e0968d6caa0e92b2b1af845240
+tassel6.branch	feature/glm-benchmark-spike
+tassel6.develop	8c6f8b837dcbe82065dba33796fc4cea7304440d
+tassel5.release	v5.2.98 standalone (52e7675aec4c7ab34bb6e0cfe94b26709f8fd8dd761b4d7892b3aa0e38df3c6e)
+R	R version 4.6.2 (2026-10-29) -- "Diversified Portfolio"
+t6.jvm.java.version	25.0.4.1+1-LTS
+t6.jvm.java.vendor	Eclipse Adoptium
+t6.jvm.vm	OpenJDK 64-Bit Server VM
+t6.jvm.os	Mac OS X 27.2.1 aarch64
+t6.jvm.cpus	12
+t6.jvm.maxHeap	1073741824
+t6.jvm.jvmArgs	-Xms1g -Xmx1g -XX:+UseG1GC
+t6.jvm.gc	G1 Young Generation,G1 Concurrent GC,G1 Old Generation

@@ -40,6 +40,7 @@ fun tasselCommand(): CliktCommand = Tassel().subcommands(
         BgzfWriteBench(),
         VcfRegionBench(),
         BcfBench(),
+        AssociationBench(),
     ),
 )
 

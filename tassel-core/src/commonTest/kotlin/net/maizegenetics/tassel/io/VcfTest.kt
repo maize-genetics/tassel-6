@@ -9,11 +9,14 @@ import net.maizegenetics.tassel.genotype.Allele
 import net.maizegenetics.tassel.genotype.Genotype
 import net.maizegenetics.tassel.genotype.GenotypeTable
 import net.maizegenetics.tassel.genotype.Nucleotide
+import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.position.Position
 import net.maizegenetics.tassel.testing.GoldenManifest
 import net.maizegenetics.tassel.testing.SuspendLazy
 import net.maizegenetics.tassel.testing.TestData
 import net.maizegenetics.tassel.testing.Tolerance
+import net.maizegenetics.tassel.testing.assertSameGenotypes
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
@@ -84,6 +87,42 @@ class VcfTest {
         assertEquals(golden.size, written.size, "number of lines")
         written.forEachIndexed { index, line ->
             if (line != golden[index]) reportLineDifference(skipped.size + index, golden[index], line)
+        }
+    }
+
+    @Test
+    fun readsTheTutorialIntoManySegments() = runTest {
+        // 4 KiB holds eight of the tutorial's 281-taxon sites, so the table is 387 segments, and every site block
+        // the writer walks straddles them. A file past 2^31 genotypes takes this path with 256 MiB segments.
+        val table = Vcf.read(Buffer().also { it.write(TestData.readBytes(TUTORIAL)) }, ProgressReporter.None, 4096)
+        assertSameGenotypes(tutorial(), table)
+        val expected = Buffer().also { Vcf.write(tutorial(), it) }.readString()
+        val written = Buffer().also { Vcf.write(table, it) }.readString()
+        assertTrue(expected == written, "VCF written from 387 segments differs from one segment")
+    }
+
+    @Test
+    fun sortsSitesAcrossSegments() = runTest {
+        val calls = listOf("0/0", "0/1", "1/1", "./.", "1|0")
+        val sorted = (0 until 24).map { index ->
+            val genotypes = (0 until 3).map { taxon -> calls[(index * 3 + taxon) % calls.size] }
+            site(
+                "s$index",
+                "A",
+                "C",
+                *genotypes.toTypedArray(),
+                chromosome = "${1 + index / 8}",
+                position = "${100 + index % 8 * 7}",
+            )
+        }
+        val expected = read(header("T1", "T2", "T3"), *sorted.toTypedArray())
+        val shuffled = sorted.shuffled(Random(11))
+        // One, two, and four sites per segment.
+        for (segmentBytes in listOf(1, 6, 12)) {
+            val buffer = Buffer().also { buffer ->
+                (listOf(header("T1", "T2", "T3")) + shuffled).forEach { buffer.writeString(it + "\n") }
+            }
+            assertSameGenotypes(expected, Vcf.read(buffer, ProgressReporter.None, segmentBytes), "$segmentBytes")
         }
     }
 

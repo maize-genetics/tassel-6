@@ -84,6 +84,7 @@ class FakeGenotypeFiles(
     private val chosen: GenotypeFile? = null,
     private val chosenFiles: List<GenotypeFile>? = chosen?.let { listOf(it) },
     private val tutorialPhenotypes: List<GenotypeFile> = emptyList(),
+    private val tutorialKinship: GenotypeFile? = null,
 ) : GenotypeFiles {
     /** How many times the app asked for the tutorial dataset. */
     var tutorialRequests: Int = 0
@@ -96,6 +97,8 @@ class FakeGenotypeFiles(
     override suspend fun tutorial(): GenotypeFile = tutorial.also { tutorialRequests++ }
 
     override suspend fun tutorialPhenotypes(): List<GenotypeFile> = tutorialPhenotypes
+
+    override suspend fun tutorialKinship(): GenotypeFile? = tutorialKinship
 
     override suspend fun choose(): List<GenotypeFile>? {
         chooseRequests++
@@ -118,6 +121,16 @@ fun phenotypeText(traits: Map<String, List<String>>, taxa: List<String> = listOf
     val rows = taxa.indices.map { row -> (listOf(taxa[row]) + traits.values.map { it[row] }).joinToString("\t") }
     return (listOf("<Phenotype>", types, names) + rows).joinToString("\n") + "\n"
 }
+
+/**
+ * A square-matrix file of [taxa], with `1` on the diagonal and [offDiagonal] elsewhere, as TASSEL writes a kinship:
+ * the number of taxa, then a row per taxon.
+ */
+fun kinshipText(taxa: List<String> = listOf("B73", "Mo17", "CML247"), offDiagonal: String = "0.25"): String = (
+    listOf(taxa.size.toString()) + taxa.mapIndexed { row, taxon ->
+        (listOf(taxon) + taxa.indices.map { if (it == row) "1" else offDiagonal }).joinToString("\t")
+    }
+    ).joinToString("\n") + "\n"
 
 /** Three taxa, two sites: enough to tell that a file was parsed and not invented. */
 val SMALL_HAPMAP: String = hapMapText(listOf("B73", "Mo17", "CML247"), listOf("ACM", "GGT"))

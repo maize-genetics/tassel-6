@@ -24,17 +24,18 @@ import kotlin.test.assertTrue
 /** Exporting a result, which is the last step of every analysis and the one that has to match TASSEL 5. */
 class ExportTest {
     @Test
-    fun exportingTheShownPaneWritesTheTasselTextForIt() = runTest {
+    fun aKinshipExportsAsTasselSquareMatrixText() = runTest {
         val saved = RecordingResultFiles()
         val viewModel = loaded(this, saved)
         viewModel.handle(AppEvent.ShowForm("kinship"))
         viewModel.handle(AppEvent.Run)
         testScheduler.advanceUntilIdle()
 
-        viewModel.handle(AppEvent.ExportResult)
+        // The kinship is a dataset (#201), exported from the tree like a phenotype: one format, no menu.
+        viewModel.handle(AppEvent.ExportDataset(viewModel.state.value.datasets.last().id))
         testScheduler.advanceUntilIdle()
 
-        assertEquals(listOf("tutorial.kinship.txt"), saved.names)
+        assertEquals(listOf("tutorial.hmp.txt + kinship.txt"), saved.names)
         val lines = saved.contents.single().lineSequence().toList()
         // TASSEL 5's square-matrix text: the annotations sorted by key, the taxa count, then a row per taxon.
         assertTrue(lines[0].startsWith("##Centered_IBS.SumPk="), lines[0])

@@ -4,6 +4,7 @@ import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.CliktError
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.parameters.options.default
+import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
 import com.github.ajalt.clikt.parameters.types.double
@@ -18,13 +19,10 @@ import kotlinx.io.RawSink
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.writeString
 import net.maizegenetics.tassel.distance.centeredIbs
 import net.maizegenetics.tassel.distance.centeredIbsPanelColumns
 import net.maizegenetics.tassel.distance.centeredIbsPanelSites
-import net.maizegenetics.tassel.genotype.Allele
-import net.maizegenetics.tassel.genotype.Genotype
-import net.maizegenetics.tassel.genotype.GenotypeTable
-import net.maizegenetics.tassel.genotype.InMemoryGenotypeTable
 import net.maizegenetics.tassel.io.Bcf
 import net.maizegenetics.tassel.io.BgzfLayout
 import net.maizegenetics.tassel.io.BgzfReader
@@ -35,11 +33,11 @@ import net.maizegenetics.tassel.io.bgzfWorkerCount
 import net.maizegenetics.tassel.io.openBgzfWriter
 import net.maizegenetics.tassel.io.openRandomAccessSource
 import net.maizegenetics.tassel.io.parseVcfRegion
-import net.maizegenetics.tassel.position.Chromosome
-import net.maizegenetics.tassel.position.Position
-import net.maizegenetics.tassel.position.PositionList
-import net.maizegenetics.tassel.taxa.TaxaList
-import kotlin.random.Random
+import net.maizegenetics.tassel.simulate.PhenotypeSimulation
+import net.maizegenetics.tassel.simulate.simulateGenotypes
+import net.maizegenetics.tassel.simulate.simulatePhenotypes
+import net.maizegenetics.tassel.simulate.simulatedSubpopulations
+import net.maizegenetics.tassel.table.doubleToString
 import kotlin.time.TimeSource
 
 /** Developer tools. These are not analyses, so they are hand-written rather than generated. */
@@ -49,18 +47,18 @@ class Dev : CliktCommand(name = "dev") {
     override fun run() = Unit
 }
 
-/** Base pairs between simulated sites, so a 100,000-site table spans 100 Mb of chromosome 1. */
-private const val SITE_SPACING = 1_000
-
-/** Simulated taxa are `taxon_0001`, with enough digits for the count. */
-private const val TAXON_PREFIX = "taxon_"
-
 /**
- * Writes a synthetic HapMap file. The same options always produce the same bytes, on any machine:
- * every draw comes from `kotlin.random.Random(seed)`, used in one fixed order.
+ * Writes a synthetic HapMap file and, on request, phenotypes with known effects, their truth, the subpopulations, and
+ * a kinship. The same options always produce the same bytes, on any machine: every draw comes from
+ * `kotlin.random.Random(seed)`, used in one fixed order ([simulateGenotypes], [simulatePhenotypes]).
+ *
+ * The genotypes go to `--output` as before. The other files share its base name, without a genotype extension:
+ * `--output sim.hmp.txt` also writes `sim.phenotype.txt` and `sim.truth.tsv` (`--traits`), `sim.subpopulations.txt`
+ * (`--subpopulations` above 1), and `sim.kinship.txt` (`--kinship`). Genotypes on standard output come alone.
  */
 class Simulate : CliktCommand(name = "simulate") {
-    override fun help(context: Context): String = "Generate a synthetic HapMap genotype file"
+    override fun help(context: Context): String =
+        "Generate a synthetic HapMap genotype file, and optionally phenotypes with known effects"
 
     private val taxa by option("--taxa", help = "Number of taxa", metavar = "INT")
         .int().restrictTo(min = 1).default(100)
@@ -75,21 +73,109 @@ class Simulate : CliktCommand(name = "simulate") {
         help = "Proportion of genotypes left unknown",
         metavar = "NUMBER",
     ).double().restrictTo(0.0..1.0).default(0.0)
-    private val seed by option("--seed", help = "Random seed; the same seed gives the same file", metavar = "INT")
+    private val subpopulations by option(
+        "--subpopulations",
+        help = "Subpopulations of near-equal size, each with its own allele frequencies (Balding-Nichols)",
+        metavar = "INT",
+    ).int().restrictTo(min = 1).default(1)
+    private val fst by option(
+        "--fst",
+        help = "Divergence of the subpopulations' allele frequencies, in [0, 1)",
+        metavar = "NUMBER",
+    ).double().default(DEFAULT_FST)
+    private val traits by option(
+        "--traits",
+        help = "Number of simulated traits; 0 writes genotypes only",
+        metavar = "INT",
+    ).int().restrictTo(min = 0).default(0)
+    private val h2 by option("--h2", help = "Heritability of one observation, in [0, 1]", metavar = "NUMBER")
+        .double().restrictTo(0.0..1.0).default(DEFAULT_H2)
+    private val causal by option("--causal", help = "Causal markers per trait", metavar = "INT")
+        .int().restrictTo(min = 1).default(DEFAULT_CAUSAL)
+    private val effectSd by option(
+        "--effect-sd",
+        help = "Standard deviation of a causal marker's effect",
+        metavar = "NUMBER",
+    ).double().default(1.0)
+    private val replicates by option(
+        "--replicates",
+        help = "Observations of each taxon per environment",
+        metavar = "INT",
+    ).int().restrictTo(min = 1).default(1)
+    private val environments by option(
+        "--environments",
+        help = "Environments, each with its own effect, written as the Env factor",
+        metavar = "INT",
+    ).int().restrictTo(min = 1).default(1)
+    private val kinship by option("--kinship", help = "Also write the Centered IBS kinship of the genotypes")
+        .flag()
+    private val seed by option("--seed", help = "Random seed; the same seed gives the same files", metavar = "INT")
         .long().default(0L)
     private val output by option(
         "--output",
         "-o",
-        help = "Where to write the HapMap file; omit to write to standard output",
+        help = "Where to write the HapMap file; omit to write to standard output. Other files share its base name",
         metavar = "PATH",
     )
 
     override fun run() = cliRun {
         require(minMaf <= maxMaf) { "--min-maf ($minMaf) is above --max-maf ($maxMaf)" }
+        val base = output
+        if (base == null && (traits > 0 || kinship)) {
+            throw CliktError(
+                "--traits and --kinship write files beside the genotypes; give --output",
+                statusCode = EXIT_USER_ERROR,
+            )
+        }
+        val phenotypeOptions = if (traits > 0) {
+            PhenotypeSimulation(traits, h2, causal, effectSd, replicates, environments)
+        } else {
+            null
+        }
         CliLog.info("simulating $taxa taxa x $sites sites, seed $seed")
-        val table = simulateGenotypes(taxa, sites, minMaf, maxMaf, missingRate, seed)
-        runBlocking { writeResult(table, output, stderrProgress()) }
+        val table = simulateGenotypes(taxa, sites, minMaf, maxMaf, missingRate, seed, subpopulations, fst)
+        runBlocking {
+            writeResult(table, base, stderrProgress())
+            if (base == null) return@runBlocking
+            val stem = simulationStem(base)
+            if (subpopulations > 1) {
+                writeResult(simulatedSubpopulations(taxa, subpopulations), "$stem.subpopulations.txt")
+            }
+            if (phenotypeOptions != null) {
+                CliLog.info("simulating $traits traits")
+                val phenotypes = simulatePhenotypes(table, phenotypeOptions, seed)
+                writeResult(phenotypes.phenotype, "$stem.phenotype.txt")
+                val truth = Path("$stem.truth.tsv")
+                SystemFileSystem.sink(truth).buffered().use {
+                    it.writeString(phenotypes.truthText(genotypeParameters()))
+                }
+                CliLog.info("wrote $truth")
+            }
+            if (kinship) writeResult(centeredIbs(table, progress = stderrProgress("Kinship")), "$stem.kinship.txt")
+        }
     }
+
+    /** The genotype options, for the truth file's provenance, under the names [simulatePhenotypes] uses. */
+    private fun genotypeParameters(): Map<String, String> = linkedMapOf(
+        "taxa" to taxa.toString(),
+        "sites" to sites.toString(),
+        "minMaf" to doubleToString(minMaf),
+        "maxMaf" to doubleToString(maxMaf),
+        "missingRate" to doubleToString(missingRate),
+        "subpopulations" to subpopulations.toString(),
+        "fst" to doubleToString(fst),
+    )
+}
+
+private const val DEFAULT_FST = 0.1
+private const val DEFAULT_H2 = 0.5
+private const val DEFAULT_CAUSAL = 10
+
+/** [output] without a genotype extension (any case), so `sim.hmp.txt` and `sim` both give `sim`. */
+internal fun simulationStem(output: String): String {
+    val extension = listOf(HAPMAP_EXTENSION, VCF_GZIP_EXTENSION, VCF_EXTENSION, BCF_EXTENSION)
+        .firstOrNull { output.endsWith(it, ignoreCase = true) }
+    return if (extension == null) output else output.dropLast(extension.length)
 }
 
 /**
@@ -362,52 +448,4 @@ private fun formatSeconds(seconds: Double): String {
     val whole = micros / 1_000_000
     val fraction = (micros % 1_000_000).toString().padStart(6, '0')
     return "$whole.$fraction"
-}
-
-/**
- * A genotype table drawn from [seed]. Each site gets a minor allele frequency drawn uniformly from
- * `[minMaf, maxMaf]` and two distinct nucleotides; each genotype is then two independent alleles
- * (Hardy-Weinberg), or unknown with probability [missingRate].
- *
- * The draws happen site by site and, within a site, taxon by taxon, so the output depends only on
- * the arguments.
- */
-fun simulateGenotypes(
-    taxa: Int,
-    sites: Int,
-    minMaf: Double = 0.05,
-    maxMaf: Double = 0.5,
-    missingRate: Double = 0.0,
-    seed: Long = 0L,
-): GenotypeTable {
-    require(taxa > 0 && sites > 0) { "taxa and sites must be positive: $taxa x $sites" }
-    require(minMaf in 0.0..0.5 && maxMaf in 0.0..0.5) { "allele frequencies must be in [0, 0.5]" }
-    require(minMaf <= maxMaf) { "minMaf ($minMaf) is above maxMaf ($maxMaf)" }
-    require(missingRate in 0.0..1.0) { "missingRate must be in [0, 1]: $missingRate" }
-    require(sites.toLong() * taxa <= Int.MAX_VALUE) { "$taxa taxa x $sites sites is too large to hold in memory" }
-
-    val random = Random(seed)
-    val chromosome = Chromosome.of(1)
-    val nucleotides = byteArrayOf(Allele.A, Allele.C, Allele.G, Allele.T)
-    val positions = ArrayList<Position>(sites)
-    val genotypes = ByteArray(sites * taxa)
-    for (site in 0 until sites) {
-        val maf = if (minMaf == maxMaf) minMaf else minMaf + random.nextDouble() * (maxMaf - minMaf)
-        val major = nucleotides[random.nextInt(nucleotides.size)]
-        var minor = nucleotides[random.nextInt(nucleotides.size)]
-        while (minor == major) minor = nucleotides[random.nextInt(nucleotides.size)]
-        positions += Position(chromosome, (site + 1) * SITE_SPACING)
-        val offset = site * taxa
-        for (taxon in 0 until taxa) {
-            genotypes[offset + taxon] = if (random.nextDouble() < missingRate) {
-                Genotype.UNKNOWN
-            } else {
-                val first = if (random.nextDouble() < maf) minor else major
-                val second = if (random.nextDouble() < maf) minor else major
-                Genotype.of(first, second)
-            }
-        }
-    }
-    val names = List(taxa) { TAXON_PREFIX + (it + 1).toString().padStart(taxa.toString().length, '0') }
-    return InMemoryGenotypeTable.of(TaxaList.of(names), PositionList(positions), genotypes)
 }

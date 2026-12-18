@@ -25,8 +25,99 @@ fun doubleToString(value: Double): String = when {
     value.isNaN() -> NAN
     value == Double.POSITIVE_INFINITY -> INFINITY
     value == Double.NEGATIVE_INFINITY -> "-$INFINITY"
-    else -> javaLayout(value.toString())
+    else -> javaLayout(shortestRoundTrip(value))
 }
+
+/**
+ * The platform's digits for [value], shortened when they are not the shortest. Kotlin/Wasm writes `7668.1141812907445`
+ * where Java writes `7668.114181290744`: both read back as the same double, and Java's is shorter. A string of 15
+ * digits or fewer is always the shortest, so only longer ones are searched: the fewest digits that read back as
+ * [value], the one nearest the exact value when two do, as Java does.
+ *
+ * "Reads back" is decided exactly, in integers, by [readsBackAs], not by `toDouble`: Kotlin/Wasm's parser is off by an
+ * ulp for some 16 and 17 digit strings.
+ *
+ * Whether some decimal of `count` digits reads back can only change from no to yes as `count` grows: a shorter decimal
+ * padded with zeros is a longer one, and when any decimal of a length reads back, so does the one of that length
+ * nearest [value]. So the fewest digits are found by bisection, and when one digit fewer than the platform's does not
+ * read back, the platform's digits are already the shortest. On the JVM, whose digits are Java's, that one check is
+ * all nearly every value needs; trying each length from one up took as many as 16, each expanding [value] exactly,
+ * which made a streamed report of millions of cells (tassel-6#209) take minutes. [platform] is a parameter so tests
+ * can give a longer spelling than their target's.
+ */
+internal fun shortestRoundTrip(value: Double, platform: String = value.toString()): String {
+    val mantissa = platform.trimStart('-').substringBefore('e').substringBefore('E')
+    val significant = mantissa.replace(".", "").trim('0').length
+    if (significant <= MAX_ALWAYS_SHORTEST) return platform
+    val magnitude = kotlin.math.abs(value)
+
+    // The decimal of count digits that reads back as value, nearest the exact value first; null if none does.
+    fun readingBack(count: Int) = DoubleFormat.significantDigits(magnitude, count).firstOrNull {
+        readsBackAs(value, it.digits.toLong(), it.power - it.digits.length + 1)
+    }
+    // Every length below low fails; high succeeds, with shortest its decimal.
+    var low = 1
+    var high = significant - 1
+    var shortest = readingBack(high) ?: return platform
+    while (low < high) {
+        val middle = (low + high) / 2
+        val candidate = readingBack(middle)
+        if (candidate == null) {
+            low = middle + 1
+        } else {
+            high = middle
+            shortest = candidate
+        }
+    }
+    val sign = if (value < 0.0) "-" else ""
+    val digits = shortest.digits
+    return sign + digits[0] + "." + digits.drop(1).ifEmpty { "0" } + "E" + shortest.power
+}
+
+/**
+ * Whether the decimal `digits * 10^exponent` lies in the interval of reals that round to [value]: between the
+ * midpoints to its neighbours, a midpoint itself counting only when [value]'s significand is even. Exact: both
+ * sides are scaled to whole numbers and compared digit by digit.
+ */
+internal fun readsBackAs(value: Double, digits: Long, exponent: Int): Boolean {
+    val bits = kotlin.math.abs(value).toRawBits()
+    val biased = ((bits ushr 52) and 0x7FF).toInt()
+    val fraction = bits and 0x000F_FFFF_FFFF_FFFFL
+    val significand = if (biased == 0) fraction else fraction or (1L shl 52)
+    val binaryExponent = if (biased == 0) -1074 else biased - 1075
+    // Below a power of two the neighbour is twice as close, so the interval is half as wide there.
+    val narrowBelow = biased > 1 && fraction == 0L
+    val above = compare(digits, exponent, 2 * significand + 1, binaryExponent - 1)
+    val below = if (narrowBelow) {
+        compare(digits, exponent, 4 * significand - 1, binaryExponent - 2)
+    } else {
+        compare(digits, exponent, 2 * significand - 1, binaryExponent - 1)
+    }
+    val even = significand % 2 == 0L
+    return (above < 0 || (above == 0 && even)) && (below > 0 || (below == 0 && even))
+}
+
+/** The sign of `a * 10^tenPower - b * 2^twoPower`, for positive [a] and [b]. */
+private fun compare(a: Long, tenPower: Int, b: Long, twoPower: Int): Int {
+    // Multiply both sides by 10^max(-tenPower, 0) * 2^max(-twoPower, 0) so that no power is negative.
+    val left = Decimal(a)
+    if (tenPower > 0) {
+        left.multiplyByPowerOf(2, tenPower)
+        left.multiplyByPowerOf(5, tenPower)
+    }
+    if (twoPower < 0) left.multiplyByPowerOf(2, -twoPower)
+    val right = Decimal(b)
+    if (twoPower > 0) right.multiplyByPowerOf(2, twoPower)
+    if (tenPower < 0) {
+        right.multiplyByPowerOf(2, -tenPower)
+        right.multiplyByPowerOf(5, -tenPower)
+    }
+    val x = left.toString()
+    val y = right.toString()
+    return if (x.length != y.length) x.length.compareTo(y.length) else x.compareTo(y)
+}
+
+private const val MAX_ALWAYS_SHORTEST = 15
 
 private const val NAN = "NaN"
 private const val INFINITY = "Infinity"

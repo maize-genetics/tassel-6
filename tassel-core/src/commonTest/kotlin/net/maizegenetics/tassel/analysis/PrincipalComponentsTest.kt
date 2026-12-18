@@ -88,16 +88,19 @@ class PrincipalComponentsTest {
      * reporting round-off. The Gram matrix squares the condition number, so where TASSEL 5 squares
      * a singular value of 3.1e-15 to get 9.3e-30, `G`'s own noise floor is around `eps * trace`,
      * and no decomposition of `G` can tell 3.5e-15 from zero. Both are zero to every digit that
-     * means anything; neither is zero in the sense `rel 1e-9` asks for, which is why this one value
-     * is checked here rather than in [eigenvaluesMatchGoldenInAnyRowOrder]. Dropping it is the only
-     * thing that test does beyond the MANIFEST tolerance, and this test is why.
+     * means anything, sign included; neither is zero in the sense `rel 1e-9` asks for, which is why
+     * this one value is checked here rather than in [eigenvaluesMatchGoldenInAnyRowOrder]. Dropping it
+     * is the only thing that test does beyond the MANIFEST tolerance, and this test is why.
      */
     @Test
     fun theZeroEigenvalueIsLostInTheGramMatrix() = runTest {
         val golden = dataRows(goldenText(EIGENVALUES_FULL)).map { it[VALUE].toDouble() }.min()
         val actual = eigenvalues()[eigenvalues().rowCount - 1, VALUE] as Double
         assertTrue(golden < NOISE_FLOOR, "TASSEL 5's smallest eigenvalue is $golden")
-        assertTrue(actual in 0.0..NOISE_FLOOR, "the smallest eigenvalue is $actual, outside 0 .. $NOISE_FLOOR")
+        assertTrue(
+            abs(actual) <= NOISE_FLOOR,
+            "the smallest eigenvalue is $actual, outside -$NOISE_FLOOR .. $NOISE_FLOOR",
+        )
     }
 
     /**

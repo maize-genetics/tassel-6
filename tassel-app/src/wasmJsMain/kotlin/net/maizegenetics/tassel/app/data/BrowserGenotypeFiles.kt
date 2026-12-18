@@ -33,6 +33,9 @@ class BrowserGenotypeFiles : GenotypeFiles {
     override suspend fun tutorialPhenotypes(): List<GenotypeFile> =
         TUTORIAL_PHENOTYPE_FILE_NAMES.map { fileName -> TextGenotypeFile(fileName) { get(fileName) } }
 
+    override suspend fun tutorialKinship(): GenotypeFile =
+        TextGenotypeFile(TUTORIAL_KINSHIP_FILE_NAME) { get(TUTORIAL_KINSHIP_FILE_NAME) }
+
     override suspend fun choose(): List<GenotypeFile>? {
         val files = pickFiles() ?: return null
         return files.map { BlobGenotypeFile(it) }

@@ -65,7 +65,7 @@ class AnalysisRunTest {
     fun runningAnAnalysisAddsItsResultUnderTheDatasetAndShowsIt() = runTest {
         val viewModel = loaded(this)
 
-        viewModel.handle(AppEvent.ShowForm("kinship"))
+        viewModel.handle(AppEvent.ShowForm("summary"))
         viewModel.handle(AppEvent.Run)
         testScheduler.advanceUntilIdle()
 
@@ -74,10 +74,31 @@ class AnalysisRunTest {
         // The form closes on success, so the pane the result opened in is what the user sees.
         assertNull(state.form)
         assertEquals(1, state.results.size)
-        assertEquals("kinship", state.results[0].operationId)
+        assertEquals("summary", state.results[0].operationId)
         assertEquals(state.datasets[0].id, state.results[0].datasetId)
         assertEquals(Showing.Result(state.results[0].id, 0), state.showing)
-        assertEquals("Centered_IBS", state.selectedPart?.title)
+        assertEquals("Overall Summary", state.selectedPart?.title)
+    }
+
+    @Test
+    fun aKinshipGoesIntoTheTreeWhereItCanBePickedAsAnInput() = runTest {
+        val viewModel = loaded(this)
+
+        viewModel.handle(AppEvent.ShowForm("kinship"))
+        viewModel.handle(AppEvent.Run)
+        testScheduler.advanceUntilIdle()
+
+        // A kinship is an input to mlm (#201), so it is a dataset beside the genotypes rather than a result pane.
+        val state = viewModel.state.value
+        assertEquals(Activity.Idle, state.activity)
+        assertEquals(emptyList(), state.results)
+        val kinship = state.datasets.last()
+        assertEquals("tutorial.hmp.txt + kinship", kinship.name)
+        val data = assertIs<DatasetData.Kinship>(kinship.data)
+        assertEquals("DistanceMatrix", kinship.inputType)
+        assertEquals("3 x 3 taxa", kinship.dimensions)
+        assertEquals(listOf("B73", "Mo17", "CML247"), data.matrix.taxa.names)
+        assertEquals(Showing.Dataset(kinship.id), state.showing)
     }
 
     @Test
@@ -97,10 +118,15 @@ class AnalysisRunTest {
             assertEquals(Activity.Idle, viewModel.state.value.activity, "$operation left the app busy")
             assertNull(viewModel.state.value.form, "$operation did not finish")
         }
-        // summary, kinship, and pca leave result nodes; the two filters leave genotype tables in the tree.
-        assertEquals(listOf("summary", "kinship", "pca"), viewModel.state.value.results.map { it.operationId })
+        // summary and pca leave result nodes; the two filters leave genotype tables in the tree, and kinship a matrix.
+        assertEquals(listOf("summary", "pca"), viewModel.state.value.results.map { it.operationId })
         assertEquals(
-            listOf("tutorial.hmp.txt", "tutorial.hmp.txt + filter-sites", "tutorial.hmp.txt + filter-taxa"),
+            listOf(
+                "tutorial.hmp.txt",
+                "tutorial.hmp.txt + filter-sites",
+                "tutorial.hmp.txt + filter-taxa",
+                "tutorial.hmp.txt + kinship",
+            ),
             viewModel.state.value.datasets.map { it.name },
         )
     }
@@ -215,7 +241,7 @@ class AnalysisRunTest {
     @Test
     fun closingADatasetTakesItsResultsWithIt() = runTest {
         val viewModel = loaded(this)
-        viewModel.handle(AppEvent.ShowForm("kinship"))
+        viewModel.handle(AppEvent.ShowForm("summary"))
         viewModel.handle(AppEvent.Run)
         testScheduler.advanceUntilIdle()
 
@@ -228,7 +254,7 @@ class AnalysisRunTest {
     @Test
     fun closingAResultGoesBackToTheDatasetItCameFrom() = runTest {
         val viewModel = loaded(this)
-        viewModel.handle(AppEvent.ShowForm("kinship"))
+        viewModel.handle(AppEvent.ShowForm("summary"))
         viewModel.handle(AppEvent.Run)
         testScheduler.advanceUntilIdle()
         val dataset = viewModel.state.value.datasets[0].id

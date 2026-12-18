@@ -9,6 +9,7 @@ import net.maizegenetics.tassel.genotype.Genotype
 import net.maizegenetics.tassel.genotype.GenotypeTable
 import net.maizegenetics.tassel.genotype.InMemoryGenotypeTable
 import net.maizegenetics.tassel.genotype.Nucleotide
+import net.maizegenetics.tassel.genotype.SiteGenotypesBuilder
 import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.ops.report
 import net.maizegenetics.tassel.position.Chromosome
@@ -43,37 +44,37 @@ object HapMap {
      * @throws IllegalArgumentException if the file is empty, a header is malformed, a position is not an integer, a
      *   genotype has no nucleotide meaning, or a line has the wrong number of genotypes.
      */
-    suspend fun read(source: Source, progress: ProgressReporter = ProgressReporter.None): GenotypeTable {
+    suspend fun read(source: Source, progress: ProgressReporter = ProgressReporter.None): GenotypeTable =
+        read(source, progress, InMemoryGenotypeTable.DEFAULT_SEGMENT_BYTES)
+
+    /** [read] into segments of at most [segmentBytes], so a test can spread a small file over many of them. */
+    internal suspend fun read(source: Source, progress: ProgressReporter, segmentBytes: Int): GenotypeTable {
         var line = source.readLine() ?: throw IllegalArgumentException("HapMap input is empty")
         while (line.startsWith("##")) {
             // TASSEL 5 reads taxa annotations from ##SAMPLE lines; Taxon carries only a name, so they are skipped.
             line = source.readLine() ?: throw IllegalArgumentException("HapMap input has no header line")
         }
         val taxa = readTaxa(line)
+        val genotypes = SiteGenotypesBuilder(taxa.size, segmentBytes)
 
-        val firstSite = source.readLine()
-            ?: return InMemoryGenotypeTable.wrap(taxa, PositionList(emptyList()), ByteArray(0))
+        val firstSite = source.readLine() ?: return genotypes.build(taxa, PositionList(emptyList()))
         val oneLetter = isOneLetter(firstSite, taxa.size)
 
         val positions = ArrayList<Position>()
-        val genotypes = ArrayList<ByteArray>()
+        val calls = ByteArray(taxa.size)
         val chromosomes = HashMap<String, Chromosome>()
         var siteLine: String? = firstSite
         while (siteLine != null) {
-            readSite(siteLine, taxa.size, oneLetter, chromosomes, positions, genotypes)
+            readSite(siteLine, taxa.size, oneLetter, chromosomes, positions, calls)
+            genotypes.addSite(calls)
             if (positions.size % PROGRESS_SITES == 0) progress.report(positions.size, 0, "Reading HapMap")
             siteLine = source.readLine()
         }
 
-        require(positions.size.toLong() * taxa.size <= Int.MAX_VALUE) {
-            "HapMap file is too large to hold in memory: ${positions.size} sites x ${taxa.size} taxa"
-        }
         val order = sortedOrder(positions)
-        val combined = ByteArray(positions.size * taxa.size)
-        order.forEachIndexed { site, from -> genotypes[from].copyInto(combined, site * taxa.size) }
-        val positionList = PositionList(order.map { positions[it] })
+        val table = genotypes.build(taxa, PositionList(order?.map { positions[it] } ?: positions), order)
         progress.report(positions.size, positions.size, "Reading HapMap")
-        return InMemoryGenotypeTable.wrap(taxa, positionList, combined)
+        return table
     }
 
     /**
@@ -166,7 +167,7 @@ object HapMap {
         oneLetter: Boolean,
         chromosomes: HashMap<String, Chromosome>,
         positions: MutableList<Position>,
-        genotypes: MutableList<ByteArray>,
+        calls: ByteArray,
     ) {
         val tabs = IntArray(FIXED_COLUMNS.size)
         var found = 0
@@ -197,7 +198,6 @@ object HapMap {
 
         val start = tabs[FIXED_COLUMNS.size - 1] + 1
         val step = if (oneLetter) 2 else 3
-        val site = ByteArray(numberOfTaxa)
         var taxon = 0
         var at = start
         while (at < line.length) {
@@ -215,21 +215,19 @@ object HapMap {
             require(genotype != UNDEFINED_GENOTYPE) {
                 "HapMap site $snpId has an illegal genotype: [${line.substring(at, at + step - 1)}]"
             }
-            site[taxon++] = genotype
+            calls[taxon++] = genotype
             at += step
         }
         require(taxon == numberOfTaxa) { "HapMap site $snpId has $taxon genotypes, expected $numberOfTaxa" }
-        genotypes.add(site)
     }
 
     /**
-     * Site indices in [PositionList] order. Sites already in order keep their file order, so a sorted file is read
-     * unchanged and sites sharing a position keep the order they were written in.
+     * Site indices in [PositionList] order, or null if the sites are already in order. The sort is stable, so sites
+     * sharing a position keep the order they were written in.
      */
-    private fun sortedOrder(positions: List<Position>): List<Int> {
-        val order = positions.indices.toList()
+    private fun sortedOrder(positions: List<Position>): List<Int>? {
         val sorted = (1 until positions.size).all { positions[it - 1] <= positions[it] }
-        return if (sorted) order else order.sortedBy { positions[it] }
+        return if (sorted) null else positions.indices.sortedBy { positions[it] }
     }
 
     /** Index of the character after the [count]th whitespace character, or -1 if the line has fewer than [count]. */
