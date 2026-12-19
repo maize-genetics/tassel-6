@@ -1,5 +1,6 @@
 package net.maizegenetics.tassel.association
 
+import kotlinx.coroutines.currentCoroutineContext
 import net.maizegenetics.tassel.distance.DistanceMatrix
 import net.maizegenetics.tassel.genotype.Allele
 import net.maizegenetics.tassel.genotype.Nucleotide
@@ -330,10 +331,19 @@ internal suspend fun mlmTable(
     workers: Int = associationWorkerCount(),
     files: MlmFiles? = null,
 ): AssociationTable {
-    val stream = files?.let {
-        MlmReportStream.open(it, compression = options.compression != MlmCompression.None, options.correction)
+    val profile = currentCoroutineContext()[AssociationProfile]
+    val stream = files?.let { given ->
+        profile.openReports { rename, reportProfile ->
+            MlmReportStream.open(
+                MlmFiles(rename(given.base), given.report),
+                compression = options.compression != MlmCompression.None,
+                options.correction,
+                reportProfile,
+            )
+        }
     }
-    val collector = AssociationCollector(options.maxP, MaxPRule.Mlm, data.traits, stream, options.correction)
+    val collector =
+        AssociationCollector(options.maxP, MaxPRule.Mlm, data.traits, stream, options.correction, profile = profile)
     var summaries: List<MixedModelSummary> = emptyList()
     return collector.collect(
         scan = { summaries = mlm(data, kinship, source, options, collector, progress, tuning, workers = workers) },

@@ -1,5 +1,6 @@
 package net.maizegenetics.tassel.association
 
+import kotlinx.coroutines.currentCoroutineContext
 import net.maizegenetics.tassel.dataset.DataSet
 import net.maizegenetics.tassel.genotype.AlleleStats
 import net.maizegenetics.tassel.genotype.Genotype
@@ -121,7 +122,9 @@ internal class FastAssociationData private constructor(
             dataSet: DataSet,
             spec: AssociationSpec = AssociationSpec(),
             progress: ProgressReporter = ProgressReporter.None,
-        ): FastAssociationData = of(AssociationData.align(dataSet, progress), spec)
+        ): FastAssociationData = currentCoroutineContext()[AssociationProfile].stage(AssociationStage.Align) {
+            of(AssociationData.align(dataSet, progress), spec)
+        }
 
         /**
          * Selects traits and fixed effects of [data] by [spec] and checks that each taxon has one observation and that
@@ -323,9 +326,15 @@ internal suspend fun fastAssociationTable(
 ): AssociationTable {
     val plan = FastPlan(input, options)
     // The scan reports by the R^2 threshold itself, so the collector keeps every record it is sent.
-    val stream = files?.let { FastAssociationReportStream.open(it) }
+    val profile = currentCoroutineContext()[AssociationProfile]
+    val stream = files?.let { given ->
+        profile.openReports { rename, reportProfile ->
+            FastAssociationReportStream.open(FastAssociationFiles(rename(given.outputFile)), reportProfile)
+        }
+    }
     // The kernel drops pairs above maxP before the collector sees them, so there is no lambda GC (tassel-6#207).
-    val collector = AssociationCollector(1.0, MaxPRule.Glm, plan.traits, stream, genomicInflation = false)
+    val collector =
+        AssociationCollector(1.0, MaxPRule.Glm, plan.traits, stream, genomicInflation = false, profile = profile)
     var summary: FastAssociationSummary? = null
     return collector.collect(
         scan = { summary = scanPlan(plan, options, collector, progress, workers) },
