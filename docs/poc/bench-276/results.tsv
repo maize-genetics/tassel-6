@@ -1,0 +1,481 @@
+date	dataset	analysis	method	mode	threads	workers	heap	max_p	run	status	wall_s	model_s	test_s	read_s	rss_mib	rows	bytes	taxa	markers	traits	report
+2026-12-19T21:36:55Z	small	glm	t6-glm	compute	10	10	4g	1	warmup	ok	0.213500	0.014423	0.199076	0.051131	606	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:36:55Z	small	glm	t6-glm	compute	10	10	4g	1	1	ok	0.109588	0.001430	0.108157	0.051131	606	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:36:55Z	small	glm	t6-glm	compute	10	10	4g	1	2	ok	0.031715	0.001082	0.030632	0.051131	606	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:36:55Z	small	glm	t6-glm	compute	10	10	4g	1	3	ok	0.028720	0.001010	0.027710	0.051131	606	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:36:55Z	small	glm	t6-glm	e2e	10	10	4g	1	warmup	ok	0.557	NA	NA	NA	530	9000	3007220	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:36:56Z	small	glm	t6-glm	e2e	10	10	4g	1	1	ok	0.566	NA	NA	NA	525	9000	3007220	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:36:57Z	small	glm	t6-glm	e2e	10	10	4g	1	2	ok	0.583	NA	NA	NA	524	9000	3007220	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:36:57Z	small	glm	t6-glm	e2e	10	10	4g	1	3	ok	0.555	NA	NA	NA	525	9000	3007220	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:36:58Z	small	glm	t6-glm	stages	10	10	4g	1	warmup	ok	0.582	NA	NA	NA	522	9000	3007220	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:36:59Z	small	glm	t6-glm	stages	10	10	4g	1	1	ok	0.582	NA	NA	NA	528	9000	3007220	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:36:59Z	small	glm	t6-glm	stages	10	10	4g	1	2	ok	0.611	NA	NA	NA	531	9000	3007220	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:37:00Z	small	glm	t6-glm	stages	10	10	4g	1	3	ok	0.595	NA	NA	NA	524	9000	3007220	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:37:01Z	small	glm	t6-glm	writer	10	10	4g	1	warmup	ok	0.100062	NA	NA	NA	622	9000	3007220	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:01Z	small	glm	t6-glm	writer	10	10	4g	1	1	ok	0.097789	NA	NA	NA	622	9000	3007220	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:01Z	small	glm	t6-glm	writer	10	10	4g	1	2	ok	0.093803	NA	NA	NA	622	9000	3007220	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:01Z	small	glm	t6-glm	writer	10	10	4g	1	3	ok	0.091597	NA	NA	NA	622	9000	3007220	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:02Z	small	glm	t6-glm-bh	compute	10	10	4g	1	warmup	ok	0.222044	0.011430	0.210613	0.047309	609	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:02Z	small	glm	t6-glm-bh	compute	10	10	4g	1	1	ok	0.142898	0.001205	0.141692	0.047309	609	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:02Z	small	glm	t6-glm-bh	compute	10	10	4g	1	2	ok	0.028032	0.001005	0.027026	0.047309	609	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:02Z	small	glm	t6-glm-bh	compute	10	10	4g	1	3	ok	0.026514	0.001001	0.025513	0.047309	609	9000	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:02Z	small	glm	t6-glm-bh	e2e	10	10	4g	1	warmup	ok	0.697	NA	NA	NA	827	26988	7368280	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:03Z	small	glm	t6-glm-bh	e2e	10	10	4g	1	1	ok	0.720	NA	NA	NA	946	26988	7368280	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:04Z	small	glm	t6-glm-bh	e2e	10	10	4g	1	2	ok	0.699	NA	NA	NA	871	26988	7368280	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:05Z	small	glm	t6-glm-bh	e2e	10	10	4g	1	3	ok	0.743	NA	NA	NA	866	26988	7368280	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:06Z	small	glm	t6-glm-bh	stages	10	10	4g	1	warmup	ok	0.715	NA	NA	NA	869	26988	7368280	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:06Z	small	glm	t6-glm-bh	stages	10	10	4g	1	1	ok	0.718	NA	NA	NA	878	26988	7368280	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:07Z	small	glm	t6-glm-bh	stages	10	10	4g	1	2	ok	0.742	NA	NA	NA	907	26988	7368280	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:08Z	small	glm	t6-glm-bh	stages	10	10	4g	1	3	ok	0.752	NA	NA	NA	850	26988	7368280	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:10Z	small	glm	t6-glm-bh	writer	10	10	4g	1	warmup	ok	0.215743	NA	NA	NA	1003	26988	7368292	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:10Z	small	glm	t6-glm-bh	writer	10	10	4g	1	1	ok	0.189449	NA	NA	NA	1003	26988	7368292	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:10Z	small	glm	t6-glm-bh	writer	10	10	4g	1	2	ok	0.166652	NA	NA	NA	1003	26988	7368292	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:10Z	small	glm	t6-glm-bh	writer	10	10	4g	1	3	ok	0.166908	NA	NA	NA	1003	26988	7368292	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:11Z	small	mlm	t6-mlm	compute	10	10	4g	1	warmup	ok	0.605180	0.240989	0.364190	0.089393	1634	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:11Z	small	mlm	t6-mlm	compute	10	10	4g	1	1	ok	0.229486	0.103278	0.126208	0.089393	1634	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:11Z	small	mlm	t6-mlm	compute	10	10	4g	1	2	ok	0.187934	0.087768	0.100166	0.089393	1634	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:11Z	small	mlm	t6-mlm	compute	10	10	4g	1	3	ok	0.183258	0.087228	0.096030	0.089393	1634	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:12Z	small	mlm	t6-mlm	e2e	10	10	4g	1	warmup	ok	0.958	NA	NA	NA	927	9003	3305402	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:13Z	small	mlm	t6-mlm	e2e	10	10	4g	1	1	ok	1.057	NA	NA	NA	930	9003	3305402	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:14Z	small	mlm	t6-mlm	e2e	10	10	4g	1	2	ok	0.965	NA	NA	NA	920	9003	3305402	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:15Z	small	mlm	t6-mlm	e2e	10	10	4g	1	3	ok	0.976	NA	NA	NA	936	9003	3305402	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:16Z	small	mlm	t6-mlm	stages	10	10	4g	1	warmup	ok	0.975	NA	NA	NA	944	9003	3305402	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:18Z	small	mlm	t6-mlm	stages	10	10	4g	1	1	ok	1.014	NA	NA	NA	932	9003	3305402	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:19Z	small	mlm	t6-mlm	stages	10	10	4g	1	2	ok	0.925	NA	NA	NA	941	9003	3305402	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:20Z	small	mlm	t6-mlm	stages	10	10	4g	1	3	ok	0.940	NA	NA	NA	921	9003	3305402	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:21Z	small	mlm	t6-mlm	writer	10	10	4g	1	warmup	ok	0.108124	NA	NA	NA	1020	9003	3305402	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:37:21Z	small	mlm	t6-mlm	writer	10	10	4g	1	1	ok	0.098457	NA	NA	NA	1020	9003	3305402	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:37:21Z	small	mlm	t6-mlm	writer	10	10	4g	1	2	ok	0.095272	NA	NA	NA	1020	9003	3305402	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:37:21Z	small	mlm	t6-mlm	writer	10	10	4g	1	3	ok	0.094300	NA	NA	NA	1020	9003	3305402	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:37:23Z	small	mlm	t6-mlm-bh	compute	10	10	4g	1	warmup	ok	0.542613	0.224705	0.317908	0.082730	1569	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:23Z	small	mlm	t6-mlm-bh	compute	10	10	4g	1	1	ok	0.218007	0.095205	0.122801	0.082730	1569	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:23Z	small	mlm	t6-mlm-bh	compute	10	10	4g	1	2	ok	0.185780	0.087004	0.098776	0.082730	1569	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:23Z	small	mlm	t6-mlm-bh	compute	10	10	4g	1	3	ok	0.175234	0.085179	0.090055	0.082730	1569	9003	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:24Z	small	mlm	t6-mlm-bh	e2e	10	10	4g	1	warmup	ok	1.261	NA	NA	NA	1315	26718	10096454	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:37:25Z	small	mlm	t6-mlm-bh	e2e	10	10	4g	1	1	ok	1.176	NA	NA	NA	1376	26718	10096454	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:37:27Z	small	mlm	t6-mlm-bh	e2e	10	10	4g	1	2	ok	1.226	NA	NA	NA	1332	26718	10096454	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:37:28Z	small	mlm	t6-mlm-bh	e2e	10	10	4g	1	3	ok	1.163	NA	NA	NA	1330	26718	10096454	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:37:29Z	small	mlm	t6-mlm-bh	stages	10	10	4g	1	warmup	ok	1.206	NA	NA	NA	1341	26718	10096454	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:37:30Z	small	mlm	t6-mlm-bh	stages	10	10	4g	1	1	ok	1.358	NA	NA	NA	1285	26718	10096454	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:37:32Z	small	mlm	t6-mlm-bh	stages	10	10	4g	1	2	ok	1.210	NA	NA	NA	1373	26718	10096454	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:37:33Z	small	mlm	t6-mlm-bh	stages	10	10	4g	1	3	ok	1.187	NA	NA	NA	1360	26718	10096454	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:37:36Z	small	mlm	t6-mlm-bh	writer	10	10	4g	1	warmup	ok	0.335726	NA	NA	NA	1592	26718	10096460	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:37:36Z	small	mlm	t6-mlm-bh	writer	10	10	4g	1	1	ok	0.307189	NA	NA	NA	1592	26718	10096460	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:37:36Z	small	mlm	t6-mlm-bh	writer	10	10	4g	1	2	ok	0.292980	NA	NA	NA	1592	26718	10096460	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:37:36Z	small	mlm	t6-mlm-bh	writer	10	10	4g	1	3	ok	0.287817	NA	NA	NA	1592	26718	10096460	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:37:36Z	small	fast-association	t6-fast	compute	10	10	4g	1	warmup	ok	0.074353	0.009904	0.064449	0.051603	177	8994	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:36Z	small	fast-association	t6-fast	compute	10	10	4g	1	1	ok	0.039023	0.000993	0.038030	0.051603	177	8994	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:36Z	small	fast-association	t6-fast	compute	10	10	4g	1	2	ok	0.037690	0.000957	0.036732	0.051603	177	8994	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:36Z	small	fast-association	t6-fast	compute	10	10	4g	1	3	ok	0.007887	0.000902	0.006985	0.051603	177	8994	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:36Z	small	fast-association	t6-fast	e2e	10	10	4g	1	warmup	ok	0.326	NA	NA	NA	203	8994	529897	300	3000	3	fast association (writeToFile)
+2026-12-19T21:37:37Z	small	fast-association	t6-fast	e2e	10	10	4g	1	1	ok	0.312	NA	NA	NA	207	8994	529897	300	3000	3	fast association (writeToFile)
+2026-12-19T21:37:37Z	small	fast-association	t6-fast	e2e	10	10	4g	1	2	ok	0.308	NA	NA	NA	204	8994	529897	300	3000	3	fast association (writeToFile)
+2026-12-19T21:37:37Z	small	fast-association	t6-fast	e2e	10	10	4g	1	3	ok	0.319	NA	NA	NA	203	8994	529897	300	3000	3	fast association (writeToFile)
+2026-12-19T21:37:38Z	small	fast-association	t6-fast	stages	10	10	4g	1	warmup	ok	0.321	NA	NA	NA	207	8994	529897	300	3000	3	fast association (writeToFile)
+2026-12-19T21:37:38Z	small	fast-association	t6-fast	stages	10	10	4g	1	1	ok	0.321	NA	NA	NA	208	8994	529897	300	3000	3	fast association (writeToFile)
+2026-12-19T21:37:38Z	small	fast-association	t6-fast	stages	10	10	4g	1	2	ok	0.319	NA	NA	NA	208	8994	529897	300	3000	3	fast association (writeToFile)
+2026-12-19T21:37:39Z	small	fast-association	t6-fast	stages	10	10	4g	1	3	ok	0.321	NA	NA	NA	207	8994	529897	300	3000	3	fast association (writeToFile)
+2026-12-19T21:37:39Z	small	fast-association	t6-fast	writer	10	10	4g	1	warmup	ok	0.019267	NA	NA	NA	315	8994	529897	300	3000	3	writer-only replay of the writeToFile report
+2026-12-19T21:37:39Z	small	fast-association	t6-fast	writer	10	10	4g	1	1	ok	0.020546	NA	NA	NA	315	8994	529897	300	3000	3	writer-only replay of the writeToFile report
+2026-12-19T21:37:39Z	small	fast-association	t6-fast	writer	10	10	4g	1	2	ok	0.017373	NA	NA	NA	315	8994	529897	300	3000	3	writer-only replay of the writeToFile report
+2026-12-19T21:37:39Z	small	fast-association	t6-fast	writer	10	10	4g	1	3	ok	0.016839	NA	NA	NA	315	8994	529897	300	3000	3	writer-only replay of the writeToFile report
+2026-12-19T21:37:40Z	small	glm	t6-glm	compute	10	10	4g	1e-3	warmup	ok	0.197834	0.011214	0.186620	0.048838	544	26	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:40Z	small	glm	t6-glm	compute	10	10	4g	1e-3	1	ok	0.115770	0.001288	0.114481	0.048838	544	26	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:40Z	small	glm	t6-glm	compute	10	10	4g	1e-3	2	ok	0.046835	0.001067	0.045767	0.048838	544	26	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:40Z	small	glm	t6-glm	compute	10	10	4g	1e-3	3	ok	0.050866	0.001008	0.049858	0.048838	544	26	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:40Z	small	glm	t6-glm	e2e	10	10	4g	1e-3	warmup	ok	0.454	NA	NA	NA	279	26	8910	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:37:41Z	small	glm	t6-glm	e2e	10	10	4g	1e-3	1	ok	0.387	NA	NA	NA	285	26	8910	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:37:41Z	small	glm	t6-glm	e2e	10	10	4g	1e-3	2	ok	0.400	NA	NA	NA	282	26	8910	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:37:42Z	small	glm	t6-glm	e2e	10	10	4g	1e-3	3	ok	0.399	NA	NA	NA	287	26	8910	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:37:42Z	small	glm	t6-glm	stages	10	10	4g	1e-3	warmup	ok	0.404	NA	NA	NA	282	26	8910	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:37:43Z	small	glm	t6-glm	stages	10	10	4g	1e-3	1	ok	0.399	NA	NA	NA	280	26	8910	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:37:43Z	small	glm	t6-glm	stages	10	10	4g	1e-3	2	ok	0.409	NA	NA	NA	286	26	8910	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:37:44Z	small	glm	t6-glm	stages	10	10	4g	1e-3	3	ok	0.401	NA	NA	NA	290	26	8910	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:37:44Z	small	glm	t6-glm	writer	10	10	4g	1e-3	warmup	ok	0.005912	NA	NA	NA	366	26	8910	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:44Z	small	glm	t6-glm	writer	10	10	4g	1e-3	1	ok	0.003961	NA	NA	NA	366	26	8910	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:44Z	small	glm	t6-glm	writer	10	10	4g	1e-3	2	ok	0.002631	NA	NA	NA	366	26	8910	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:44Z	small	glm	t6-glm	writer	10	10	4g	1e-3	3	ok	0.002968	NA	NA	NA	366	26	8910	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:45Z	small	glm	t6-glm-bh	compute	10	10	4g	1e-3	warmup	ok	0.212685	0.012058	0.200626	0.054723	556	26	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:45Z	small	glm	t6-glm-bh	compute	10	10	4g	1e-3	1	ok	0.138842	0.001289	0.137553	0.054723	556	26	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:45Z	small	glm	t6-glm-bh	compute	10	10	4g	1e-3	2	ok	0.023206	0.000997	0.022208	0.054723	556	26	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:45Z	small	glm	t6-glm-bh	compute	10	10	4g	1e-3	3	ok	0.022335	0.001073	0.021262	0.054723	556	26	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:45Z	small	glm	t6-glm-bh	e2e	10	10	4g	1e-3	warmup	ok	0.380	NA	NA	NA	288	78	23684	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:46Z	small	glm	t6-glm-bh	e2e	10	10	4g	1e-3	1	ok	0.417	NA	NA	NA	287	78	23684	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:46Z	small	glm	t6-glm-bh	e2e	10	10	4g	1e-3	2	ok	0.423	NA	NA	NA	290	78	23684	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:47Z	small	glm	t6-glm-bh	e2e	10	10	4g	1e-3	3	ok	0.384	NA	NA	NA	287	78	23684	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:47Z	small	glm	t6-glm-bh	stages	10	10	4g	1e-3	warmup	ok	0.451	NA	NA	NA	288	78	23684	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:48Z	small	glm	t6-glm-bh	stages	10	10	4g	1e-3	1	ok	0.412	NA	NA	NA	283	78	23684	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:48Z	small	glm	t6-glm-bh	stages	10	10	4g	1e-3	2	ok	0.430	NA	NA	NA	289	78	23684	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:49Z	small	glm	t6-glm-bh	stages	10	10	4g	1e-3	3	ok	0.444	NA	NA	NA	285	78	23684	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:37:49Z	small	glm	t6-glm-bh	writer	10	10	4g	1e-3	warmup	ok	0.006873	NA	NA	NA	385	78	23696	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:49Z	small	glm	t6-glm-bh	writer	10	10	4g	1e-3	1	ok	0.004297	NA	NA	NA	385	78	23696	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:49Z	small	glm	t6-glm-bh	writer	10	10	4g	1e-3	2	ok	0.002982	NA	NA	NA	385	78	23696	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:49Z	small	glm	t6-glm-bh	writer	10	10	4g	1e-3	3	ok	0.003971	NA	NA	NA	385	78	23696	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:37:51Z	small	mlm	t6-mlm	compute	10	10	4g	1e-3	warmup	ok	0.548199	0.249625	0.298573	0.086575	1507	32	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:51Z	small	mlm	t6-mlm	compute	10	10	4g	1e-3	1	ok	0.194434	0.091759	0.102674	0.086575	1507	32	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:51Z	small	mlm	t6-mlm	compute	10	10	4g	1e-3	2	ok	0.176347	0.087172	0.089174	0.086575	1507	32	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:51Z	small	mlm	t6-mlm	compute	10	10	4g	1e-3	3	ok	0.168501	0.086627	0.081873	0.086575	1507	32	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:37:51Z	small	mlm	t6-mlm	e2e	10	10	4g	1e-3	warmup	ok	0.813	NA	NA	NA	466	32	25966	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:52Z	small	mlm	t6-mlm	e2e	10	10	4g	1e-3	1	ok	0.750	NA	NA	NA	474	32	25966	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:53Z	small	mlm	t6-mlm	e2e	10	10	4g	1e-3	2	ok	0.782	NA	NA	NA	482	32	25966	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:54Z	small	mlm	t6-mlm	e2e	10	10	4g	1e-3	3	ok	0.766	NA	NA	NA	472	32	25966	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:55Z	small	mlm	t6-mlm	stages	10	10	4g	1e-3	warmup	ok	0.804	NA	NA	NA	489	32	25966	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:56Z	small	mlm	t6-mlm	stages	10	10	4g	1e-3	1	ok	0.839	NA	NA	NA	481	32	25966	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:57Z	small	mlm	t6-mlm	stages	10	10	4g	1e-3	2	ok	0.884	NA	NA	NA	480	32	25966	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:58Z	small	mlm	t6-mlm	stages	10	10	4g	1e-3	3	ok	0.776	NA	NA	NA	466	32	25966	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:37:59Z	small	mlm	t6-mlm	writer	10	10	4g	1e-3	warmup	ok	0.005605	NA	NA	NA	544	32	25966	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:37:59Z	small	mlm	t6-mlm	writer	10	10	4g	1e-3	1	ok	0.004461	NA	NA	NA	544	32	25966	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:37:59Z	small	mlm	t6-mlm	writer	10	10	4g	1e-3	2	ok	0.003097	NA	NA	NA	544	32	25966	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:37:59Z	small	mlm	t6-mlm	writer	10	10	4g	1e-3	3	ok	0.002711	NA	NA	NA	544	32	25966	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:38:00Z	small	mlm	t6-mlm-bh	compute	10	10	4g	1e-3	warmup	ok	0.546585	0.244226	0.302358	0.082329	1480	32	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:00Z	small	mlm	t6-mlm-bh	compute	10	10	4g	1e-3	1	ok	0.211545	0.103060	0.108485	0.082329	1480	32	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:00Z	small	mlm	t6-mlm-bh	compute	10	10	4g	1e-3	2	ok	0.175040	0.086261	0.088778	0.082329	1480	32	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:00Z	small	mlm	t6-mlm-bh	compute	10	10	4g	1e-3	3	ok	0.167103	0.086656	0.080447	0.082329	1480	32	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:01Z	small	mlm	t6-mlm-bh	e2e	10	10	4g	1e-3	warmup	ok	0.751	NA	NA	NA	482	75	29506	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:02Z	small	mlm	t6-mlm-bh	e2e	10	10	4g	1e-3	1	ok	0.778	NA	NA	NA	470	75	29506	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:02Z	small	mlm	t6-mlm-bh	e2e	10	10	4g	1e-3	2	ok	0.759	NA	NA	NA	485	75	29506	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:03Z	small	mlm	t6-mlm-bh	e2e	10	10	4g	1e-3	3	ok	0.758	NA	NA	NA	486	75	29506	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:04Z	small	mlm	t6-mlm-bh	stages	10	10	4g	1e-3	warmup	ok	0.809	NA	NA	NA	499	75	29506	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:05Z	small	mlm	t6-mlm-bh	stages	10	10	4g	1e-3	1	ok	0.783	NA	NA	NA	490	75	29506	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:06Z	small	mlm	t6-mlm-bh	stages	10	10	4g	1e-3	2	ok	0.742	NA	NA	NA	462	75	29506	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:07Z	small	mlm	t6-mlm-bh	stages	10	10	4g	1e-3	3	ok	0.877	NA	NA	NA	492	75	29506	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:08Z	small	mlm	t6-mlm-bh	writer	10	10	4g	1e-3	warmup	ok	0.006732	NA	NA	NA	569	75	29512	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:38:08Z	small	mlm	t6-mlm-bh	writer	10	10	4g	1e-3	1	ok	0.005478	NA	NA	NA	569	75	29512	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:38:08Z	small	mlm	t6-mlm-bh	writer	10	10	4g	1e-3	2	ok	0.004910	NA	NA	NA	569	75	29512	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:38:08Z	small	mlm	t6-mlm-bh	writer	10	10	4g	1e-3	3	ok	0.003811	NA	NA	NA	569	75	29512	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:38:08Z	small	fast-association	t6-fast	compute	10	10	4g	1e-3	warmup	ok	0.062202	0.010140	0.052062	0.051383	155	28	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:08Z	small	fast-association	t6-fast	compute	10	10	4g	1e-3	1	ok	0.037280	0.001258	0.036021	0.051383	155	28	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:08Z	small	fast-association	t6-fast	compute	10	10	4g	1e-3	2	ok	0.012700	0.001012	0.011688	0.051383	155	28	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:08Z	small	fast-association	t6-fast	compute	10	10	4g	1e-3	3	ok	0.003521	0.000916	0.002604	0.051383	155	28	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:08Z	small	fast-association	t6-fast	e2e	10	10	4g	1e-3	warmup	ok	0.239	NA	NA	NA	119	28	1701	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:08Z	small	fast-association	t6-fast	e2e	10	10	4g	1e-3	1	ok	0.251	NA	NA	NA	124	28	1701	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:09Z	small	fast-association	t6-fast	e2e	10	10	4g	1e-3	2	ok	0.247	NA	NA	NA	120	28	1701	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:09Z	small	fast-association	t6-fast	e2e	10	10	4g	1e-3	3	ok	0.284	NA	NA	NA	125	28	1701	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:09Z	small	fast-association	t6-fast	stages	10	10	4g	1e-3	warmup	ok	0.261	NA	NA	NA	122	28	1701	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:10Z	small	fast-association	t6-fast	stages	10	10	4g	1e-3	1	ok	0.261	NA	NA	NA	122	28	1701	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:10Z	small	fast-association	t6-fast	stages	10	10	4g	1e-3	2	ok	0.258	NA	NA	NA	128	28	1701	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:10Z	small	fast-association	t6-fast	stages	10	10	4g	1e-3	3	ok	0.255	NA	NA	NA	124	28	1701	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:11Z	small	fast-association	t6-fast	writer	10	10	4g	1e-3	warmup	ok	0.001292	NA	NA	NA	204	28	1701	300	3000	3	writer-only replay of the writeToFile report
+2026-12-19T21:38:11Z	small	fast-association	t6-fast	writer	10	10	4g	1e-3	1	ok	0.001027	NA	NA	NA	204	28	1701	300	3000	3	writer-only replay of the writeToFile report
+2026-12-19T21:38:11Z	small	fast-association	t6-fast	writer	10	10	4g	1e-3	2	ok	0.000986	NA	NA	NA	204	28	1701	300	3000	3	writer-only replay of the writeToFile report
+2026-12-19T21:38:11Z	small	fast-association	t6-fast	writer	10	10	4g	1e-3	3	ok	0.000855	NA	NA	NA	204	28	1701	300	3000	3	writer-only replay of the writeToFile report
+2026-12-19T21:38:11Z	small	glm	t6-glm	compute	10	10	4g	1e-300	warmup	ok	0.209249	0.011394	0.197855	0.050367	537	0	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:11Z	small	glm	t6-glm	compute	10	10	4g	1e-300	1	ok	0.131365	0.001278	0.130087	0.050367	537	0	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:11Z	small	glm	t6-glm	compute	10	10	4g	1e-300	2	ok	0.021658	0.001084	0.020573	0.050367	537	0	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:11Z	small	glm	t6-glm	compute	10	10	4g	1e-300	3	ok	0.019495	0.001059	0.018436	0.050367	537	0	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:12Z	small	glm	t6-glm	e2e	10	10	4g	1e-300	warmup	ok	0.440	NA	NA	NA	279	0	173	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:38:12Z	small	glm	t6-glm	e2e	10	10	4g	1e-300	1	ok	0.427	NA	NA	NA	279	0	173	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:38:13Z	small	glm	t6-glm	e2e	10	10	4g	1e-300	2	ok	0.396	NA	NA	NA	280	0	173	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:38:13Z	small	glm	t6-glm	e2e	10	10	4g	1e-300	3	ok	0.396	NA	NA	NA	278	0	173	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:38:14Z	small	glm	t6-glm	stages	10	10	4g	1e-300	warmup	ok	0.377	NA	NA	NA	279	0	173	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:38:14Z	small	glm	t6-glm	stages	10	10	4g	1e-300	1	ok	0.391	NA	NA	NA	286	0	173	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:38:14Z	small	glm	t6-glm	stages	10	10	4g	1e-300	2	ok	0.391	NA	NA	NA	282	0	173	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:38:15Z	small	glm	t6-glm	stages	10	10	4g	1e-300	3	ok	0.429	NA	NA	NA	276	0	173	300	3000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:38:15Z	small	glm	t6-glm	writer	10	10	4g	1e-300	warmup	ok	0.000529	NA	NA	NA	365	0	173	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:38:15Z	small	glm	t6-glm	writer	10	10	4g	1e-300	1	ok	0.000413	NA	NA	NA	365	0	173	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:38:15Z	small	glm	t6-glm	writer	10	10	4g	1e-300	2	ok	0.000373	NA	NA	NA	365	0	173	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:38:15Z	small	glm	t6-glm	writer	10	10	4g	1e-300	3	ok	0.000341	NA	NA	NA	365	0	173	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:38:16Z	small	glm	t6-glm-bh	compute	10	10	4g	1e-300	warmup	ok	0.183266	0.012409	0.170857	0.051101	547	0	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:16Z	small	glm	t6-glm-bh	compute	10	10	4g	1e-300	1	ok	0.086410	0.001272	0.085138	0.051101	547	0	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:16Z	small	glm	t6-glm-bh	compute	10	10	4g	1e-300	2	ok	0.026482	0.001128	0.025354	0.051101	547	0	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:16Z	small	glm	t6-glm-bh	compute	10	10	4g	1e-300	3	ok	0.022331	0.001118	0.021213	0.051101	547	0	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:16Z	small	glm	t6-glm-bh	e2e	10	10	4g	1e-300	warmup	ok	0.405	NA	NA	NA	278	0	2409	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:38:17Z	small	glm	t6-glm-bh	e2e	10	10	4g	1e-300	1	ok	0.398	NA	NA	NA	285	0	2409	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:38:17Z	small	glm	t6-glm-bh	e2e	10	10	4g	1e-300	2	ok	0.427	NA	NA	NA	278	0	2409	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:38:18Z	small	glm	t6-glm-bh	e2e	10	10	4g	1e-300	3	ok	0.407	NA	NA	NA	279	0	2409	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:38:18Z	small	glm	t6-glm-bh	stages	10	10	4g	1e-300	warmup	ok	0.408	NA	NA	NA	282	0	2409	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:38:19Z	small	glm	t6-glm-bh	stages	10	10	4g	1e-300	1	ok	0.414	NA	NA	NA	288	0	2409	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:38:19Z	small	glm	t6-glm-bh	stages	10	10	4g	1e-300	2	ok	0.384	NA	NA	NA	283	0	2409	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:38:20Z	small	glm	t6-glm-bh	stages	10	10	4g	1e-300	3	ok	0.420	NA	NA	NA	285	0	2409	300	3000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:38:20Z	small	glm	t6-glm-bh	writer	10	10	4g	1e-300	warmup	ok	0.000908	NA	NA	NA	363	0	2421	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:38:20Z	small	glm	t6-glm-bh	writer	10	10	4g	1e-300	1	ok	0.000747	NA	NA	NA	363	0	2421	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:38:20Z	small	glm	t6-glm-bh	writer	10	10	4g	1e-300	2	ok	0.000620	NA	NA	NA	363	0	2421	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:38:20Z	small	glm	t6-glm-bh	writer	10	10	4g	1e-300	3	ok	0.000634	NA	NA	NA	363	0	2421	300	3000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:38:22Z	small	mlm	t6-mlm	compute	10	10	4g	1e-300	warmup	ok	0.503583	0.224615	0.278968	0.083010	1628	9	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:22Z	small	mlm	t6-mlm	compute	10	10	4g	1e-300	1	ok	0.199139	0.094999	0.104139	0.083010	1628	9	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:22Z	small	mlm	t6-mlm	compute	10	10	4g	1e-300	2	ok	0.175531	0.088368	0.087162	0.083010	1628	9	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:22Z	small	mlm	t6-mlm	compute	10	10	4g	1e-300	3	ok	0.167478	0.085278	0.082199	0.083010	1628	9	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:23Z	small	mlm	t6-mlm	e2e	10	10	4g	1e-300	warmup	ok	0.858	NA	NA	NA	479	9	17480	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:38:23Z	small	mlm	t6-mlm	e2e	10	10	4g	1e-300	1	ok	0.810	NA	NA	NA	474	9	17480	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:38:24Z	small	mlm	t6-mlm	e2e	10	10	4g	1e-300	2	ok	0.843	NA	NA	NA	473	9	17480	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:38:25Z	small	mlm	t6-mlm	e2e	10	10	4g	1e-300	3	ok	0.735	NA	NA	NA	466	9	17480	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:38:26Z	small	mlm	t6-mlm	stages	10	10	4g	1e-300	warmup	ok	0.813	NA	NA	NA	480	9	17480	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:38:27Z	small	mlm	t6-mlm	stages	10	10	4g	1e-300	1	ok	0.809	NA	NA	NA	480	9	17480	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:38:28Z	small	mlm	t6-mlm	stages	10	10	4g	1e-300	2	ok	0.843	NA	NA	NA	473	9	17480	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:38:29Z	small	mlm	t6-mlm	stages	10	10	4g	1e-300	3	ok	0.790	NA	NA	NA	469	9	17480	300	3000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:38:30Z	small	mlm	t6-mlm	writer	10	10	4g	1e-300	warmup	ok	0.003545	NA	NA	NA	559	9	17480	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:38:30Z	small	mlm	t6-mlm	writer	10	10	4g	1e-300	1	ok	0.003093	NA	NA	NA	559	9	17480	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:38:30Z	small	mlm	t6-mlm	writer	10	10	4g	1e-300	2	ok	0.003054	NA	NA	NA	559	9	17480	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:38:30Z	small	mlm	t6-mlm	writer	10	10	4g	1e-300	3	ok	0.002091	NA	NA	NA	559	9	17480	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:38:31Z	small	mlm	t6-mlm-bh	compute	10	10	4g	1e-300	warmup	ok	0.544034	0.235310	0.308724	0.085113	1543	9	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:31Z	small	mlm	t6-mlm-bh	compute	10	10	4g	1e-300	1	ok	0.227179	0.105821	0.121357	0.085113	1543	9	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:31Z	small	mlm	t6-mlm-bh	compute	10	10	4g	1e-300	2	ok	0.187171	0.092649	0.094521	0.085113	1543	9	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:31Z	small	mlm	t6-mlm-bh	compute	10	10	4g	1e-300	3	ok	0.175955	0.088073	0.087882	0.085113	1543	9	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:32Z	small	mlm	t6-mlm-bh	e2e	10	10	4g	1e-300	warmup	ok	0.807	NA	NA	NA	484	6	3452	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:33Z	small	mlm	t6-mlm-bh	e2e	10	10	4g	1e-300	1	ok	0.819	NA	NA	NA	476	6	3452	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:34Z	small	mlm	t6-mlm-bh	e2e	10	10	4g	1e-300	2	ok	0.911	NA	NA	NA	478	6	3452	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:35Z	small	mlm	t6-mlm-bh	e2e	10	10	4g	1e-300	3	ok	0.761	NA	NA	NA	473	6	3452	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:35Z	small	mlm	t6-mlm-bh	stages	10	10	4g	1e-300	warmup	ok	0.770	NA	NA	NA	485	6	3452	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:36Z	small	mlm	t6-mlm-bh	stages	10	10	4g	1e-300	1	ok	0.753	NA	NA	NA	473	6	3452	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:37Z	small	mlm	t6-mlm-bh	stages	10	10	4g	1e-300	2	ok	0.736	NA	NA	NA	490	6	3452	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:38Z	small	mlm	t6-mlm-bh	stages	10	10	4g	1e-300	3	ok	0.934	NA	NA	NA	488	6	3452	300	3000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:38:39Z	small	mlm	t6-mlm-bh	writer	10	10	4g	1e-300	warmup	ok	0.002189	NA	NA	NA	556	6	3458	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:38:39Z	small	mlm	t6-mlm-bh	writer	10	10	4g	1e-300	1	ok	0.001853	NA	NA	NA	556	6	3458	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:38:39Z	small	mlm	t6-mlm-bh	writer	10	10	4g	1e-300	2	ok	0.001713	NA	NA	NA	556	6	3458	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:38:39Z	small	mlm	t6-mlm-bh	writer	10	10	4g	1e-300	3	ok	0.001589	NA	NA	NA	556	6	3458	300	3000	3	writer-only replay of the outputFile reports
+2026-12-19T21:38:39Z	small	fast-association	t6-fast	compute	10	10	4g	1e-300	warmup	ok	0.059124	0.010040	0.049084	0.052973	139	0	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:39Z	small	fast-association	t6-fast	compute	10	10	4g	1e-300	1	ok	0.010920	0.001270	0.009649	0.052973	139	0	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:39Z	small	fast-association	t6-fast	compute	10	10	4g	1e-300	2	ok	0.011415	0.000955	0.010459	0.052973	139	0	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:39Z	small	fast-association	t6-fast	compute	10	10	4g	1e-300	3	ok	0.008037	0.000921	0.007115	0.052973	139	0	NA	300	3000	3	in-memory AssociationTable
+2026-12-19T21:38:40Z	small	fast-association	t6-fast	e2e	10	10	4g	1e-300	warmup	ok	0.240	NA	NA	NA	117	0	29	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:40Z	small	fast-association	t6-fast	e2e	10	10	4g	1e-300	1	ok	0.251	NA	NA	NA	122	0	29	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:40Z	small	fast-association	t6-fast	e2e	10	10	4g	1e-300	2	ok	0.236	NA	NA	NA	122	0	29	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:40Z	small	fast-association	t6-fast	e2e	10	10	4g	1e-300	3	ok	0.241	NA	NA	NA	121	0	29	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:41Z	small	fast-association	t6-fast	stages	10	10	4g	1e-300	warmup	ok	0.233	NA	NA	NA	123	0	29	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:41Z	small	fast-association	t6-fast	stages	10	10	4g	1e-300	1	ok	0.241	NA	NA	NA	126	0	29	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:41Z	small	fast-association	t6-fast	stages	10	10	4g	1e-300	2	ok	0.232	NA	NA	NA	125	0	29	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:41Z	small	fast-association	t6-fast	stages	10	10	4g	1e-300	3	ok	0.227	NA	NA	NA	125	0	29	300	3000	3	fast association (writeToFile)
+2026-12-19T21:38:42Z	small	fast-association	t6-fast	writer	10	10	4g	1e-300	warmup	ok	0.000544	NA	NA	NA	203	0	29	300	3000	3	writer-only replay of the writeToFile report
+2026-12-19T21:38:42Z	small	fast-association	t6-fast	writer	10	10	4g	1e-300	1	ok	0.000229	NA	NA	NA	203	0	29	300	3000	3	writer-only replay of the writeToFile report
+2026-12-19T21:38:42Z	small	fast-association	t6-fast	writer	10	10	4g	1e-300	2	ok	0.000180	NA	NA	NA	203	0	29	300	3000	3	writer-only replay of the writeToFile report
+2026-12-19T21:38:42Z	small	fast-association	t6-fast	writer	10	10	4g	1e-300	3	ok	0.000202	NA	NA	NA	203	0	29	300	3000	3	writer-only replay of the writeToFile report
+2026-12-19T21:38:52Z	medium	glm	t6-glm	compute	10	10	16g	1	warmup	ok	3.366923	0.014768	3.352154	0.312451	10455	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:38:52Z	medium	glm	t6-glm	compute	10	10	16g	1	1	ok	2.396863	0.002991	2.393872	0.312451	10455	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:38:52Z	medium	glm	t6-glm	compute	10	10	16g	1	2	ok	2.279603	0.003246	2.276356	0.312451	10455	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:38:52Z	medium	glm	t6-glm	compute	10	10	16g	1	3	ok	1.010146	0.002751	1.007394	0.312451	10455	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:38:58Z	medium	glm	t6-glm	e2e	10	10	16g	1	warmup	ok	5.555	NA	NA	NA	10319	300000	104083701	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:39:03Z	medium	glm	t6-glm	e2e	10	10	16g	1	1	ok	5.634	NA	NA	NA	10260	300000	104083701	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:39:09Z	medium	glm	t6-glm	e2e	10	10	16g	1	2	ok	5.609	NA	NA	NA	10233	300000	104083701	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:39:15Z	medium	glm	t6-glm	e2e	10	10	16g	1	3	ok	6.142	NA	NA	NA	10144	300000	104083701	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:39:22Z	medium	glm	t6-glm	stages	10	10	16g	1	warmup	ok	6.010	NA	NA	NA	10192	300000	104083701	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:39:27Z	medium	glm	t6-glm	stages	10	10	16g	1	1	ok	5.488	NA	NA	NA	10211	300000	104083701	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:39:33Z	medium	glm	t6-glm	stages	10	10	16g	1	2	ok	6.036	NA	NA	NA	10136	300000	104083701	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:39:39Z	medium	glm	t6-glm	stages	10	10	16g	1	3	ok	5.759	NA	NA	NA	10323	300000	104083701	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T21:40:01Z	medium	glm	t6-glm	writer	10	10	16g	1	warmup	ok	4.072065	NA	NA	NA	10144	300000	104083701	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:40:01Z	medium	glm	t6-glm	writer	10	10	16g	1	1	ok	4.015809	NA	NA	NA	10144	300000	104083701	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:40:01Z	medium	glm	t6-glm	writer	10	10	16g	1	2	ok	3.958281	NA	NA	NA	10144	300000	104083701	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:40:01Z	medium	glm	t6-glm	writer	10	10	16g	1	3	ok	3.818418	NA	NA	NA	10144	300000	104083701	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:40:10Z	medium	glm	t6-glm-bh	compute	10	10	16g	1	warmup	ok	2.455109	0.014801	2.440307	0.288990	10245	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:40:10Z	medium	glm	t6-glm-bh	compute	10	10	16g	1	1	ok	1.747770	0.002611	1.745158	0.288990	10245	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:40:10Z	medium	glm	t6-glm-bh	compute	10	10	16g	1	2	ok	1.462517	0.002499	1.460017	0.288990	10245	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:40:10Z	medium	glm	t6-glm-bh	compute	10	10	16g	1	3	ok	2.754073	0.002452	2.751621	0.288990	10245	300000	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:40:20Z	medium	glm	t6-glm-bh	e2e	10	10	16g	1	warmup	ok	9.511	NA	NA	NA	10277	899904	256416035	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:40:30Z	medium	glm	t6-glm-bh	e2e	10	10	16g	1	1	ok	10.109	NA	NA	NA	10189	899904	256416035	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:40:40Z	medium	glm	t6-glm-bh	e2e	10	10	16g	1	2	ok	9.970	NA	NA	NA	10097	899904	256416035	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:40:51Z	medium	glm	t6-glm-bh	e2e	10	10	16g	1	3	ok	9.938	NA	NA	NA	10147	899904	256416035	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:41:00Z	medium	glm	t6-glm-bh	stages	10	10	16g	1	warmup	ok	9.279	NA	NA	NA	10350	899904	256416035	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:41:09Z	medium	glm	t6-glm-bh	stages	10	10	16g	1	1	ok	8.861	NA	NA	NA	10378	899904	256416035	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:41:19Z	medium	glm	t6-glm-bh	stages	10	10	16g	1	2	ok	10.007	NA	NA	NA	10359	899904	256416035	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:41:29Z	medium	glm	t6-glm-bh	stages	10	10	16g	1	3	ok	9.376	NA	NA	NA	10338	899904	256416035	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T21:42:13Z	medium	glm	t6-glm-bh	writer	10	10	16g	1	warmup	ok	8.230585	NA	NA	NA	10465	899904	256416047	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:42:13Z	medium	glm	t6-glm-bh	writer	10	10	16g	1	1	ok	8.784693	NA	NA	NA	10465	899904	256416047	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:42:13Z	medium	glm	t6-glm-bh	writer	10	10	16g	1	2	ok	8.612582	NA	NA	NA	10465	899904	256416047	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:42:13Z	medium	glm	t6-glm-bh	writer	10	10	16g	1	3	ok	7.891189	NA	NA	NA	10465	899904	256416047	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T21:44:11Z	medium	mlm	t6-mlm	compute	10	10	16g	1	warmup	ok	25.900833	2.838106	23.062726	0.444706	9903	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:44:11Z	medium	mlm	t6-mlm	compute	10	10	16g	1	1	ok	29.407758	2.980742	26.427016	0.444706	9903	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:44:11Z	medium	mlm	t6-mlm	compute	10	10	16g	1	2	ok	29.111029	2.875780	26.235248	0.444706	9903	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:44:11Z	medium	mlm	t6-mlm	compute	10	10	16g	1	3	ok	28.272952	2.792089	25.480862	0.444706	9903	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:44:43Z	medium	mlm	t6-mlm	e2e	10	10	16g	1	warmup	ok	32.852	NA	NA	NA	10954	300003	114169401	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:45:18Z	medium	mlm	t6-mlm	e2e	10	10	16g	1	1	ok	34.756	NA	NA	NA	10734	300003	114169401	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:45:54Z	medium	mlm	t6-mlm	e2e	10	10	16g	1	2	ok	35.124	NA	NA	NA	10372	300003	114169401	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:46:30Z	medium	mlm	t6-mlm	e2e	10	10	16g	1	3	ok	36.315	NA	NA	NA	10905	300003	114169401	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:47:07Z	medium	mlm	t6-mlm	stages	10	10	16g	1	warmup	ok	36.570	NA	NA	NA	9981	300003	114169401	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:47:45Z	medium	mlm	t6-mlm	stages	10	10	16g	1	1	ok	38.165	NA	NA	NA	10305	300003	114169401	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:48:27Z	medium	mlm	t6-mlm	stages	10	10	16g	1	2	ok	41.897	NA	NA	NA	9814	300003	114169401	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:49:07Z	medium	mlm	t6-mlm	stages	10	10	16g	1	3	ok	40.077	NA	NA	NA	10023	300003	114169401	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T21:50:10Z	medium	mlm	t6-mlm	writer	10	10	16g	1	warmup	ok	6.260889	NA	NA	NA	10338	300003	114169401	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T21:50:10Z	medium	mlm	t6-mlm	writer	10	10	16g	1	1	ok	5.878804	NA	NA	NA	10338	300003	114169401	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T21:50:10Z	medium	mlm	t6-mlm	writer	10	10	16g	1	2	ok	5.767319	NA	NA	NA	10338	300003	114169401	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T21:50:10Z	medium	mlm	t6-mlm	writer	10	10	16g	1	3	ok	5.949705	NA	NA	NA	10338	300003	114169401	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T21:52:27Z	medium	mlm	t6-mlm-bh	compute	10	10	16g	1	warmup	ok	31.369722	3.038979	28.330743	0.432506	10467	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:52:27Z	medium	mlm	t6-mlm-bh	compute	10	10	16g	1	1	ok	34.043687	2.798599	31.245088	0.432506	10467	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:52:27Z	medium	mlm	t6-mlm-bh	compute	10	10	16g	1	2	ok	35.216989	2.841014	32.375975	0.432506	10467	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:52:27Z	medium	mlm	t6-mlm-bh	compute	10	10	16g	1	3	ok	35.196397	2.903290	32.293107	0.432506	10467	300003	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T21:53:24Z	medium	mlm	t6-mlm-bh	e2e	10	10	16g	1	warmup	ok	56.536	NA	NA	NA	10228	898698	358029083	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:54:19Z	medium	mlm	t6-mlm-bh	e2e	10	10	16g	1	1	ok	55.462	NA	NA	NA	10259	898698	358029083	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:55:17Z	medium	mlm	t6-mlm-bh	e2e	10	10	16g	1	2	ok	56.914	NA	NA	NA	10611	898698	358029083	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:56:13Z	medium	mlm	t6-mlm-bh	e2e	10	10	16g	1	3	ok	55.900	NA	NA	NA	10705	898698	358029083	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:57:09Z	medium	mlm	t6-mlm-bh	stages	10	10	16g	1	warmup	ok	55.721	NA	NA	NA	10324	898698	358029083	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:58:06Z	medium	mlm	t6-mlm-bh	stages	10	10	16g	1	1	ok	57.047	NA	NA	NA	10243	898698	358029083	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T21:59:04Z	medium	mlm	t6-mlm-bh	stages	10	10	16g	1	2	ok	57.271	NA	NA	NA	10094	898698	358029083	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:00:03Z	medium	mlm	t6-mlm-bh	stages	10	10	16g	1	3	ok	59.566	NA	NA	NA	9884	898698	358029083	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:02:28Z	medium	mlm	t6-mlm-bh	writer	10	10	16g	1	warmup	ok	23.150597	NA	NA	NA	9671	898698	358029089	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:02:28Z	medium	mlm	t6-mlm-bh	writer	10	10	16g	1	1	ok	21.618247	NA	NA	NA	9671	898698	358029089	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:02:28Z	medium	mlm	t6-mlm-bh	writer	10	10	16g	1	2	ok	20.200023	NA	NA	NA	9671	898698	358029089	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:02:28Z	medium	mlm	t6-mlm-bh	writer	10	10	16g	1	3	ok	20.627314	NA	NA	NA	9671	898698	358029089	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:02:30Z	medium	fast-association	t6-fast	compute	10	10	16g	1	warmup	ok	0.619680	0.012478	0.607201	0.307158	1580	299952	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:02:30Z	medium	fast-association	t6-fast	compute	10	10	16g	1	1	ok	0.380887	0.003520	0.377366	0.307158	1580	299952	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:02:30Z	medium	fast-association	t6-fast	compute	10	10	16g	1	2	ok	0.333505	0.003600	0.329904	0.307158	1580	299952	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:02:30Z	medium	fast-association	t6-fast	compute	10	10	16g	1	3	ok	0.344884	0.003210	0.341674	0.307158	1580	299952	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:02:32Z	medium	fast-association	t6-fast	e2e	10	10	16g	1	warmup	ok	1.717	NA	NA	NA	1909	299952	18453825	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:02:33Z	medium	fast-association	t6-fast	e2e	10	10	16g	1	1	ok	1.701	NA	NA	NA	1903	299952	18453825	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:02:35Z	medium	fast-association	t6-fast	e2e	10	10	16g	1	2	ok	1.650	NA	NA	NA	1869	299952	18453825	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:02:37Z	medium	fast-association	t6-fast	e2e	10	10	16g	1	3	ok	1.545	NA	NA	NA	1849	299952	18453825	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:02:38Z	medium	fast-association	t6-fast	stages	10	10	16g	1	warmup	ok	1.638	NA	NA	NA	1852	299952	18453825	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:02:40Z	medium	fast-association	t6-fast	stages	10	10	16g	1	1	ok	1.690	NA	NA	NA	1960	299952	18453825	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:02:42Z	medium	fast-association	t6-fast	stages	10	10	16g	1	2	ok	1.606	NA	NA	NA	1779	299952	18453825	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:02:43Z	medium	fast-association	t6-fast	stages	10	10	16g	1	3	ok	1.610	NA	NA	NA	1854	299952	18453825	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:02:47Z	medium	fast-association	t6-fast	writer	10	10	16g	1	warmup	ok	0.535783	NA	NA	NA	2909	299952	18453825	1000	100000	3	writer-only replay of the writeToFile report
+2026-12-19T22:02:47Z	medium	fast-association	t6-fast	writer	10	10	16g	1	1	ok	0.532170	NA	NA	NA	2909	299952	18453825	1000	100000	3	writer-only replay of the writeToFile report
+2026-12-19T22:02:47Z	medium	fast-association	t6-fast	writer	10	10	16g	1	2	ok	0.462210	NA	NA	NA	2909	299952	18453825	1000	100000	3	writer-only replay of the writeToFile report
+2026-12-19T22:02:47Z	medium	fast-association	t6-fast	writer	10	10	16g	1	3	ok	0.458245	NA	NA	NA	2909	299952	18453825	1000	100000	3	writer-only replay of the writeToFile report
+2026-12-19T22:02:56Z	medium	glm	t6-glm	compute	10	10	16g	1e-3	warmup	ok	3.314253	0.016450	3.297802	0.305763	10336	356	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:02:56Z	medium	glm	t6-glm	compute	10	10	16g	1e-3	1	ok	2.038926	0.002879	2.036047	0.305763	10336	356	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:02:56Z	medium	glm	t6-glm	compute	10	10	16g	1e-3	2	ok	1.112817	0.004967	1.107850	0.305763	10336	356	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:02:56Z	medium	glm	t6-glm	compute	10	10	16g	1e-3	3	ok	1.051535	0.004763	1.046771	0.305763	10336	356	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:02:58Z	medium	glm	t6-glm	e2e	10	10	16g	1e-3	warmup	ok	2.239	NA	NA	NA	10306	356	123659	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:03:00Z	medium	glm	t6-glm	e2e	10	10	16g	1e-3	1	ok	2.471	NA	NA	NA	10323	356	123659	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:03:03Z	medium	glm	t6-glm	e2e	10	10	16g	1e-3	2	ok	2.328	NA	NA	NA	10297	356	123659	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:03:05Z	medium	glm	t6-glm	e2e	10	10	16g	1e-3	3	ok	2.362	NA	NA	NA	10298	356	123659	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:03:08Z	medium	glm	t6-glm	stages	10	10	16g	1e-3	warmup	ok	2.266	NA	NA	NA	10312	356	123659	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:03:10Z	medium	glm	t6-glm	stages	10	10	16g	1e-3	1	ok	2.285	NA	NA	NA	10320	356	123659	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:03:12Z	medium	glm	t6-glm	stages	10	10	16g	1e-3	2	ok	2.297	NA	NA	NA	10328	356	123659	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:03:15Z	medium	glm	t6-glm	stages	10	10	16g	1e-3	3	ok	2.353	NA	NA	NA	10312	356	123659	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:03:17Z	medium	glm	t6-glm	writer	10	10	16g	1e-3	warmup	ok	0.017357	NA	NA	NA	10608	356	123659	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:03:17Z	medium	glm	t6-glm	writer	10	10	16g	1e-3	1	ok	0.017149	NA	NA	NA	10608	356	123659	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:03:17Z	medium	glm	t6-glm	writer	10	10	16g	1e-3	2	ok	0.014982	NA	NA	NA	10608	356	123659	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:03:17Z	medium	glm	t6-glm	writer	10	10	16g	1e-3	3	ok	0.014621	NA	NA	NA	10608	356	123659	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:03:24Z	medium	glm	t6-glm-bh	compute	10	10	16g	1e-3	warmup	ok	1.913596	0.015644	1.897951	0.335769	10349	356	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:03:24Z	medium	glm	t6-glm-bh	compute	10	10	16g	1e-3	1	ok	1.386184	0.005228	1.380956	0.335769	10349	356	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:03:24Z	medium	glm	t6-glm-bh	compute	10	10	16g	1e-3	2	ok	1.218169	0.003995	1.214173	0.335769	10349	356	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:03:24Z	medium	glm	t6-glm-bh	compute	10	10	16g	1e-3	3	ok	1.169518	0.003772	1.165745	0.335769	10349	356	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:03:26Z	medium	glm	t6-glm-bh	e2e	10	10	16g	1e-3	warmup	ok	2.615	NA	NA	NA	10327	1068	304373	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:03:29Z	medium	glm	t6-glm-bh	e2e	10	10	16g	1e-3	1	ok	2.633	NA	NA	NA	10335	1068	304373	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:03:32Z	medium	glm	t6-glm-bh	e2e	10	10	16g	1e-3	2	ok	2.656	NA	NA	NA	10323	1068	304373	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:03:35Z	medium	glm	t6-glm-bh	e2e	10	10	16g	1e-3	3	ok	2.642	NA	NA	NA	10324	1068	304373	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:03:37Z	medium	glm	t6-glm-bh	stages	10	10	16g	1e-3	warmup	ok	2.662	NA	NA	NA	10309	1068	304373	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:03:40Z	medium	glm	t6-glm-bh	stages	10	10	16g	1e-3	1	ok	2.586	NA	NA	NA	10319	1068	304373	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:03:43Z	medium	glm	t6-glm-bh	stages	10	10	16g	1e-3	2	ok	2.693	NA	NA	NA	10326	1068	304373	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:03:46Z	medium	glm	t6-glm-bh	stages	10	10	16g	1e-3	3	ok	2.743	NA	NA	NA	10307	1068	304373	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:03:49Z	medium	glm	t6-glm-bh	writer	10	10	16g	1e-3	warmup	ok	0.016074	NA	NA	NA	10453	1068	304385	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:03:49Z	medium	glm	t6-glm-bh	writer	10	10	16g	1e-3	1	ok	0.018119	NA	NA	NA	10453	1068	304385	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:03:49Z	medium	glm	t6-glm-bh	writer	10	10	16g	1e-3	2	ok	0.015690	NA	NA	NA	10453	1068	304385	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:03:49Z	medium	glm	t6-glm-bh	writer	10	10	16g	1e-3	3	ok	0.017615	NA	NA	NA	10453	1068	304385	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:06:16Z	medium	mlm	t6-mlm	compute	10	10	16g	1e-3	warmup	ok	35.063479	3.204233	31.859245	0.462263	10707	369	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:06:16Z	medium	mlm	t6-mlm	compute	10	10	16g	1e-3	1	ok	37.289582	3.105467	34.184114	0.462263	10707	369	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:06:16Z	medium	mlm	t6-mlm	compute	10	10	16g	1e-3	2	ok	36.939321	3.011279	33.928042	0.462263	10707	369	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:06:16Z	medium	mlm	t6-mlm	compute	10	10	16g	1e-3	3	ok	36.161630	3.021129	33.140501	0.462263	10707	369	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:06:49Z	medium	mlm	t6-mlm	e2e	10	10	16g	1e-3	warmup	ok	33.277	NA	NA	NA	11679	369	185032	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:07:26Z	medium	mlm	t6-mlm	e2e	10	10	16g	1e-3	1	ok	36.534	NA	NA	NA	11264	369	185032	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:08:02Z	medium	mlm	t6-mlm	e2e	10	10	16g	1e-3	2	ok	35.852	NA	NA	NA	11293	369	185032	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:08:36Z	medium	mlm	t6-mlm	e2e	10	10	16g	1e-3	3	ok	34.509	NA	NA	NA	11527	369	185032	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:09:11Z	medium	mlm	t6-mlm	stages	10	10	16g	1e-3	warmup	ok	35.177	NA	NA	NA	11207	369	185032	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:09:47Z	medium	mlm	t6-mlm	stages	10	10	16g	1e-3	1	ok	35.061	NA	NA	NA	11210	369	185032	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:10:19Z	medium	mlm	t6-mlm	stages	10	10	16g	1e-3	2	ok	32.584	NA	NA	NA	12023	369	185032	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:10:51Z	medium	mlm	t6-mlm	stages	10	10	16g	1e-3	3	ok	32.113	NA	NA	NA	11777	369	185032	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:11:24Z	medium	mlm	t6-mlm	writer	10	10	16g	1e-3	warmup	ok	0.012322	NA	NA	NA	11784	369	185032	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:11:24Z	medium	mlm	t6-mlm	writer	10	10	16g	1e-3	1	ok	0.014332	NA	NA	NA	11784	369	185032	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:11:24Z	medium	mlm	t6-mlm	writer	10	10	16g	1e-3	2	ok	0.011096	NA	NA	NA	11784	369	185032	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:11:24Z	medium	mlm	t6-mlm	writer	10	10	16g	1e-3	3	ok	0.009589	NA	NA	NA	11784	369	185032	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:13:37Z	medium	mlm	t6-mlm-bh	compute	10	10	16g	1e-3	warmup	ok	30.184529	3.056373	27.128155	0.446676	11876	369	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:13:37Z	medium	mlm	t6-mlm-bh	compute	10	10	16g	1e-3	1	ok	33.728733	2.817788	30.910944	0.446676	11876	369	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:13:37Z	medium	mlm	t6-mlm-bh	compute	10	10	16g	1e-3	2	ok	34.067394	2.840557	31.226837	0.446676	11876	369	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:13:37Z	medium	mlm	t6-mlm-bh	compute	10	10	16g	1e-3	3	ok	34.033095	2.842900	31.190195	0.446676	11876	369	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:14:09Z	medium	mlm	t6-mlm-bh	e2e	10	10	16g	1e-3	warmup	ok	31.601	NA	NA	NA	12126	996	387855	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:14:41Z	medium	mlm	t6-mlm-bh	e2e	10	10	16g	1e-3	1	ok	31.699	NA	NA	NA	12073	996	387855	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:15:13Z	medium	mlm	t6-mlm-bh	e2e	10	10	16g	1e-3	2	ok	32.131	NA	NA	NA	12241	996	387855	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:15:46Z	medium	mlm	t6-mlm-bh	e2e	10	10	16g	1e-3	3	ok	32.722	NA	NA	NA	11786	996	387855	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:16:17Z	medium	mlm	t6-mlm-bh	stages	10	10	16g	1e-3	warmup	ok	31.623	NA	NA	NA	12050	996	387855	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:16:49Z	medium	mlm	t6-mlm-bh	stages	10	10	16g	1e-3	1	ok	31.193	NA	NA	NA	12259	996	387855	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:17:19Z	medium	mlm	t6-mlm-bh	stages	10	10	16g	1e-3	2	ok	30.727	NA	NA	NA	12197	996	387855	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:17:51Z	medium	mlm	t6-mlm-bh	stages	10	10	16g	1e-3	3	ok	31.374	NA	NA	NA	12308	996	387855	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:18:22Z	medium	mlm	t6-mlm-bh	writer	10	10	16g	1e-3	warmup	ok	0.026315	NA	NA	NA	12240	996	387861	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:18:22Z	medium	mlm	t6-mlm-bh	writer	10	10	16g	1e-3	1	ok	0.032399	NA	NA	NA	12240	996	387861	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:18:22Z	medium	mlm	t6-mlm-bh	writer	10	10	16g	1e-3	2	ok	0.031034	NA	NA	NA	12240	996	387861	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:18:22Z	medium	mlm	t6-mlm-bh	writer	10	10	16g	1e-3	3	ok	0.027513	NA	NA	NA	12240	996	387861	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:18:24Z	medium	fast-association	t6-fast	compute	10	10	16g	1e-3	warmup	ok	0.418304	0.011705	0.406598	0.302796	1274	327	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:18:24Z	medium	fast-association	t6-fast	compute	10	10	16g	1e-3	1	ok	0.217361	0.002586	0.214774	0.302796	1274	327	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:18:24Z	medium	fast-association	t6-fast	compute	10	10	16g	1e-3	2	ok	0.220551	0.002575	0.217975	0.302796	1274	327	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:18:24Z	medium	fast-association	t6-fast	compute	10	10	16g	1e-3	3	ok	0.233607	0.002584	0.231022	0.302796	1274	327	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:18:25Z	medium	fast-association	t6-fast	e2e	10	10	16g	1e-3	warmup	ok	0.852	NA	NA	NA	1264	327	20599	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:18:26Z	medium	fast-association	t6-fast	e2e	10	10	16g	1e-3	1	ok	0.900	NA	NA	NA	1267	327	20599	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:18:27Z	medium	fast-association	t6-fast	e2e	10	10	16g	1e-3	2	ok	0.881	NA	NA	NA	1269	327	20599	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:18:28Z	medium	fast-association	t6-fast	e2e	10	10	16g	1e-3	3	ok	0.890	NA	NA	NA	1268	327	20599	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:18:29Z	medium	fast-association	t6-fast	stages	10	10	16g	1e-3	warmup	ok	0.884	NA	NA	NA	1268	327	20599	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:18:30Z	medium	fast-association	t6-fast	stages	10	10	16g	1e-3	1	ok	0.935	NA	NA	NA	1266	327	20599	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:18:31Z	medium	fast-association	t6-fast	stages	10	10	16g	1e-3	2	ok	0.913	NA	NA	NA	1266	327	20599	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:18:31Z	medium	fast-association	t6-fast	stages	10	10	16g	1e-3	3	ok	0.857	NA	NA	NA	1267	327	20599	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:18:32Z	medium	fast-association	t6-fast	writer	10	10	16g	1e-3	warmup	ok	0.004866	NA	NA	NA	1544	327	20599	1000	100000	3	writer-only replay of the writeToFile report
+2026-12-19T22:18:32Z	medium	fast-association	t6-fast	writer	10	10	16g	1e-3	1	ok	0.004867	NA	NA	NA	1544	327	20599	1000	100000	3	writer-only replay of the writeToFile report
+2026-12-19T22:18:32Z	medium	fast-association	t6-fast	writer	10	10	16g	1e-3	2	ok	0.003693	NA	NA	NA	1544	327	20599	1000	100000	3	writer-only replay of the writeToFile report
+2026-12-19T22:18:32Z	medium	fast-association	t6-fast	writer	10	10	16g	1e-3	3	ok	0.003029	NA	NA	NA	1544	327	20599	1000	100000	3	writer-only replay of the writeToFile report
+2026-12-19T22:18:38Z	medium	glm	t6-glm	compute	10	10	16g	1e-300	warmup	ok	1.665772	0.015229	1.650543	0.315005	10334	0	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:18:38Z	medium	glm	t6-glm	compute	10	10	16g	1e-300	1	ok	1.073999	0.004240	1.069759	0.315005	10334	0	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:18:38Z	medium	glm	t6-glm	compute	10	10	16g	1e-300	2	ok	1.003957	0.003926	1.000030	0.315005	10334	0	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:18:38Z	medium	glm	t6-glm	compute	10	10	16g	1e-300	3	ok	0.997344	0.003773	0.993570	0.315005	10334	0	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:18:40Z	medium	glm	t6-glm	e2e	10	10	16g	1e-300	warmup	ok	2.146	NA	NA	NA	10303	0	173	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:18:42Z	medium	glm	t6-glm	e2e	10	10	16g	1e-300	1	ok	2.169	NA	NA	NA	10298	0	173	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:18:45Z	medium	glm	t6-glm	e2e	10	10	16g	1e-300	2	ok	2.227	NA	NA	NA	10299	0	173	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:18:47Z	medium	glm	t6-glm	e2e	10	10	16g	1e-300	3	ok	2.159	NA	NA	NA	10304	0	173	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:18:49Z	medium	glm	t6-glm	stages	10	10	16g	1e-300	warmup	ok	2.236	NA	NA	NA	10311	0	173	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:18:51Z	medium	glm	t6-glm	stages	10	10	16g	1e-300	1	ok	2.165	NA	NA	NA	10312	0	173	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:18:54Z	medium	glm	t6-glm	stages	10	10	16g	1e-300	2	ok	2.172	NA	NA	NA	10313	0	173	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:18:56Z	medium	glm	t6-glm	stages	10	10	16g	1e-300	3	ok	2.249	NA	NA	NA	10318	0	173	1000	100000	3	glm_stats + glm_genotypes (saveToFile)
+2026-12-19T22:18:58Z	medium	glm	t6-glm	writer	10	10	16g	1e-300	warmup	ok	0.000812	NA	NA	NA	10550	0	173	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:18:58Z	medium	glm	t6-glm	writer	10	10	16g	1e-300	1	ok	0.000610	NA	NA	NA	10550	0	173	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:18:58Z	medium	glm	t6-glm	writer	10	10	16g	1e-300	2	ok	0.000594	NA	NA	NA	10550	0	173	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:18:58Z	medium	glm	t6-glm	writer	10	10	16g	1e-300	3	ok	0.000764	NA	NA	NA	10550	0	173	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:19:04Z	medium	glm	t6-glm-bh	compute	10	10	16g	1e-300	warmup	ok	1.786020	0.015028	1.770992	0.320478	10345	0	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:19:04Z	medium	glm	t6-glm-bh	compute	10	10	16g	1e-300	1	ok	1.132826	0.003428	1.129397	0.320478	10345	0	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:19:04Z	medium	glm	t6-glm-bh	compute	10	10	16g	1e-300	2	ok	1.077178	0.003940	1.073238	0.320478	10345	0	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:19:04Z	medium	glm	t6-glm-bh	compute	10	10	16g	1e-300	3	ok	1.059402	0.003271	1.056131	0.320478	10345	0	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:19:06Z	medium	glm	t6-glm-bh	e2e	10	10	16g	1e-300	warmup	ok	2.288	NA	NA	NA	10307	0	2423	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:19:09Z	medium	glm	t6-glm-bh	e2e	10	10	16g	1e-300	1	ok	2.248	NA	NA	NA	10300	0	2423	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:19:11Z	medium	glm	t6-glm-bh	e2e	10	10	16g	1e-300	2	ok	2.293	NA	NA	NA	10310	0	2423	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:19:13Z	medium	glm	t6-glm-bh	e2e	10	10	16g	1e-300	3	ok	2.364	NA	NA	NA	10310	0	2423	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:19:16Z	medium	glm	t6-glm-bh	stages	10	10	16g	1e-300	warmup	ok	2.274	NA	NA	NA	10306	0	2423	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:19:18Z	medium	glm	t6-glm-bh	stages	10	10	16g	1e-300	1	ok	2.268	NA	NA	NA	10294	0	2423	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:19:20Z	medium	glm	t6-glm-bh	stages	10	10	16g	1e-300	2	ok	2.255	NA	NA	NA	10296	0	2423	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:19:23Z	medium	glm	t6-glm-bh	stages	10	10	16g	1e-300	3	ok	2.296	NA	NA	NA	10301	0	2423	1000	100000	3	association + association_effects, modern with BH (saveToFile)
+2026-12-19T22:19:25Z	medium	glm	t6-glm-bh	writer	10	10	16g	1e-300	warmup	ok	0.001180	NA	NA	NA	10567	0	2435	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:19:25Z	medium	glm	t6-glm-bh	writer	10	10	16g	1e-300	1	ok	0.001009	NA	NA	NA	10567	0	2435	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:19:25Z	medium	glm	t6-glm-bh	writer	10	10	16g	1e-300	2	ok	0.000967	NA	NA	NA	10567	0	2435	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:19:25Z	medium	glm	t6-glm-bh	writer	10	10	16g	1e-300	3	ok	0.000881	NA	NA	NA	10567	0	2435	1000	100000	3	writer-only replay of the saveToFile reports
+2026-12-19T22:46:33Z	medium	mlm	t6-mlm	compute	10	10	16g	1e-300	warmup	ok	24.246133	2.766148	21.479984	0.449609	9423	51	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:46:33Z	medium	mlm	t6-mlm	compute	10	10	16g	1e-300	1	ok	27.121599	2.686329	24.435270	0.449609	9423	51	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:46:33Z	medium	mlm	t6-mlm	compute	10	10	16g	1e-300	2	ok	28.532092	2.815368	25.716724	0.449609	9423	51	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:46:33Z	medium	mlm	t6-mlm	compute	10	10	16g	1e-300	3	ok	28.181567	2.794239	25.387328	0.449609	9423	51	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:47:01Z	medium	mlm	t6-mlm	e2e	10	10	16g	1e-300	warmup	ok	27.303	NA	NA	NA	10483	51	64698	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:47:28Z	medium	mlm	t6-mlm	e2e	10	10	16g	1e-300	1	ok	27.150	NA	NA	NA	10314	51	64698	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:47:54Z	medium	mlm	t6-mlm	e2e	10	10	16g	1e-300	2	ok	26.457	NA	NA	NA	10610	51	64698	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:48:22Z	medium	mlm	t6-mlm	e2e	10	10	16g	1e-300	3	ok	27.371	NA	NA	NA	10161	51	64698	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:48:50Z	medium	mlm	t6-mlm	stages	10	10	16g	1e-300	warmup	ok	27.583	NA	NA	NA	10591	51	64698	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:49:19Z	medium	mlm	t6-mlm	stages	10	10	16g	1e-300	1	ok	29.068	NA	NA	NA	10465	51	64698	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:49:48Z	medium	mlm	t6-mlm	stages	10	10	16g	1e-300	2	ok	29.241	NA	NA	NA	10415	51	64698	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:50:17Z	medium	mlm	t6-mlm	stages	10	10	16g	1e-300	3	ok	29.268	NA	NA	NA	10753	51	64698	1000	100000	3	mlm statistics + effects (outputFile)
+2026-12-19T22:50:47Z	medium	mlm	t6-mlm	writer	10	10	16g	1e-300	warmup	ok	0.010883	NA	NA	NA	10666	51	64698	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:50:47Z	medium	mlm	t6-mlm	writer	10	10	16g	1e-300	1	ok	0.008249	NA	NA	NA	10666	51	64698	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:50:47Z	medium	mlm	t6-mlm	writer	10	10	16g	1e-300	2	ok	0.006750	NA	NA	NA	10666	51	64698	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:50:47Z	medium	mlm	t6-mlm	writer	10	10	16g	1e-300	3	ok	0.006750	NA	NA	NA	10666	51	64698	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:53:00Z	medium	mlm	t6-mlm-bh	compute	10	10	16g	1e-300	warmup	ok	29.520057	2.922923	26.597134	0.474425	10261	51	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:53:00Z	medium	mlm	t6-mlm-bh	compute	10	10	16g	1e-300	1	ok	33.231280	2.840392	30.390887	0.474425	10261	51	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:53:00Z	medium	mlm	t6-mlm-bh	compute	10	10	16g	1e-300	2	ok	34.374292	2.799012	31.575280	0.474425	10261	51	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:53:00Z	medium	mlm	t6-mlm-bh	compute	10	10	16g	1e-300	3	ok	34.269189	2.865559	31.403630	0.474425	10261	51	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:53:33Z	medium	mlm	t6-mlm-bh	e2e	10	10	16g	1e-300	warmup	ok	32.908	NA	NA	NA	10066	48	12126	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:54:06Z	medium	mlm	t6-mlm-bh	e2e	10	10	16g	1e-300	1	ok	32.599	NA	NA	NA	10252	48	12126	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:54:39Z	medium	mlm	t6-mlm-bh	e2e	10	10	16g	1e-300	2	ok	32.915	NA	NA	NA	10674	48	12126	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:55:13Z	medium	mlm	t6-mlm-bh	e2e	10	10	16g	1e-300	3	ok	34.347	NA	NA	NA	9716	48	12126	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:55:45Z	medium	mlm	t6-mlm-bh	stages	10	10	16g	1e-300	warmup	ok	31.779	NA	NA	NA	10600	48	12126	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:56:18Z	medium	mlm	t6-mlm-bh	stages	10	10	16g	1e-300	1	ok	33.525	NA	NA	NA	9724	48	12126	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:56:52Z	medium	mlm	t6-mlm-bh	stages	10	10	16g	1e-300	2	ok	33.713	NA	NA	NA	10751	48	12126	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:57:24Z	medium	mlm	t6-mlm-bh	stages	10	10	16g	1e-300	3	ok	32.106	NA	NA	NA	10493	48	12126	1000	100000	3	association + association_effects, modern with BH (outputFile)
+2026-12-19T22:57:58Z	medium	mlm	t6-mlm-bh	writer	10	10	16g	1e-300	warmup	ok	0.005834	NA	NA	NA	10169	48	12132	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:57:58Z	medium	mlm	t6-mlm-bh	writer	10	10	16g	1e-300	1	ok	0.004525	NA	NA	NA	10169	48	12132	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:57:58Z	medium	mlm	t6-mlm-bh	writer	10	10	16g	1e-300	2	ok	0.003799	NA	NA	NA	10169	48	12132	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:57:58Z	medium	mlm	t6-mlm-bh	writer	10	10	16g	1e-300	3	ok	0.003449	NA	NA	NA	10169	48	12132	1000	100000	3	writer-only replay of the outputFile reports
+2026-12-19T22:57:59Z	medium	fast-association	t6-fast	compute	10	10	16g	1e-300	warmup	ok	0.316989	0.011880	0.305109	0.305445	1276	0	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:57:59Z	medium	fast-association	t6-fast	compute	10	10	16g	1e-300	1	ok	0.209269	0.002380	0.206888	0.305445	1276	0	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:57:59Z	medium	fast-association	t6-fast	compute	10	10	16g	1e-300	2	ok	0.224240	0.002371	0.221868	0.305445	1276	0	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:57:59Z	medium	fast-association	t6-fast	compute	10	10	16g	1e-300	3	ok	0.236943	0.002450	0.234493	0.305445	1276	0	NA	1000	100000	3	in-memory AssociationTable
+2026-12-19T22:58:00Z	medium	fast-association	t6-fast	e2e	10	10	16g	1e-300	warmup	ok	0.794	NA	NA	NA	1265	0	29	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:58:01Z	medium	fast-association	t6-fast	e2e	10	10	16g	1e-300	1	ok	0.841	NA	NA	NA	1266	0	29	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:58:02Z	medium	fast-association	t6-fast	e2e	10	10	16g	1e-300	2	ok	0.787	NA	NA	NA	1266	0	29	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:58:03Z	medium	fast-association	t6-fast	e2e	10	10	16g	1e-300	3	ok	0.796	NA	NA	NA	1267	0	29	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:58:03Z	medium	fast-association	t6-fast	stages	10	10	16g	1e-300	warmup	ok	0.796	NA	NA	NA	1263	0	29	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:58:04Z	medium	fast-association	t6-fast	stages	10	10	16g	1e-300	1	ok	0.862	NA	NA	NA	1265	0	29	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:58:05Z	medium	fast-association	t6-fast	stages	10	10	16g	1e-300	2	ok	0.851	NA	NA	NA	1262	0	29	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:58:06Z	medium	fast-association	t6-fast	stages	10	10	16g	1e-300	3	ok	0.872	NA	NA	NA	1264	0	29	1000	100000	3	fast association (writeToFile)
+2026-12-19T22:58:07Z	medium	fast-association	t6-fast	writer	10	10	16g	1e-300	warmup	ok	0.000488	NA	NA	NA	1532	0	29	1000	100000	3	writer-only replay of the writeToFile report
+2026-12-19T22:58:07Z	medium	fast-association	t6-fast	writer	10	10	16g	1e-300	1	ok	0.000385	NA	NA	NA	1532	0	29	1000	100000	3	writer-only replay of the writeToFile report
+2026-12-19T22:58:07Z	medium	fast-association	t6-fast	writer	10	10	16g	1e-300	2	ok	0.000375	NA	NA	NA	1532	0	29	1000	100000	3	writer-only replay of the writeToFile report
+2026-12-19T22:58:07Z	medium	fast-association	t6-fast	writer	10	10	16g	1e-300	3	ok	0.000321	NA	NA	NA	1532	0	29	1000	100000	3	writer-only replay of the writeToFile report
