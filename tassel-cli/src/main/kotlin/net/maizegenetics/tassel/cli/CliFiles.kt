@@ -10,9 +10,11 @@ import net.maizegenetics.tassel.analysis.GenotypeSummary
 import net.maizegenetics.tassel.analysis.PhenotypeSummary
 import net.maizegenetics.tassel.analysis.PhenotypeTransformResult
 import net.maizegenetics.tassel.analysis.PrincipalComponentsResult
+import net.maizegenetics.tassel.association.AssociationProfile
 import net.maizegenetics.tassel.association.AssociationTable
 import net.maizegenetics.tassel.association.PhenotypeLmResult
 import net.maizegenetics.tassel.association.reportParts
+import net.maizegenetics.tassel.association.timed
 import net.maizegenetics.tassel.dataset.DataSet
 import net.maizegenetics.tassel.distance.DistanceMatrices
 import net.maizegenetics.tassel.distance.DistanceMatrix
@@ -501,9 +503,14 @@ private fun genotypePart(table: GenotypeTable, output: String?, progress: Progre
  * have different extensions, a base ending in any of them loses it (`--output run.txt` gives
  * `run.glm_stats.txt` and `run.association.tsv`). A genotype [output] ending in `.hmp.txt`,
  * `.vcf`, `.vcf.gz`, or `.bcf`, in any case, is written in that format. Standard output stays
- * HapMap.
+ * HapMap. With a [profile] (`--stage-profile`, tassel-6#276), the writes to files are counted in its `reportIo`.
  */
-internal suspend fun writeResult(result: Any, output: String?, progress: ProgressReporter = ProgressReporter.None) {
+internal suspend fun writeResult(
+    result: Any,
+    output: String?,
+    progress: ProgressReporter = ProgressReporter.None,
+    profile: AssociationProfile? = null,
+) {
     val parts = outputParts(result, output, progress)
     if (output == null) {
         val sink = System.out.asSink().buffered()
@@ -517,7 +524,7 @@ internal suspend fun writeResult(result: Any, output: String?, progress: Progres
         path.parent?.let { parent ->
             if (!SystemFileSystem.exists(parent)) SystemFileSystem.createDirectories(parent)
         }
-        SystemFileSystem.sink(path).buffered().use { part.write(it) }
+        profile.timed(SystemFileSystem.sink(path)).buffered().use { part.write(it) }
         CliLog.info("wrote $path")
     }
 }
