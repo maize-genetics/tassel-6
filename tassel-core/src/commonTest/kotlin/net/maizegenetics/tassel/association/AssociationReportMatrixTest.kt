@@ -54,7 +54,11 @@ class AssociationReportMatrixTest {
 
     private fun left(): List<String> = SystemFileSystem.list(directory).map { it.name }.sorted()
 
-    /** The scan's provenance; its `note` parameter holds a tab and a line break, which a header line cannot. */
+    /**
+     * The scan's provenance; its `note` parameter holds a tab and a line break, which a header line cannot. Its
+     * permutation thresholds, and an alpha in a key, sit on each side of Java's switch to scientific notation (below
+     * 0.001 and from 10^7), where Kotlin/Wasm's `Double.toString` writes `0.0001234` and `10000000.0` (tassel-6#303).
+     */
     private val provenance = AnalysisProvenance(
         operation = "glm",
         version = "test",
@@ -62,8 +66,13 @@ class AssociationReportMatrixTest {
         inputs = listOf(AnalysisInput("traits", taxa = 90, markers = 3, observations = 178), AnalysisInput("kinship")),
         model = "trait ~ 1 + marker[genotype]; traits=t1,t2",
         seed = 209,
-        // At or above 0.001, so every platform spells the threshold alike (tassel-6#303).
-        permutations = PermutationSummary(5, mapOf("t1" to mapOf(0.05 to 0.0123))),
+        permutations = PermutationSummary(
+            5,
+            mapOf(
+                "t1" to mapOf(0.05 to 1.234e-4, 5.0e-4 to 2.5e-7),
+                "t2" to mapOf(0.05 to 0.0123, 0.5 to 1.0e7),
+            ),
+        ),
         excludedObservations = mapOf("t2.missing" to 2),
         excludedMarkers = mapOf("ClassSize" to 1),
         excludedTraits = mapOf(NO_VARIATION to listOf("t3", "t4")),
@@ -79,7 +88,10 @@ class AssociationReportMatrixTest {
         "##model=trait ~ 1 + marker[genotype]; traits=t1,t2",
         "##seed=209",
         "##permutations=5",
-        "##permutation_threshold.t1.0.05=0.0123",
+        "##permutation_threshold.t1.0.05=1.234E-4",
+        "##permutation_threshold.t1.5.0E-4=2.5E-7",
+        "##permutation_threshold.t2.0.05=0.0123",
+        "##permutation_threshold.t2.0.5=1.0E7",
         "##excluded_observations.t2.missing=2",
         "##excluded_markers.ClassSize=1",
         "##excluded_traits.NoVariation=t3,t4",

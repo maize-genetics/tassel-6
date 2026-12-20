@@ -18,6 +18,7 @@ import net.maizegenetics.tassel.stats.model.Contrast
 import net.maizegenetics.tassel.stats.model.DesignMatrix
 import net.maizegenetics.tassel.stats.model.ModelSpec
 import net.maizegenetics.tassel.stats.model.ModelTerm
+import net.maizegenetics.tassel.table.doubleToString
 import kotlin.math.sqrt
 
 /** The operation id FastAssociation results and messages carry. */
@@ -345,7 +346,7 @@ internal suspend fun fastAssociationTable(
                 AnalysisProvenance(
                     operation = FAST_ASSOCIATION,
                     parameters = mapOf(
-                        "maxP" to options.maxP.toString(),
+                        "maxP" to doubleToString(options.maxP),
                         "encoding" to options.encoding.name,
                         "missingGenotypes" to options.missingGenotypes.name,
                     ) + parameters,
@@ -384,14 +385,15 @@ private fun describeFastModel(
         append("; marker_df=2, or 1 at ").append(scan.oneDfMarkers)
         append(" markers whose heterozygote indicator is aliased")
         append("; error_df=").append(scan.errorDf - 1).append(" (2 df), ").append(scan.errorDf).append(" (1 df)")
-        append("; min_r2=").append(scan.minR2TwoDf).append(" (2 df), ").append(scan.minR2).append(" (1 df)")
+        append("; min_r2=").append(doubleToString(scan.minR2TwoDf)).append(" (2 df), ")
+        append(doubleToString(scan.minR2)).append(" (1 df)")
     } else {
         append(" + marker[additive: major-allele dosage]")
         append("; missingGenotypes=").append(options.missingGenotypes.name)
         append(" (at the major-allele frequency of ").append(input.data.genotypeTaxonIndices().size)
         append(" genotyped taxa)")
         append("; error_df=").append(scan.errorDf)
-        append("; min_r2=").append(scan.minR2)
+        append("; min_r2=").append(doubleToString(scan.minR2))
     }
     append("; traits=").append(traits.joinToString(","))
 }

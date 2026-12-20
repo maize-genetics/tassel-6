@@ -1,5 +1,6 @@
 package net.maizegenetics.tassel.association
 
+import net.maizegenetics.tassel.table.doubleToString
 import net.maizegenetics.tassel.tasselVersion
 
 /** One input to an analysis: its name and dimensions; a dimension that is unknown is `-1`. */
@@ -39,7 +40,8 @@ internal data class AnalysisProvenance(
 ) {
     /**
      * The `##key=value` header lines, as `DistanceMatrix` writes annotations. Line breaks and tabs in a value become
-     * spaces so a value cannot break the header.
+     * spaces so a value cannot break the header. A permutation's alpha and threshold are written as Java's
+     * `Double.toString` ([doubleToString]), so the lines are the same on every platform (tassel-6#303).
      */
     fun headerLines(): List<String> = buildList {
         add(line("tassel_version", version))
@@ -65,9 +67,7 @@ internal data class AnalysisProvenance(
             add(line("permutations", permutations.permutations.toString()))
             for ((trait, levels) in permutations.thresholds) {
                 for ((alpha, threshold) in levels) {
-                    add(
-                        line("permutation_threshold.$trait.$alpha", threshold.toString()),
-                    )
+                    add(line("permutation_threshold.$trait.${doubleToString(alpha)}", doubleToString(threshold)))
                 }
             }
         }
@@ -79,3 +79,12 @@ internal data class AnalysisProvenance(
     private fun line(key: String, value: String): String =
         "##$key=" + value.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ')
 }
+
+/**
+ * An operation's bound [values] as [AnalysisProvenance.parameters]: each one given or defaulted, in order, as text. A
+ * `Double` is written as Java's `Double.toString` ([doubleToString]), so `mlm`'s default `kinshipTolerance` is `1.0E-6`
+ * in a report written by the command line, the desktop app, or a web browser (tassel-6#303).
+ */
+internal fun provenanceParameters(values: Map<String, Any?>): Map<String, String> = values.mapNotNull { (name, value) ->
+    value?.let { name to if (it is Double) doubleToString(it) else it.toString() }
+}.toMap()

@@ -657,6 +657,8 @@ class MlmTest {
         assertEquals(direct.records.map { it.statistic }.toList(), viaSpec.records.map { it.statistic }.toList())
         assertEquals("mlm", viaSpec.provenance.operation)
         assertEquals("0.5", viaSpec.provenance.parameters["maxP"])
+        // The default, in Java's spelling on every platform; Kotlin/Wasm's own is 0.000001 (tassel-6#303).
+        assertEquals("1.0E-6", viaSpec.provenance.parameters["kinshipTolerance"])
         assertEquals(3, viaSpec.mixedModels.size)
         val eachMarker = mlmOperation.run(
             set,
