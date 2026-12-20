@@ -233,7 +233,7 @@ internal val glmOperation = operation<DataSet, AssociationTable>(
             blockSize = associationBlockSize(glmWorkPerMarker(data.observationSets)),
             correction = correction(),
         )
-        val parameters = values.toMap().mapNotNull { (name, value) -> value?.let { name to it.toString() } }.toMap()
+        val parameters = provenanceParameters(values.toMap())
         val permutation = if (permute()) {
             PermutationOptions(numberOfPermutations(), seed()?.toLong() ?: Random.nextLong())
         } else {

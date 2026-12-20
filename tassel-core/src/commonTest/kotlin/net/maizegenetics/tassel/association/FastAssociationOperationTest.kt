@@ -226,6 +226,18 @@ class FastAssociationOperationTest {
         assertEquals(HEADER, read(path("none.txt")))
     }
 
+    /**
+     * `maxP` is recorded in Java's spelling on every platform, by the operation and by the kernel called directly;
+     * Kotlin/Wasm's own is `0.000001` (tassel-6#303).
+     */
+    @Test
+    fun maxPIsRecordedAsJavaWritesIt() = runTest {
+        assertEquals("1.0E-30", run("maxP" to 1e-30).provenance.parameters["maxP"])
+        val input = FastAssociationData.of(DataSet.of(genotypes(), traits()))
+        val direct = fastAssociationTable(input, FastAssociationOptions(maxP = 1e-6))
+        assertEquals("1.0E-6", direct.provenance.parameters["maxP"])
+    }
+
     @Test
     fun theParametersAreChecked() = runTest {
         val noFile = assertFailsWith<IllegalArgumentException> { run("writeToFile" to true) }

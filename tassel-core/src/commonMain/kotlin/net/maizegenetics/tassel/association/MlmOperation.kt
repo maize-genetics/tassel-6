@@ -154,7 +154,7 @@ internal val mlmOperation = operation<DataSet, AssociationTable>(
             blockSize = associationBlockSize(mlmWorkPerMarker(data.observationSets, variance)),
             correction = correction(),
         )
-        val parameters = values.toMap().mapNotNull { (name, value) -> value?.let { name to it.toString() } }.toMap()
+        val parameters = provenanceParameters(values.toMap())
         val files = outputFile()?.let { MlmFiles(it, report()) }
         mlmTable(data, kinships[0], GenotypeMarkerSource.of(data.data), options, parameters, progress, files = files)
     }

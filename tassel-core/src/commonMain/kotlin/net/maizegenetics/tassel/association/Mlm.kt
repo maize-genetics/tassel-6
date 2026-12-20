@@ -26,6 +26,7 @@ import net.maizegenetics.tassel.stats.mixed.RemlEstimate
 import net.maizegenetics.tassel.stats.mixed.RestrictedLikelihood
 import net.maizegenetics.tassel.stats.model.AliasAwareQr
 import net.maizegenetics.tassel.stats.model.DesignMatrix
+import net.maizegenetics.tassel.table.doubleToString
 import kotlin.math.sqrt
 
 /**
@@ -388,17 +389,18 @@ private fun mlmProvenance(
             when (val compression = options.compression) {
                 MlmCompression.None -> {}
                 MlmCompression.Optimum -> append("; compression=optimum")
-                is MlmCompression.Custom -> append("; compression=custom:").append(compression.taxaPerGroup)
+                is MlmCompression.Custom ->
+                    append("; compression=custom:").append(doubleToString(compression.taxaPerGroup))
             }
             append("; traits=").append(data.traits.joinToString(","))
         },
         kinship = buildString {
             append("taxa=").append(kinship.numberOfTaxa)
-            append(" mean_diagonal=").append(diagonal / kinship.numberOfTaxa)
+            append(" mean_diagonal=").append(doubleToString(diagonal / kinship.numberOfTaxa))
             for (summary in summaries) {
                 if (summary.kinshipMeanDiagonal.isNaN()) continue
                 append("; ").append(summary.trait)
-                append(" observed_mean_diagonal=").append(summary.kinshipMeanDiagonal)
+                append(" observed_mean_diagonal=").append(doubleToString(summary.kinshipMeanDiagonal))
                 if (summary.groups > 0) append(" groups=").append(summary.groups)
             }
         },
@@ -1004,7 +1006,8 @@ private class MlmWorker(private val scan: MlmScan, cacheDoubles: Long) {
     }
 
     private fun notPositiveDefinite(e: EncodedMarker, delta: Double) =
-        "the covariance of the ${e.kept.size} observations with a call is not positive definite at delta = $delta"
+        "the covariance of the ${e.kept.size} observations with a call is not positive definite at delta = " +
+            doubleToString(delta)
 
     /**
      * EachMarker: REML with the marker's columns that are not aliased at the null model's `delta` in `X`, then the test
@@ -1035,7 +1038,7 @@ private class MlmWorker(private val scan: MlmScan, cacheDoubles: Long) {
             records += counted.copy(
                 status = AssociationStatus.Failed,
                 message = "the REML likelihood of the marker's model is not finite anywhere in the search interval " +
-                    "(search ended at delta = ${estimate.delta})",
+                    "(search ended at delta = ${doubleToString(estimate.delta)})",
             )
             return
         }
