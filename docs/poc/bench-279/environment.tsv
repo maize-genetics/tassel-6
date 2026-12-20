@@ -1,0 +1,16 @@
+key	value
+date	2026-12-20
+cpu	Apple M5
+cpus	10 (performance=4; efficiency=6)
+affinity	not pinned (no taskset)
+memory	24.0 GiB
+os	macOS 26.6.2 (25G83)
+jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+java_opts	-Xms16g -Xmx16g -XX:ActiveProcessorCount=10
+tassel6.baseline	2d2947f (develop ebca95c plus the open-file and per-row counters only; report code unchanged)
+tassel6.candidate	0fabaa7 (this branch)
+rounds	one warm-up round, then 3 writer rounds of 3 replays, and 5 (FastAssociation, GLM) or 3 (MLM) e2e rounds; the build that runs first alternates by round
+input.medium/geno.hmp.txt	748a3ffe9b45f40cacf5b152713966665fa4b330993729e140942f21fb57a480
+input.medium/pheno.txt	38126776268d3391131a16e9bfd31b1470cab7d2256e4c88f64199a0c8c3ce8f
+input.medium/dataset.tsv	1e9e8de99bf06f4a7eecfd199fe752f277e51c0bb1898eceb5d866586f0cc4ed
+input.medium/kinship.txt	37b42f24bda777fe40a6ca2ddf405db3dabe474aae88c695f3c03394b58f6445

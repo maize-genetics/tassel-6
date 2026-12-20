@@ -1228,6 +1228,210 @@ the generated summary is [`bench-278/report.md`](bench-278/report.md).
 
 
 
+## Report rows and spill files (#279)
+
+After #278, formatting a full report was mostly copying text around it. Every row was built as a
+list of strings. Every chunk's rows became one string, which was copied into the file's buffer and
+copied again to be encoded. The modern statistics report read every spilled row back as a string
+and rebuilt it around its adjusted p-values. This change removes those copies:
+
+- **Rows are spelled cell by cell into the file's buffer.** Each row function (`glmStatisticsRow`,
+  `modernRow`, `mlmMarkerRow`, `fastAssociationRow`, and the rest) gives its cells one at a time to
+  `Cells`. A front end's table gets them as a list (`glmStatisticsCells` and the rest keep their
+  results). A streamed report appends them, tab separated, to its file's `RowText`, which holds at
+  most 8,192 characters plus the row being written, and encodes them into the file when full. The
+  modern report's lowercase enum names are spelled once, not once per row.
+- **A GLM chunk is written trait by trait.** A chunk lists every trait marker by marker, and TASSEL
+  5's reports list trait by trait. The chunk's rows are indexed by trait, a few integers per row, and
+  each trait's rows go to its segment in turn. A report keeps at most one spill file open, and a
+  segment with no rows opens none.
+- **BH's adjusted p-values are filled in from bytes.** `replayRows` reads the spill file 64 KiB at a
+  time, counts tab bytes to the empty `p_adjusted` cell, and writes the row's bytes around the two
+  new cells. Before, every row was read back with `readLine` and rebuilt with `substring` and
+  concatenation.
+
+The spill files themselves are unchanged. They hold the same bytes, and they are still opened and
+closed once per chunk and segment. The flush after each chunk is unchanged as well. Both were
+measured and neither is a cost here (see Files and writes below).
+
+### What the profiles showed
+
+The baseline's writer-only replays, under JFR allocation sampling, split what the report streams
+allocated on the main thread as follows. The candidate's are beside them.
+
+| Report | Formatter (`Double.toString`) | Text copies: chunk strings and buffer growth | Per-row lists, `Integer.toString`, `lowercase` | BH replay: a string per spilled row | Candidate: formatter |
+|---|---:|---:|---:|---:|---:|
+| FastAssociation | 27% | 38% | 35% | | 100% |
+| GLM legacy | 57% | 12% | 32% | | 99% |
+| GLM modern + BH | 24% | 32% | 17% | 26% | 97% |
+| MLM modern + BH | 28% | 22% | 19% | 29% | 98% |
+
+Everything the writers allocated for themselves is gone. What remains is the formatter's own two
+arrays per value, plus 1.5 to 3% for BH's bookkeeping (`StreamedAdjustments.add`). Reopening the
+spill files was 106 opens for GLM's two legacy reports and 154 for MLM's two modern ones, at tens of
+microseconds each. That is too small to change.
+
+### Same bytes
+
+- **Every report of every run.** In the A/B runs below, every report file has one hash across both
+  builds and every round, end to end and replayed. So do the single profiled runs under Files and
+  writes.
+- **The contracts.** The #277 suite (`AssociationReportMatrixTest`, `AssociationReportCleanupTest`,
+  `AssociationReportMatrixCliTest`) passes unchanged, as do the goldens and `AssociationFilesTest`.
+- **New tests.** `AssociationReportBuffersTest` streams a synthetic four-trait scan through every
+  stream with buffers of one character and one byte, odd sizes, and the defaults. Its names are not
+  ASCII, it has a trait TASSEL 5 does not report, and one chunk has no rows. Every size writes the
+  in-memory writers' bytes for GLM and FastAssociation, and the same bytes for MLM. Breaking the
+  replay by one byte fails this suite and the #277 matrix.
+
+### Machine and protocol
+
+The machine is #278's: an Apple M5 MacBook Air (4 performance and 6 efficiency cores, no fan) with
+24 GiB, macOS 26.6.2, and Temurin 25.0.5.1. Every JVM got `-Xms16g -Xmx16g
+-XX:ActiveProcessorCount=10`, unpinned. The inputs are `medium` at `maxP` 1, with the same hashes
+as #276 and #278 ([`bench-279/environment.tsv`](bench-279/environment.tsv)).
+
+The baseline is `2d2947f`. That is `develop` (`ebca95c`) plus this branch's first commit, which only
+counts opened files and allocation per row, so both builds report them. Its report code is
+`develop`'s. The candidate is `0fabaa7`. `scripts/bench/association-ab.sh` ran them alternately
+after a discarded warm-up round. That gave 3 writer rounds of `association-report-bench --runs 3`
+(9 replays per build), and 5 rounds end to end for FastAssociation and GLM, 3 for MLM. Mann-Whitney
+p is exact and two-sided. A spread above 10% is flagged `!`.
+
+### Writer-only replay
+
+`tassel dev association-report-bench --runs 3` writes the same reports again from the run's
+captured chunks, with no analysis. The table gives medians of 9 replays.
+
+| Report | Bytes | Baseline | Candidate | Candidate / baseline | Mann-Whitney p | Allocated | Bytes allocated per row | Per byte written |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| FastAssociation | 18,453,825 | 0.059 s ! | 0.048 s ! | 0.82 | 0.00016 | 200 to 60 MiB | 699 to 208 | 11.4 to 3.4 |
+| GLM legacy | 104,083,701 | 0.410 s | 0.350 s | 0.85 | 4.1e-5 | 1,079 to 454 MiB | 943 to 397 | 10.9 to 4.6 |
+| GLM modern + BH | 256,415,655 | 1.404 s | 1.037 s | 0.74 | 4.1e-5 | 3,815 to 903 MiB | 2,224 to 526 | 15.6 to 3.7 |
+| MLM legacy | 114,169,401 | 0.373 s ! | 0.305 s | 0.82 | 4.1e-5 | 1,176 to 461 MiB | 1,028 to 403 | 10.8 to 4.2 |
+| MLM modern + BH | 358,028,893 | 1.717 s ! | 1.300 s | 0.76 | 4.1e-5 | 5,138 to 1,383 MiB | 2,996 to 807 | 15.0 to 4.1 |
+
+In GLM, MLM, and both modern reports, every candidate replay was faster than every baseline replay.
+p = 4.1e-5 is the smallest 9 against 9 allows. FastAssociation's ranges overlap (0.052 to 0.065 s
+against 0.045 to 0.055 s). No replay of either build collected garbage. The stages, median seconds:
+
+| Report | `format` | `spill` | `replay` | `write` |
+|---|---:|---:|---:|---:|
+| FastAssociation | 0.042 to 0.034 | | | 0.013 to 0.014 |
+| GLM legacy | 0.275 to 0.238 | 0.048 to 0.051 | 0.035 to 0.034 | 0.025 to 0.023 |
+| GLM modern + BH | 0.644 to 0.438 | 0.107 to 0.112 | 0.560 to 0.435 | 0.035 to 0.034 |
+| MLM legacy | 0.266 to 0.222 | | | 0.084 to 0.081 |
+| MLM modern + BH | 0.783 to 0.562 | 0.206 to 0.223 | 0.651 to 0.494 | 0.000 to 0.000 |
+
+`format` and `replay` drop. `spill` rises by up to 8% (0.017 s for MLM), because spilled rows now
+reach their file in 8,192-character pieces rather than a chunk at a time. Larger buffers do not
+recover it. Candidates built with 32,768 and 65,536 characters, replayed interleaved with this one
+(15 replays each), had medians within 2 to 5% of it in every stage, the spill stage within 0.01 s.
+So the buffer stays at the smallest of the three.
+
+The replay of the modern statistics is still 0.44 to 0.49 s. Its CPU samples split into formatting
+the two adjusted cells (23 to 37%), BH's binary search for each row's adjusted value
+(`Log10PAdjustment.indexOf`, 20 to 27%), and finding the newlines and tabs (19 to 39%). Merging the
+search for the tabs with the search for the newline would save about a third of the last of these,
+roughly 5% of a replay. It was left out.
+
+### End to end
+
+The CLI from input files to finished reports, JVM startup and reading the inputs included:
+
+| Report | Runs each | Baseline | Candidate | Candidate / baseline | Mann-Whitney p | Peak RSS, base and candidate |
+|---|---:|---:|---:|---:|---:|---:|
+| FastAssociation | 5 | 0.99 s (0.93 to 1.02) | 0.93 s (0.86 to 1.04) ! | 0.94 | 0.45 | 1,283 and 1,276 MiB |
+| GLM legacy | 5 | 2.70 s (2.58 to 2.89) ! | 2.66 s (2.46 to 3.06) ! | 0.99 | 0.55 | 10,309 and 10,294 MiB |
+| GLM modern + BH | 5 | 3.68 s (3.64 to 3.91) | 3.41 s (3.34 to 3.55) | 0.93 | 0.0079 | 10,486 and 10,324 MiB |
+| MLM legacy | 3 | 29.02 s (28.99 to 29.34) | 29.34 s (29.21 to 30.27) | 1.01 | 0.3 | 12,884 and 12,950 MiB |
+| MLM modern + BH | 3 | 31.30 s (31.20 to 31.43) | 30.91 s (30.52 to 31.03) | 0.99 | 0.1 | 12,877 and 12,900 MiB |
+
+Only GLM modern + BH improves repeatably end to end: every candidate run beat every baseline run, by
+0.27 s. MLM modern + BH also separates, as far as 3 runs each can (p = 0.1 is their smallest), by
+0.39 s of 31 s. For FastAssociation and GLM legacy, the 0.01 to 0.06 s the replay saves is inside
+the runs' spread. MLM legacy is within its spread too, and neither direction repeats. Peak RSS does
+not change: the heap is set, and what the writers allocate is short-lived.
+
+### Files and writes
+
+One `--stage-profile` run per build and report, end to end, on `medium` at `maxP` 1
+([`bench-279/stage-profile.tsv`](bench-279/stage-profile.tsv)), with the replays' counts beside it:
+
+| Report | Temporary (spill) bytes | Files opened (replay) | Most open at once | Hand-offs to spill files | Hand-offs to report files |
+|---|---:|---:|---:|---:|---:|
+| FastAssociation | 0 | 1 | 1 | 0 | 76 to 2,294 |
+| GLM legacy | 69,379,696 | 106 | 3 | 300 to 8,602 | 8,622 to 12,777 |
+| GLM modern + BH | 168,514,922 | 28 | 3 | 75 to 20,385 | 24,492 to 9,572 |
+| MLM legacy | 0 | 5 | 3 | | |
+| MLM modern + BH | 322,942,052 | 154 | 3 | 450 to 39,175 | 43,445 to 11,222 |
+
+Temporary bytes, files opened, and the most open at once are the same in both builds. A hand-off is
+one call from kotlinx-io's buffered sink to the file, counted by the profile's `spill_io` and
+`report_io`. Each carries one or more 8 KiB segments, and the file sink writes a segment at a time,
+so the system's writes follow the bytes in both builds. What changed is how often the buffer is
+handed on. Rows now reach their file in pieces of about 8,192 characters as they are written, where
+a chunk's rows used to go at once. The BH replay hands on 64 KiB at a time, where it used to hand on
+each row's text as it went.
+
+**Bounded buffers.** A streamed report now holds, per open file, at most 8,192 characters of text
+plus the row being written, or a whole header, which goes in at once. A replay holds a 64 KiB
+window, which grows only for a row longer than that, and the rows collected for the next write, at
+most 64 KiB plus a row. A GLM stream also holds three integers per row of TASSEL 5's reports in the
+chunk at hand, reused from chunk to chunk. None of these depend on how many rows a report has.
+`AssociationReportBuffersTest` checks the high-water marks at 100 and 1,000 markers and at 4 and 8
+traits. The most open files stay at five for four GLM reports: four temporary files and one spill
+file.
+
+**What BH keeps is apart from that, and unchanged.** For exact BH and lambda GC, a streamed modern
+report keeps 12 bytes per row (each row's family and `log10 p`, `StreamedAdjustments`). The
+collector keeps 8 bytes per counted test under BH, and 8 per (trait, marker) for lambda GC,
+until the end. `ReportWriterMemoryTest` streams 155 MiB of GLM reports with BH from a synthetic
+scan (4 traits, 60,000 markers, 1.19 million rows) in a child JVM with a 48 MB heap. The child runs
+in 20 MB and runs out of memory in 16 MB. Most of those 20 MB are BH's arrays, about 9 MiB and up to
+twice that while they grow.
+
+### Reproduce
+
+```bash
+# the two CLI installs: the baseline from a worktree at 2d2947f, the candidate from this branch
+git worktree add --detach ../tassel-base 2d2947f
+(cd ../tassel-base && ./gradlew :tassel-cli:installDist)
+./gradlew :tassel-cli:installDist
+# medium's inputs and kinship, as scripts/bench/association.sh makes them; JAVA_HOME names a JDK 25.
+# association-ab.sh runs each build from its own directory, so give it absolute paths.
+ab() {
+  scripts/bench/association-ab.sh --base "$PWD/../tassel-base/tassel-cli/build/install/tassel" \
+    --candidate "$PWD/tassel-cli/build/install/tassel" --data "$PWD/build/bench/association/data/medium" \
+    --out build/bench/ab-279 "$@"
+}
+ab --mode writer --rounds 3 --methods fast,glm,glm-bh,mlm,mlm-bh
+ab --mode e2e --rounds 5 --methods fast,glm,glm-bh
+ab --mode e2e --rounds 3 --methods mlm,mlm-bh
+python3 -I scripts/bench/association-ab-report.py build/bench/ab-279 --writer-tsv writer.tsv
+# allocation by site: any replay above with JFR on
+JAVA_OPTS="-Xms16g -Xmx16g -XX:StartFlightRecording=settings=profile,filename=rec.jfr" \
+  tassel dev association-report-bench ...
+jfr print --json --stack-depth 30 --events jdk.ObjectAllocationSample rec.jfr
+```
+
+The raw rows are [`bench-279/e2e.tsv`](bench-279/e2e.tsv),
+[`bench-279/writer.tsv`](bench-279/writer.tsv) (one row per replay, with allocation per row, spill
+bytes, opens, and the most open at once), and [`bench-279/writer-runs.tsv`](bench-279/writer-runs.tsv)
+(one per process). The generated summary is [`bench-279/report.md`](bench-279/report.md).
+
+### Not measured here
+
+- **`large` on the designated node.** These are smoke runs on `medium`. The same commands with
+  `large`'s inputs, `--heap 32g`, and `--threads 64` are the node's.
+- **wasmJs and Native.** They run the same writer code, and their tests pass. Their timings were not
+  taken: the browser writes no streamed reports, and there is no native CLI yet.
+- **Many traits.** With 2,000 traits (`traits100k`), a GLM chunk has 2,000 segments, and its spill
+  files are opened once per chunk and trait, as before. The baseline kept every trait's text for
+  the chunk until the chunk's end. This change keeps one row's worth per open file. Neither was
+  timed at that size.
+
+
 ## What is not here
 
 - **1,000 x 1,000,000 sites.** Behind `--million`. TASSEL 5's PCA will not fit in a reasonable heap
