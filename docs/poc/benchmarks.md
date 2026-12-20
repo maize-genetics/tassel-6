@@ -840,6 +840,241 @@ target (`./gradlew :tassel-core:allTests` runs jvm, wasmJs, and linuxX64). That 
 external-tool oracles of #205 (`ExternalToolOracleTest`), the GLM and MLM goldens, and the
 FastAssociation reference test. There is no native or Wasm CLI to time yet.
 
+## Association report stages (#276)
+
+This section splits an association run into stages, so the work on report generation (#273) targets
+measured costs: how long the analysis takes, and how long formatting, writing, spilling, replaying,
+adjusting, and closing the reports take after it. The numbers below are smoke runs on the M5
+MacBook Pro, `small` and `medium` only. The `large` baselines belong on the designated benchmark node
+(commands under [Reproduce](#reproduce-1)). The raw rows and the full summary are in
+[`bench-276/`](bench-276/).
+
+### Instruments
+
+- **`tassel --stage-profile PATH <subcommand>`** writes the run's time by stage as tab-separated
+  text. It is off by default. A profile is an `AssociationProfile` in the coroutine context of the
+  run, which reaches the operation through the engine's context, so no frozen contract changed. With
+  the profile on, every report is byte for byte what it is without one (`StageProfileTest`,
+  `AssociationProfileTest`, and the harness's checksums below).
+- **`tassel dev association-report-bench`** is the writer-only replay. It runs `glm`, `mlm`, or
+  `fast-association` once with its reports streamed to files and keeps every chunk the report streams
+  were given. Then, after one discarded warm-up, it writes the same reports again from those chunks
+  through the same code, with no analysis in the way. Each replay records its wall time, rows and
+  bytes and their rates, the replaying thread's allocation, collections and their time, the heap
+  peak, the spill files' bytes (temporary bytes), and its stages. A replay whose bytes differ from the
+  run's fails the command.
+- **`scripts/bench/run-benchmarks.sh --analysis ...`** has two more modes, both off by default.
+  `stages` is the e2e command with `--stage-profile`, written to the e2e run's paths so the two runs'
+  reports can be compared byte for byte. The modern header records the output paths. `writer` is the
+  replay. `--methods` may name `t6-glm-bh` and `t6-mlm-bh`, the modern report with BH adjustment.
+  `--max-p` takes a list. `association-report.py` adds the stage medians, the replays, and the
+  on/off comparison. Without `taskset` or `timeout` (macOS) a run is unpinned and unlimited, and off
+  Linux x86-64 the external tools are skipped, so the smoke datasets now run on a Mac.
+
+Stages are exclusive. Time in a stage entered inside another counts for the inner one only, so a
+run's stages add up to its total.
+
+| Stage | Covers |
+|---|---|
+| `read` | The CLI reading the input files |
+| `align` | Joining genotypes and phenotypes, choosing the traits and fixed effects |
+| `analysis` | Designs, null models, marker tests, and the operation's own bookkeeping |
+| `collect` | Putting chunks in order, counting records, the `maxP` filter |
+| `adjust` | Lambda GC and corrections: keeping p-values, computing the adjustments, indexing the rows of a streamed modern report |
+| `table` | Appending to the in-memory table and building it |
+| `format` | The text of streamed report rows |
+| `write` | Handing that text to a report file: the header, UTF-8 encoding, buffering, the operating system's writes, the flush after each chunk, MLM's residual files |
+| `spill` | Writing rows that cannot go to their report yet to spill files |
+| `replay` | Appending the spill files at the end, filling in adjusted p-values on the way |
+| `close` | Deferred headers, the last flush and close, deleting the spill files |
+| `output` | The CLI writing an in-memory result (`--output`): formatting, encoding, and writing together |
+| `other` | The CLI's own time outside the other stages |
+| `report_io`, `spill_io` | Nested, not stages: the operating system's writes to report and spill files, inside `write`, `spill`, `replay`, `close`, and `output`, with their bytes |
+
+JVM startup comes before the profile. A `stages` run's wall time minus its profile's total is the
+startup of that same process.
+
+### Machine
+
+| | |
+|---|---|
+| Host | MacBook Air, Apple M5: 10 cores (4 performance, 6 efficiency), no fan, 24 GiB |
+| OS | macOS 26.6.2 |
+| JDK | Temurin 25.0.5.1 (the Gradle toolchain); `-Xms` = `-Xmx`, 4 GiB for `small` and 16 GiB for `medium` |
+| TASSEL 6 | candidate `ccbfb71` (this branch's code); baseline `f99a560` (`develop` before it) |
+| Threads | 10 (`-XX:ActiveProcessorCount=10`), not pinned: macOS has no `taskset` |
+| Runs | One warm-up, then 3 measured runs per mode; a spread over 10% is flagged `!` |
+| Inputs | `small` (300 x 3,000 x 3) and `medium` (1,000 x 100,000 x 3), the seed-2026 generator's files of #206: `geno.hmp.txt` `5c810f3abeef...` and `748a3ffe9b45...` (full hashes in `bench-276/environment.tsv`) |
+
+The machine has no fan, so a long run slows as it heats. MLM's 30 to 60 s runs drifted up to 15% over
+a method's 16 runs, in run order. That drift is why `stages` reads slower than `e2e` for MLM below.
+The two modes ran one after the other, not interleaved. The checks further down interleave their
+runs.
+
+### Reproduce
+
+```bash
+# smoke, any host: small and medium, TASSEL 6's methods, all four modes, full, sparse, and zero-hit
+scripts/bench/run-benchmarks.sh --analysis glm,mlm,fast-association --datasets small,medium \
+  --methods t6-glm,t6-glm-bh,t6-mlm,t6-mlm-bh,t6-fast --modes compute,e2e,stages,writer --max-p 1,1e-3,1e-300
+
+# the designated node: opt-in, scratch storage, never shared CI
+scripts/bench/run-benchmarks.sh --scratch /local/scratch/tassel-bench --timeout 21600 --threads 64 \
+  --analysis glm,mlm,fast-association --datasets large --methods t6-glm,t6-glm-bh,t6-mlm,t6-mlm-bh,t6-fast \
+  --modes compute,e2e,stages,writer --max-p 1,1e-3,1e-300
+
+# one profile, or one writer-only replay, by hand
+tassel --stage-profile glm.stages.tsv glm -i geno.hmp.txt -i pheno.txt --save-to-file --site-file out/stats.txt
+tassel dev association-report-bench --operation glm -i geno.hmp.txt -i pheno.txt --set saveToFile=true \
+  --set siteFile=out/stats.txt --set alleleFile=out/genotypes.txt --replay-dir out/replay
+```
+
+The thresholds are full (`maxP` 1), sparse (1e-3), and zero-hit (1e-300). At zero-hit no marker
+passes. FastAssociation and GLM then write only headers. MLM still writes each trait's null-model row
+and the markers with no p, which TASSEL 5's MLM rule keeps. The legacy runs are `t6-glm`, `t6-mlm`, and
+`t6-fast` (TASSEL 5's reports). The modern runs, `t6-glm-bh` and `t6-mlm-bh`, write the modern reports
+with BH adjustment. Rows are the statistics report's rows. Bytes are every report file's. `startup`
+is a `stages` run's wall time minus its profile's total.
+
+### Results on `medium`
+
+Wall times, the medians of 3 measured runs after a warm-up. `compute` is `tassel dev association-bench`
+(inputs in memory, no reports), `e2e` and `stages` are the CLI from files to finished reports (`stages`
+with the profile), and `writer replay` is a replay alone:
+
+| Report | maxP | Rows | Bytes | compute | e2e | stages | startup | writer replay |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| FastAssociation | 1 (full) | 299,952 | 18,453,825 | 0.34 s ! | 1.65 s | 1.61 s | 0.13 s | 0.46 s ! |
+| FastAssociation | 1e-3 (sparse) | 327 | 20,599 | 0.22 s | 0.89 s | 0.91 s | 0.14 s | 0.00 s ! |
+| FastAssociation | 1e-300 (zero-hit) | 0 | 29 | 0.22 s ! | 0.80 s | 0.86 s | 0.13 s | 0.00 s ! |
+| GLM legacy | 1 (full) | 300,000 | 104,083,701 | 2.28 s ! | 5.63 s | 5.76 s | 0.19 s | 3.96 s |
+| GLM legacy | 1e-3 (sparse) | 356 | 123,659 | 1.11 s ! | 2.36 s | 2.30 s | 0.23 s | 0.01 s ! |
+| GLM legacy | 1e-300 (zero-hit) | 0 | 173 | 1.00 s | 2.17 s | 2.17 s | 0.22 s | 0.00 s ! |
+| GLM modern + BH | 1 (full) | 899,904 | 256,416,035 | 1.75 s ! | 9.97 s | 9.38 s ! | 0.20 s | 8.61 s ! |
+| GLM modern + BH | 1e-3 (sparse) | 1,068 | 304,373 | 1.22 s ! | 2.64 s | 2.69 s | 0.22 s | 0.02 s ! |
+| GLM modern + BH | 1e-300 (zero-hit) | 0 | 2,423 | 1.08 s | 2.29 s | 2.27 s | 0.20 s | 0.00 s ! |
+| MLM legacy | 1 (full) | 300,003 | 114,169,401 | 29.11 s | 35.12 s | 40.08 s | 0.37 s | 5.88 s |
+| MLM legacy | 1e-3 (sparse) | 369 | 185,032 | 36.94 s | 35.85 s | 32.58 s | 0.36 s | 0.01 s ! |
+| MLM legacy | 1e-300 (zero-hit) | 51 | 64,698 | 28.18 s | 27.15 s | 29.24 s | 0.50 s | 0.01 s ! |
+| MLM modern + BH | 1 (full) | 898,698 | 358,029,083 | 35.20 s | 55.90 s | 57.27 s | 0.33 s | 20.63 s |
+| MLM modern + BH | 1e-3 (sparse) | 996 | 387,855 | 34.03 s | 32.13 s | 31.19 s | 0.30 s | 0.03 s ! |
+| MLM modern + BH | 1e-300 (zero-hit) | 48 | 12,126 | 34.27 s | 32.91 s | 33.52 s | 0.52 s | 0.00 s ! |
+
+The `stages` runs' profiles, as median seconds and share of the median total:
+
+| Report | maxP | Total | read | analysis | format | write | spill | replay | close | adjust | collect | report_io | spill_io |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| FastAssociation | 1 | 1.48 | 0.315 (21%) | 0.495 (34%) | 0.637 (43%) | 0.033 (2%) | 0 | 0 | 0 | 0 | 0.019 (1%) | 0.011 (1%) | 0 |
+| FastAssociation | 1e-3 | 0.774 | 0.315 (41%) | 0.430 (56%) | 0.010 (1%) | 0.003 (0%) | 0 | 0 | 0 | 0 | 0.001 (0%) | 0.001 (0%) | 0 |
+| FastAssociation | 1e-300 | 0.730 | 0.307 (42%) | 0.406 (56%) | 0 | 0.001 (0%) | 0 | 0 | 0 | 0 | 0.001 (0%) | 0 | 0 |
+| GLM legacy | 1 | 5.57 | 0.296 (5%) | 1.32 (24%) | 3.70 (66%) | 0.040 (1%) | 0.055 (1%) | 0.034 (1%) | 0.002 (0%) | 0.031 (1%) | 0.047 (1%) | 0.033 (1%) | 0.029 (1%) |
+| GLM legacy | 1e-3 | 2.07 | 0.336 (16%) | 1.53 (74%) | 0.030 (1%) | 0.004 (0%) | 0.015 (1%) | 0 | 0.001 (0%) | 0.042 (2%) | 0.093 (5%) | 0.001 (0%) | 0.004 (0%) |
+| GLM legacy | 1e-300 | 1.95 | 0.321 (16%) | 1.48 (76%) | 0.001 (0%) | 0.001 (0%) | 0 | 0 | 0 | 0.039 (2%) | 0.090 (5%) | 0 | 0 |
+| GLM modern + BH | 1 | 9.19 | 0.298 (3%) | 1.44 (16%) | 4.99 (54%) | 0.037 (0%) | 0.143 (2%) | 2.03 (22%) | 0.003 (0%) | 0.166 (2%) | 0.067 (1%) | 0.140 (2%) | 0.068 (1%) |
+| GLM modern + BH | 1e-3 | 2.47 | 0.340 (14%) | 1.76 (71%) | 0.032 (1%) | 0.003 (0%) | 0.013 (1%) | 0.010 (0%) | 0.003 (0%) | 0.174 (7%) | 0.098 (4%) | 0.003 (0%) | 0.003 (0%) |
+| GLM modern + BH | 1e-300 | 2.07 | 0.320 (15%) | 1.49 (72%) | 0 | 0.001 (0%) | 0 | 0 | 0 | 0.164 (8%) | 0.086 (4%) | 0 | 0 |
+| MLM legacy | 1 | 39.70 | 0.444 (1%) | 30.09 (76%) | 8.82 (22%) | 0.171 (0%) | 0 | 0 | 0.001 (0%) | 0.046 (0%) | 0.096 (0%) | 0.074 (0%) | 0 |
+| MLM legacy | 1e-3 | 32.22 | 0.456 (1%) | 31.51 (98%) | 0.045 (0%) | 0.024 (0%) | 0 | 0 | 0 | 0.053 (0%) | 0.138 (0%) | 0.008 (0%) | 0 |
+| MLM legacy | 1e-300 | 28.74 | 0.469 (2%) | 28.08 (98%) | 0.012 (0%) | 0.017 (0%) | 0 | 0 | 0 | 0.040 (0%) | 0.107 (0%) | 0.003 (0%) | 0 |
+| MLM modern + BH | 1 | 56.91 | 0.437 (1%) | 30.32 (53%) | 21.38 (38%) | 0.001 (0%) | 0.339 (1%) | 3.92 (7%) | 0.021 (0%) | 0.257 (0%) | 0.129 (0%) | 0.157 (0%) | 0.180 (0%) |
+| MLM modern + BH | 1e-3 | 30.89 | 0.453 (1%) | 30.00 (97%) | 0.056 (0%) | 0.001 (0%) | 0.045 (0%) | 0.015 (0%) | 0.001 (0%) | 0.198 (1%) | 0.116 (0%) | 0.001 (0%) | 0.022 (0%) |
+| MLM modern + BH | 1e-300 | 33.08 | 0.451 (1%) | 32.25 (97%) | 0.017 (0%) | 0.001 (0%) | 0.012 (0%) | 0.001 (0%) | 0.001 (0%) | 0.189 (1%) | 0.140 (0%) | 0 | 0.004 (0%) |
+
+Writer-only replay of the full reports (the replay with the median wall time):
+
+| Report | maxP | Replay | format | write | spill | replay | close | Rows/s | MiB/s | Allocated | Temporary bytes |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| FastAssociation | 1 | 0.462 s | 0.445 | 0.013 | 0.000 | 0.000 | 0.000 | 648,951 | 38.1 | 2129.0 MiB | 0 |
+| GLM legacy | 1 | 3.96 s | 3.82 | 0.025 | 0.062 | 0.030 | 0.001 | 302,973 | 25.1 | 12887.5 MiB | 69,379,696 |
+| GLM modern + BH | 1 | 8.61 s | 5.51 | 0.041 | 0.122 | 2.88 | 0.002 | 208,899 | 28.4 | 26848.3 MiB | 168,514,922 |
+| MLM legacy | 1 | 5.88 s | 5.75 | 0.107 | 0.000 | 0.000 | 0.004 | 203,997 | 18.5 | 14960.3 MiB | 0 |
+| MLM modern + BH | 1 | 20.63 s | 16.04 | 0.000 | 0.213 | 4.29 | 0.006 | 87,164 | 16.6 | 44905.8 MiB | 322,942,052 |
+
+`align`, `table`, and `other` stay under 0.02 s in every run. The small set, every mode's spread, and
+the replays of the sparse and zero-hit reports (all under 0.04 s) are in
+[`bench-276/report.md`](bench-276/report.md).
+
+### What the stages show
+
+- **With every row written, formatting is the cost.** It is 66% of a legacy GLM run (3.7 of 5.6 s,
+  against 1.3 s of analysis). It is 54% of a modern GLM run with BH and 43% of FastAssociation's.
+  Even under MLM's 30 s of model fitting it is 22% (legacy) and 38% (modern).
+- **Writing bytes is not.** The operating system's writes (`report_io`) take 0.01 to 0.16 s for 18 to
+  358 MB, at most 2% of a run.
+- **The modern report spills every row and reads it back.** Its header carries each trait's lambda
+  GC and its rows the adjusted p-values, so every row goes to a spill file, and `replay` reads it back
+  line by line to fill in BH. That takes 2.0 s of 9.2 s for GLM and 3.9 s of 57 s for MLM. Its
+  temporary bytes are the rows held back before their adjusted cells are filled in: 169 MB for GLM's
+  statistics and 323 MB for MLM's statistics and effects. TASSEL 5's GLM report spills its second and
+  third traits: 69 MB, 0.09 s.
+- **Allocation is large, and collections are not.** A replay allocates 120 to 130 bytes on its thread
+  for each byte it writes: 12.6 GiB for GLM's 104 MB, 43.9 GiB for MLM's modern 358 MB, 2.1 GiB for
+  FastAssociation's 18 MB. With a 16 GiB heap that is 1 to 4 young collections and under 30 ms. The
+  allocation's cost is in the formatting time, not in GC pauses.
+- **Below full output, the analysis is the run.** At sparse and zero-hit, analysis and reading the
+  inputs are 85% or more. BH keeps every test's p-value (`adjust`, 0.16 to 0.20 s, against 0.04 s for
+  lambda GC alone). For GLM and MLM, the ordering, counting, and filtering (`collect`) take 0.09 to
+  0.14 s.
+- **The replay agrees with the run.** GLM's writer stages inside the full run add up to 3.83 s, and
+  the isolated replay of the same report takes 3.96 s. FastAssociation's are 0.67 s and 0.46 s. The
+  replay runs warm, after a discarded pass in the same JVM, so for a short report it is a lower bound
+  on the run's writer time.
+
+For #273, number formatting (#278) and row allocation (#279) are the measured costs, and the modern
+report's spill and replay comes next. Overlapping the scan with writing (#280) can save at most the
+smaller of the two: about 1.3 s of GLM's full 5.6 s, where writing is the larger, and for MLM most of
+its 9 to 21 s of formatting, which the 30 s of analysis could cover.
+
+### Checks
+
+**Reports with the profile on and off.** In all 30 configurations (2 datasets x 5 reports x 3
+thresholds), every report file of every measured `e2e` and `stages` run has one SHA-256, and every
+writer replay wrote its run's bytes ([`bench-276/checksums.tsv`](bench-276/checksums.tsv)). The
+interleaved runs under the profile's own cost, below, also wrote one hash per case.
+
+**Compute-only timings with the profile off, against the baseline.** `tassel dev association-bench`
+on `medium` at `maxP` 1, with `f99a560` and `ccbfb71` in alternating processes on the same inputs,
+heap, and processor count. The first pass ran 3 rounds of baseline then candidate, each process with
+a warm-up and 3 timed runs. GLM's first-pass median was pulled up by two single runs of the
+candidate at 2.5 s, so a second pass ran 6 rounds, alternating which build went first, each process
+with a warm-up and 5 timed runs.
+
+| Operation | Runs each | Baseline median | Candidate median | Candidate / baseline | Mann-Whitney p |
+|---|---:|---:|---:|---:|---:|
+| FastAssociation | 9 | 0.293 s | 0.291 s | 0.99 | 0.35 |
+| GLM, first pass | 9 | 1.112 s | 1.220 s | 1.10 | 0.40 |
+| GLM, alternating | 30 | 1.050 s | 1.082 s | 1.03 | 0.88 |
+| MLM | 9 | 32.84 s | 32.67 s | 0.99 | 0.83 |
+
+There is no repeatable change. The two builds' interquartile ranges overlap, which build is faster
+changes from round to round, and no p is below 0.35. The raw runs are
+[`bench-276/compute-only.tsv`](bench-276/compute-only.tsv) and
+[`bench-276/compute-only-glm.tsv`](bench-276/compute-only-glm.tsv).
+
+**The profile's own cost when on.** The same `e2e` command without and with `--stage-profile`,
+interleaved, into the same paths, on `medium` at `maxP` 1: a warm-up pair, then 4 runs of each
+([`bench-276/profile-on-off.tsv`](bench-276/profile-on-off.tsv)).
+
+| Report | Off | On | On / off |
+|---|---:|---:|---:|
+| GLM legacy | 5.08 s (5.06 to 5.19) | 5.23 s (5.11 to 5.28) | 1.03 |
+| GLM modern + BH | 8.40 s (8.27 to 8.91) | 8.42 s (8.38 to 9.17) | 1.00 |
+| FastAssociation | 1.52 s (1.51 to 1.54) | 1.51 s (1.50 to 1.53) | 0.99 |
+
+### Not measured here
+
+- **`large` on the designated node.** That is the #247 baseline, where FastAssociation took 53.0 s
+  end to end for 7.7 s of compute. The commands are under Reproduce.
+- **TASSEL 5 and the external tools.** They have no stage instrumentation, and this issue attributes
+  TASSEL 6's own time.
+- **The `--output` path.** The CLI profiles writing an in-memory result as `output`, but the
+  harness's `e2e` runs stream their reports.
+- **A pause.** The session paused after the `medium` sparse runs. The `medium` zero-hit runs of MLM
+  and FastAssociation ran afterwards, with the same build and inputs, in a second harness invocation
+  (`--max-p 1e-300`).
+
+
+
 ## What is not here
 
 - **1,000 x 1,000,000 sites.** Behind `--million`. TASSEL 5's PCA will not fit in a reasonable heap

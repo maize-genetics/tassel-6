@@ -13,6 +13,12 @@ import net.maizegenetics.tassel.tasselVersion
 
 class Tassel : CliktCommand(name = "tassel") {
     private val quiet by option("--quiet", "-q", help = "Only print warnings and errors").flag()
+    private val stageProfile by option(
+        "--stage-profile",
+        help = "Write the time the run spends in each stage (read, analysis, formatting, writing, ...) to PATH " +
+            "as tab-separated text, for benchmarks. The results are the same with it",
+        metavar = "PATH",
+    )
 
     init {
         context {
@@ -28,6 +34,7 @@ class Tassel : CliktCommand(name = "tassel") {
 
     override fun run() {
         CliLog.quiet = quiet
+        CliProfile.path = stageProfile
     }
 }
 
@@ -41,6 +48,7 @@ fun tasselCommand(): CliktCommand = Tassel().subcommands(
         VcfRegionBench(),
         BcfBench(),
         AssociationBench(),
+        AssociationReportBench(),
     ),
 )
 

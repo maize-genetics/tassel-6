@@ -1,5 +1,6 @@
 package net.maizegenetics.tassel.association
 
+import kotlinx.coroutines.currentCoroutineContext
 import net.maizegenetics.tassel.dataset.DataSet
 import net.maizegenetics.tassel.join.GenotypePhenotype
 import net.maizegenetics.tassel.join.JoinOptions
@@ -176,7 +177,9 @@ internal class AssociationData private constructor(
             spec: AssociationSpec = AssociationSpec(),
             progress: ProgressReporter = ProgressReporter.None,
             operation: String = "association",
-        ): AssociationData = of(align(dataSet, progress), spec, operation)
+        ): AssociationData = currentCoroutineContext()[AssociationProfile].stage(AssociationStage.Align) {
+            of(align(dataSet, progress), spec, operation)
+        }
 
         /** As [of] for data that is already aligned. */
         fun of(

@@ -48,7 +48,8 @@ internal class FastAssociationFiles(val outputFile: String)
 /**
  * A sink that writes an association scan's reports to files as the chunks arrive (ADR-0027, tassel-6#209), behind the
  * `maxP` filter, so a report holds what the in-memory table would have and the table need not hold it. Every file is
- * flushed after each chunk, which is a site block.
+ * flushed after each chunk, which is a site block. With a profile, the text of the rows is [AssociationStage.Format]
+ * and the files' stages are [ReportFile]'s (tassel-6#276).
  */
 internal interface ReportStream : AssociationSink {
     /** The records go to files, so the table keeps none. */
@@ -91,11 +92,11 @@ internal fun partPath(base: String, part: String, extension: String, siblings: S
 }
 
 /**
- * Opens the files of a stream that [create] makes, and closes and deletes them again if it fails, as when two reports
- * would go to one file.
+ * Opens the files of a stream that [create] makes, with [profile]'s stages, and closes and deletes them again if it
+ * fails, as when two reports would go to one file.
  */
-private fun <T : ReportStream> openStream(create: (OpenedFiles) -> T): T {
-    val opened = OpenedFiles()
+private fun <T : ReportStream> openStream(profile: AssociationProfile?, create: (OpenedFiles) -> T): T {
+    val opened = OpenedFiles(profile)
     try {
         return create(opened)
     } catch (e: Throwable) {
@@ -121,6 +122,7 @@ internal class GlmReportStream private constructor(
     private val traitIndex = traits.withIndex().associate { it.value to it.index }
     private val legacy = files.report != AssociationReport.modern
     private val modern = files.report != AssociationReport.legacy
+    private val profile = opened.profile
 
     private val legacyStatistics = files.siteFile?.takeIf { legacy }?.let {
         opened.open(withTxt(it), line(glmStatisticsHeader(layout, permutations, appendAddDom)))
@@ -146,30 +148,41 @@ internal class GlmReportStream private constructor(
      */
     override suspend fun accept(chunk: AssociationChunk) {
         legacyStatistics?.let { file ->
-            val text = TraitText(traitIndex.size)
-            for (tests in markerTests(chunk.records.asSequence())) {
-                if (!tests.main.reportedByTassel5()) continue
-                text[traitIndex.getValue(tests.main.trait)]
-                    .appendLine(glmStatisticsCells(tests, layout, NumberForm.Full, permutations, appendAddDom), '\t')
+            val text = profile.stage(AssociationStage.Format) {
+                TraitText(traitIndex.size).also { text ->
+                    for (tests in markerTests(chunk.records.asSequence())) {
+                        if (!tests.main.reportedByTassel5()) continue
+                        text[traitIndex.getValue(tests.main.trait)].appendLine(
+                            glmStatisticsCells(tests, layout, NumberForm.Full, permutations, appendAddDom),
+                            '\t',
+                        )
+                    }
+                }
             }
             text.writeTo(file)
         }
         modernStatistics?.let { file ->
-            file.write(0, buildString { for (r in chunk.records) appendLine(modernCells(r), '\t') })
-            adjustments?.add(chunk.records)
+            file.write(0, format { for (r in chunk.records) appendLine(modernCells(r), '\t') })
+            profile.stage(AssociationStage.Adjust) { adjustments?.add(chunk.records) }
         }
         legacyEffects?.let { file ->
-            val text = TraitText(traitIndex.size)
-            for (e in chunk.effects) {
-                text[traitIndex.getValue(e.trait)].appendLine(glmEffectCells(e, layout, NumberForm.Full), '\t')
+            val text = profile.stage(AssociationStage.Format) {
+                TraitText(traitIndex.size).also { text ->
+                    for (e in chunk.effects) {
+                        text[traitIndex.getValue(e.trait)].appendLine(glmEffectCells(e, layout, NumberForm.Full), '\t')
+                    }
+                }
             }
             text.writeTo(file)
         }
         modernEffects?.let { file ->
-            file.write(0, buildString { for (e in chunk.effects) appendLine(modernEffectCells(e), '\t') })
+            file.write(0, format { for (e in chunk.effects) appendLine(modernEffectCells(e), '\t') })
         }
         opened.flush()
     }
+
+    private inline fun format(rows: StringBuilder.() -> Unit): String =
+        profile.stage(AssociationStage.Format) { buildString(rows) }
 
     override fun finish(provenance: AnalysisProvenance, testing: MultipleTesting?) = opened.finish(
         header = { file ->
@@ -183,7 +196,7 @@ internal class GlmReportStream private constructor(
     companion object {
         /**
          * Creates the files of [files] and writes their headers but the modern statistics', which [finish] writes;
-         * [provenance] is the modern reports', and [correction] the run's.
+         * [provenance] is the modern reports', [correction] the run's, and [profile] gets the stages.
          */
         fun open(
             traits: List<String>,
@@ -193,7 +206,8 @@ internal class GlmReportStream private constructor(
             appendAddDom: Boolean,
             provenance: AnalysisProvenance,
             correction: PValueCorrection = PValueCorrection.none,
-        ): GlmReportStream = openStream {
+            profile: AssociationProfile? = null,
+        ): GlmReportStream = openStream(profile) {
             GlmReportStream(traits, files, layout, permutations, appendAddDom, provenance, correction, it)
         }
     }
@@ -229,6 +243,7 @@ internal class MlmReportStream private constructor(
     private val modernEffects =
         if (modern) opened.open(partPath(base, MODERN_EFFECTS, MODERN_EXTENSION, siblings), header = null) else null
     private val adjustments = modernStatistics?.let { StreamedAdjustments.of(correction) }
+    private val profile = opened.profile
     private val residualNames = ResidualNames()
     private val models = HashMap<String, MixedModelSummary>()
 
@@ -242,10 +257,12 @@ internal class MlmReportStream private constructor(
     override suspend fun accept(chunk: AssociationChunk) {
         chunk.mixedModel?.let { model ->
             models[model.trait] = model
-            statistics?.let { file -> mlmNullModelCells(model, NumberForm.Full)?.let { file.write(0, line(it)) } }
+            statistics?.let { file ->
+                file.write(0, format { mlmNullModelCells(model, NumberForm.Full)?.let { appendLine(it, '\t') } })
+            }
             compressionReport?.write(
                 0,
-                buildString { mlmCompressionRows(model, NumberForm.Full).forEach { appendLine(it, '\t') } },
+                format { mlmCompressionRows(model, NumberForm.Full).forEach { appendLine(it, '\t') } },
             )
             if (legacy && model.failure == null) {
                 val path = partPath(base, residualNames.next(model.trait), LEGACY_EXTENSION, siblings)
@@ -255,7 +272,7 @@ internal class MlmReportStream private constructor(
         statistics?.let { file ->
             file.write(
                 0,
-                buildString {
+                format {
                     for (tests in markerTests(chunk.records.asSequence())) {
                         if (!tests.main.reportedByTassel5()) continue
                         appendLine(mlmMarkerCells(tests, models[tests.main.trait], NumberForm.Full), '\t')
@@ -263,12 +280,15 @@ internal class MlmReportStream private constructor(
                 },
             )
         }
-        effects?.write(0, buildString { for (e in chunk.effects) appendLine(mlmEffectCells(e, NumberForm.Full), '\t') })
-        modernStatistics?.write(0, buildString { for (r in chunk.records) appendLine(modernCells(r), '\t') })
-        adjustments?.add(chunk.records)
-        modernEffects?.write(0, buildString { for (e in chunk.effects) appendLine(modernEffectCells(e), '\t') })
+        effects?.write(0, format { for (e in chunk.effects) appendLine(mlmEffectCells(e, NumberForm.Full), '\t') })
+        modernStatistics?.write(0, format { for (r in chunk.records) appendLine(modernCells(r), '\t') })
+        profile.stage(AssociationStage.Adjust) { adjustments?.add(chunk.records) }
+        modernEffects?.write(0, format { for (e in chunk.effects) appendLine(modernEffectCells(e), '\t') })
         opened.flush()
     }
+
+    private inline fun format(rows: StringBuilder.() -> Unit): String =
+        profile.stage(AssociationStage.Format) { buildString(rows) }
 
     override fun finish(provenance: AnalysisProvenance, testing: MultipleTesting?) = opened.finish(
         header = { file ->
@@ -284,12 +304,16 @@ internal class MlmReportStream private constructor(
     override fun discard() = opened.discard()
 
     companion object {
-        /** Creates the files of [files]; [compression] adds TASSEL 5's compression report; [correction] is the run's */
+        /**
+         * Creates the files of [files]; [compression] adds TASSEL 5's compression report; [correction] is the run's, and
+         * [profile] gets the stages.
+         */
         fun open(
             files: MlmFiles,
             compression: Boolean,
             correction: PValueCorrection = PValueCorrection.none,
-        ): MlmReportStream = openStream { MlmReportStream(files, compression, correction, it) }
+            profile: AssociationProfile? = null,
+        ): MlmReportStream = openStream(profile) { MlmReportStream(files, compression, correction, it) }
     }
 }
 
@@ -311,10 +335,10 @@ internal class FastAssociationReportStream private constructor(
     override val files: List<String> get() = opened.paths
 
     override suspend fun accept(chunk: AssociationChunk) {
-        report.write(
-            0,
-            buildString { for (r in chunk.records) appendLine(fastAssociationCells(r, NumberForm.Full), '\t') },
-        )
+        val text = opened.profile.stage(AssociationStage.Format) {
+            buildString { for (r in chunk.records) appendLine(fastAssociationCells(r, NumberForm.Full), '\t') }
+        }
+        report.write(0, text)
         opened.flush()
     }
 
@@ -323,9 +347,9 @@ internal class FastAssociationReportStream private constructor(
     override fun discard() = opened.discard()
 
     companion object {
-        /** Creates the file of [files] and writes its header. */
-        fun open(files: FastAssociationFiles): FastAssociationReportStream =
-            openStream { FastAssociationReportStream(files, it) }
+        /** Creates the file of [files] and writes its header; [profile] gets the stages. */
+        fun open(files: FastAssociationFiles, profile: AssociationProfile? = null): FastAssociationReportStream =
+            openStream(profile) { FastAssociationReportStream(files, it) }
     }
 }
 
@@ -389,8 +413,11 @@ private class TraitText(traits: Int) {
     fun writeTo(file: ReportFile) = text.forEachIndexed { trait, rows -> if (rows != null) file.write(trait, rows) }
 }
 
-/** The files a stream has opened: refuses a second use of a path, and finishes or discards them all. */
-internal class OpenedFiles {
+/**
+ * The files a stream has opened: refuses a second use of a path, and finishes or discards them all. Opening a file and
+ * writing one whole are [AssociationStage.Write] of [profile].
+ */
+internal class OpenedFiles(val profile: AssociationProfile? = null) {
     private val reports = ArrayList<ReportFile>()
     private val whole = ArrayList<Path>()
     val paths = ArrayList<String>()
@@ -403,13 +430,14 @@ internal class OpenedFiles {
         return path
     }
 
-    fun open(name: String, header: String?): ReportFile = ReportFile(claim(name), header).also { reports += it }
+    fun open(name: String, header: String?): ReportFile =
+        profile.stage(AssociationStage.Write) { ReportFile(claim(name), header, profile) }.also { reports += it }
 
     /** Writes a small report whole, now. */
-    fun writeWhole(name: String, write: (Appendable) -> Unit) {
+    fun writeWhole(name: String, write: (Appendable) -> Unit) = profile.stage(AssociationStage.Write) {
         val path = claim(name)
         whole += path
-        val text = SinkText(SystemFileSystem.sink(path).buffered())
+        val text = SinkText(profile.timed(SystemFileSystem.sink(path)).buffered())
         try {
             write(text)
         } finally {
@@ -436,10 +464,15 @@ internal class OpenedFiles {
  * One streamed report, written in segments: segment 0 goes straight to [path] after the header, and any other segment,
  * or every segment when the header is only known at the end (`header = null`), to a spill file beside [path] that
  * [finish] appends in segment order and deletes. Rows of one segment arrive in order.
+ *
+ * With a [profile] (tassel-6#276), writing to [path] and flushing it is [AssociationStage.Write], writing to a spill file
+ * [AssociationStage.Spill], appending the spill files [AssociationStage.Replay], and the rest of [finish]
+ * [AssociationStage.Close]; the operating system's writes are counted in the profile's `reportIo` and `spillIo`, and
+ * the row lines written in its `rows`.
  */
-internal class ReportFile(val path: Path, header: String?) {
+internal class ReportFile(val path: Path, header: String?, private val profile: AssociationProfile? = null) {
     private val deferred = header == null
-    private val main = SinkText(SystemFileSystem.sink(path).buffered())
+    private val main = SinkText(profile.timed(SystemFileSystem.sink(path)).buffered())
     private val spilled = HashSet<Int>()
     private var finished = false
 
@@ -456,21 +489,24 @@ internal class ReportFile(val path: Path, header: String?) {
     fun write(segment: Int, text: CharSequence) {
         check(!finished) { "$path is finished" }
         if (text.isEmpty()) return
+        profile?.countRows(text)
         if (segment == 0 && !deferred) {
-            main.append(text)
+            profile.stage(AssociationStage.Write) { main.append(text) }
             return
         }
-        val first = spilled.add(segment)
-        val sink = SystemFileSystem.sink(spill(segment), append = !first).buffered()
-        try {
-            sink.writeString(text.toString())
-        } finally {
-            sink.close()
+        profile.stage(AssociationStage.Spill) {
+            val first = spilled.add(segment)
+            val sink = profile.timed(SystemFileSystem.sink(spill(segment), append = !first), spill = true).buffered()
+            try {
+                sink.writeString(text.toString())
+            } finally {
+                sink.close()
+            }
         }
     }
 
     fun flush() {
-        if (!finished) main.flush()
+        if (!finished) profile.stage(AssociationStage.Write) { main.flush() }
     }
 
     /**
@@ -478,25 +514,27 @@ internal class ReportFile(val path: Path, header: String?) {
      * [rewrite] if there is one, and closes [path]. Only spilled rows are rewritten, so a report that rewrites its rows
      * is opened without a header, which spills them all.
      */
-    fun finish(header: String?, rewrite: ((String) -> String)? = null) {
+    fun finish(header: String?, rewrite: ((String) -> String)? = null) = profile.stage(AssociationStage.Close) {
         check(!finished) { "$path is finished" }
         check(rewrite == null || deferred) { "$path writes rows straight to the file, so they cannot be rewritten" }
         if (deferred) main.append(requireNotNull(header) { "$path needs its header" })
         for (segment in spilled.sorted()) {
             val file = spill(segment)
-            if (rewrite == null) {
-                val source = SystemFileSystem.source(file)
-                try {
-                    main.transferFrom(source)
-                } finally {
-                    source.close()
-                }
-            } else {
-                val source = SystemFileSystem.source(file).buffered()
-                try {
-                    while (true) main.append(rewrite(source.readLine() ?: break)).append('\n')
-                } finally {
-                    source.close()
+            profile.stage(AssociationStage.Replay) {
+                if (rewrite == null) {
+                    val source = SystemFileSystem.source(file)
+                    try {
+                        main.transferFrom(source)
+                    } finally {
+                        source.close()
+                    }
+                } else {
+                    val source = SystemFileSystem.source(file).buffered()
+                    try {
+                        while (true) main.append(rewrite(source.readLine() ?: break)).append('\n')
+                    } finally {
+                        source.close()
+                    }
                 }
             }
             SystemFileSystem.delete(file)

@@ -136,13 +136,17 @@ internal class CountingSink(private val downstream: AssociationSink) : Associati
     }
 }
 
-/** An [AssociationTableBuilder] as a sink; it leaves out the records or effects a [ReportStream] writes instead. */
+/**
+ * An [AssociationTableBuilder] as a sink; it leaves out the records or effects a [ReportStream] writes instead. Its time
+ * is [AssociationStage.Table] of [profile].
+ */
 internal class TableSink(
     val builder: AssociationTableBuilder = AssociationTableBuilder(),
     private val keepRecords: Boolean = true,
     private val keepEffects: Boolean = true,
+    private val profile: AssociationProfile? = null,
 ) : AssociationSink {
-    override suspend fun accept(chunk: AssociationChunk) {
+    override suspend fun accept(chunk: AssociationChunk) = profile.stage(AssociationStage.Table) {
         if (keepRecords) chunk.records.forEach(builder::append)
         if (keepEffects) chunk.effects.forEach(builder::append)
     }
@@ -168,6 +172,9 @@ private class TeeSink(private val first: AssociationSink, private val second: As
  * With a [stream], the filtered chunks also go to files as they arrive (tassel-6#209), and the table keeps only what the
  * stream does not write: the counts, the provenance, and MLM's null models always, and the records or effects only
  * when they are not streamed, so its memory does not grow with the markers. Call [discard] if the run fails.
+ *
+ * With a [profile] (tassel-6#276), the pipeline's time goes to its stages: [AssociationStage.Collect] for the ordering,
+ * counting, and filter, and the stages of the multiple testing, the table, and the stream within it.
  */
 internal class AssociationCollector(
     maxP: Double = 1.0,
@@ -176,28 +183,33 @@ internal class AssociationCollector(
     private val stream: ReportStream? = null,
     correction: PValueCorrection = PValueCorrection.none,
     genomicInflation: Boolean = true,
+    private val profile: AssociationProfile? = null,
 ) : AssociationSink {
     private val table = TableSink(
         AssociationTableBuilder().also { it.reserveTraits(traits) },
         keepRecords = stream?.streamsRecords != true,
         keepEffects = stream?.streamsEffects != true,
+        profile = profile,
     )
     private val filtered = MaxPSink(maxP, rule, if (stream == null) table else TeeSink(table, stream))
-    private val testing = if (genomicInflation) MultipleTestingSink(correction, filtered) else null
+    private val testing = if (genomicInflation) MultipleTestingSink(correction, filtered, profile) else null
     private val counting = CountingSink(testing ?: filtered)
     private val ordered = OrderedAssociationSink(counting)
 
-    override suspend fun accept(chunk: AssociationChunk) = ordered.accept(chunk)
+    override suspend fun accept(chunk: AssociationChunk) =
+        profile.stage(AssociationStage.Collect) { ordered.accept(chunk) }
 
     suspend fun finish(
         provenance: AnalysisProvenance,
         mixedModels: List<MixedModelSummary> = emptyList(),
     ): AssociationTable {
-        ordered.finish()
-        val multipleTesting = testing?.finish(traits)
+        profile.stage(AssociationStage.Collect) { ordered.finish() }
+        val multipleTesting = profile.stage(AssociationStage.Adjust) { testing?.finish(traits) }
         stream?.finish(provenance, multipleTesting)
         val summary = counting.summary.copy(inflation = multipleTesting?.inflation.orEmpty())
-        return table.builder.build(provenance, summary, mixedModels, stream?.files.orEmpty(), multipleTesting)
+        return profile.stage(AssociationStage.Table) {
+            table.builder.build(provenance, summary, mixedModels, stream?.files.orEmpty(), multipleTesting)
+        }
     }
 
     /** Deletes what the stream wrote, after a failed or cancelled run. */
