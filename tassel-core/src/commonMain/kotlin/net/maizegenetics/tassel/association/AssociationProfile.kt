@@ -107,6 +107,15 @@ class AssociationProfile(val capture: Boolean = false) : AbstractCoroutineContex
     /** The files the run opened through this profile, report, temporary, and spill files alike (tassel-6#279). */
     val files = OpenFiles()
 
+    /**
+     * The most characters a streamed report's row text held before it went to its file, and the most bytes a replay of
+     * spilled rows held (tassel-6#279): what the writers buffer, apart from what multiple testing keeps.
+     */
+    internal var peakTextChars = 0
+        private set
+    internal var peakReplayBytes = 0
+        private set
+
     /** The report streams of a run with [capture], in the order they were opened. */
     val captured: List<CapturedReport> get() = reports
 
@@ -141,6 +150,18 @@ class AssociationProfile(val capture: Boolean = false) : AbstractCoroutineContex
 
     internal fun countRows(text: CharSequence) {
         for (character in text) if (character == '\n') rows++
+    }
+
+    internal fun countRow() {
+        rows++
+    }
+
+    internal fun textChars(chars: Int) {
+        if (chars > peakTextChars) peakTextChars = chars
+    }
+
+    internal fun replayBytes(bytes: Int) {
+        if (bytes > peakReplayBytes) peakReplayBytes = bytes
     }
 
     internal fun keep(report: CapturedReport) {

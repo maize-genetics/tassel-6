@@ -105,7 +105,10 @@ internal class MultipleTesting(
      * [PValueCorrection.none], or for a test that is not counted ([counted]), which the caller checks.
      */
     fun log10Adjusted(trait: String, test: AssociationTestKind, log10P: Double): Double =
-        adjustments[TestFamily(trait, test)]?.get(log10P) ?: Double.NaN
+        adjustment(TestFamily(trait, test))?.get(log10P) ?: Double.NaN
+
+    /** The adjustment of [family]'s tests, as [log10Adjusted] uses it; null for a family with no counted test. */
+    fun adjustment(family: TestFamily): Log10PAdjustment? = adjustments[family]
 }
 
 /**

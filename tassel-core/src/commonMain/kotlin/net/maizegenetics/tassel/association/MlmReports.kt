@@ -50,47 +50,56 @@ internal fun AssociationTable.writeMlmStatistics(out: Appendable, form: NumberFo
 }
 
 /** The `None` row [writeMlmStatistics] starts a trait with, or null for a trait whose null model failed. */
-internal fun mlmNullModelCells(model: MixedModelSummary, form: NumberForm): List<String>? {
-    if (model.failure != null) return null
-    return buildList {
-        addAll(listOf(model.trait, "None", "", "", "0"))
-        repeat(8) { add(form.format(Double.NaN)) }
-        add(model.residualDf.toString())
-        add(form.format(Double.NaN))
-        add(form.format(model.geneticVariance))
-        add(form.format(model.residualVariance))
-        add(form.format(model.tassel5MinusTwoLogLikelihood))
-    }
+internal fun mlmNullModelCells(model: MixedModelSummary, form: NumberForm): List<String>? =
+    if (model.failure != null) null else cellList { mlmNullModelRow(model, form) }
+
+/** [mlmNullModelCells] of a trait whose null model was fit, cell by cell. */
+internal fun Cells.mlmNullModelRow(model: MixedModelSummary, form: NumberForm) {
+    require(model.failure == null) { "${model.trait}: the null model failed, so it has no row" }
+    text(model.trait)
+    text("None")
+    text("")
+    text("")
+    text("0")
+    repeat(8) { number(Double.NaN, form) }
+    integer(model.residualDf)
+    number(Double.NaN, form)
+    number(model.geneticVariance, form)
+    number(model.residualVariance, form)
+    number(model.tassel5MinusTwoLogLikelihood, form)
 }
 
 /** A marker row of [writeMlmStatistics]; [model] is its trait's null model. */
-internal fun mlmMarkerCells(tests: MarkerTests, model: MixedModelSummary?, form: NumberForm): List<String> {
+internal fun mlmMarkerCells(tests: MarkerTests, model: MixedModelSummary?, form: NumberForm): List<String> =
+    cellList { mlmMarkerRow(tests, model, form) }
+
+/** [mlmMarkerCells], cell by cell. */
+internal fun Cells.mlmMarkerRow(tests: MarkerTests, model: MixedModelSummary?, form: NumberForm) {
     val (main, additive, dominance) = tests
-    return listOf(
-        main.trait,
-        main.marker,
-        main.chromosome,
-        main.position.toString(),
-        main.numeratorDf.toInt().toString(),
-        form.format(main.statistic),
-        form.format(main.p),
-        form.format(additive?.effect ?: Double.NaN),
-        form.format(additive?.statistic ?: Double.NaN),
-        form.format(additive?.p ?: Double.NaN),
-        form.format(dominance?.effect ?: Double.NaN),
-        form.format(dominance?.statistic ?: Double.NaN),
-        form.format(dominance?.p ?: Double.NaN),
-        form.format(main.denominatorDf),
-        form.format(main.rSquared),
-        form.format(main.geneticVariance),
-        form.format(main.residualVariance),
-        form.format(
-            if (main.varianceEstimation == VarianceEstimation.EachMarker) {
-                tassel5MinusTwoLogLikelihood(main.logLikelihood, main.denominatorDf.toInt())
-            } else {
-                model?.tassel5MinusTwoLogLikelihood ?: Double.NaN
-            },
-        ),
+    text(main.trait)
+    text(main.marker)
+    text(main.chromosome)
+    integer(main.position)
+    integer(main.numeratorDf.toInt())
+    number(main.statistic, form)
+    number(main.p, form)
+    number(additive?.effect ?: Double.NaN, form)
+    number(additive?.statistic ?: Double.NaN, form)
+    number(additive?.p ?: Double.NaN, form)
+    number(dominance?.effect ?: Double.NaN, form)
+    number(dominance?.statistic ?: Double.NaN, form)
+    number(dominance?.p ?: Double.NaN, form)
+    number(main.denominatorDf, form)
+    number(main.rSquared, form)
+    number(main.geneticVariance, form)
+    number(main.residualVariance, form)
+    number(
+        if (main.varianceEstimation == VarianceEstimation.EachMarker) {
+            tassel5MinusTwoLogLikelihood(main.logLikelihood, main.denominatorDf.toInt())
+        } else {
+            model?.tassel5MinusTwoLogLikelihood ?: Double.NaN
+        },
+        form,
     )
 }
 
@@ -106,15 +115,18 @@ internal fun AssociationTable.writeMlmEffects(out: Appendable, form: NumberForm 
 }
 
 /** One row of [writeMlmEffects]. */
-internal fun mlmEffectCells(e: AssociationEffect, form: NumberForm): List<String> = listOf(
-    e.trait,
-    e.marker,
-    e.chromosome,
-    e.position.toString(),
-    e.allele,
-    form.format(e.estimate),
-    e.observations.toString(),
-)
+internal fun mlmEffectCells(e: AssociationEffect, form: NumberForm): List<String> = cellList { mlmEffectRow(e, form) }
+
+/** [mlmEffectCells], cell by cell. */
+internal fun Cells.mlmEffectRow(e: AssociationEffect, form: NumberForm) {
+    text(e.trait)
+    text(e.marker)
+    text(e.chromosome)
+    integer(e.position)
+    text(e.allele)
+    number(e.estimate, form)
+    integer(e.observations)
+}
 
 /**
  * Writes TASSEL 5's MLM compression report: a header, then per trait every level [MlmCompression.Optimum] tried, in the
@@ -131,16 +143,17 @@ internal fun AssociationTable.writeMlmCompression(out: Appendable, form: NumberF
 
 /** The rows of [writeMlmCompression] for one trait, one per level tried. */
 internal fun mlmCompressionRows(model: MixedModelSummary, form: NumberForm): List<List<String>> =
-    model.compressionLevels.map { level ->
-        listOf(
-            model.trait,
-            level.groups.toString(),
-            form.format(level.compression),
-            form.format(level.tassel5MinusTwoLogLikelihood),
-            form.format(level.geneticVariance),
-            form.format(level.residualVariance),
-        )
-    }
+    model.compressionLevels.map { level -> cellList { mlmCompressionRow(model, level, form) } }
+
+/** The row of [mlmCompressionRows] for [level] of [model], cell by cell. */
+internal fun Cells.mlmCompressionRow(model: MixedModelSummary, level: CompressionLevel, form: NumberForm) {
+    text(model.trait)
+    integer(level.groups)
+    number(level.compression, form)
+    number(level.tassel5MinusTwoLogLikelihood, form)
+    number(level.geneticVariance, form)
+    number(level.residualVariance, form)
+}
 
 /**
  * TASSEL 5's MLM residuals: one phenotype per trait whose null model was fit, with a `Taxa` column and the trait's
