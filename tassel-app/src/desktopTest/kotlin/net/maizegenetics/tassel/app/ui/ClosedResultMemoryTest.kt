@@ -14,6 +14,7 @@ import net.maizegenetics.tassel.app.testing.RecordingResultFiles
 import net.maizegenetics.tassel.app.testing.testEngine
 import net.maizegenetics.tassel.app.theme.TasselTheme
 import net.maizegenetics.tassel.engine.DataHandle
+import java.awt.EventQueue
 import java.lang.ref.WeakReference
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
@@ -42,9 +43,7 @@ class ClosedResultMemoryTest {
         viewModel.handle(AppEvent.OpenTutorial)
         screen.frames()
         val (genotypes, traits) = viewModel.state.value.datasets
-        // Two glm results, each shown with its plots and table when it arrives. Each form opens over the genotype grid:
-        // opening it over a result's table has Compose 1.12.2 throw "LayoutNode not found in RectList" now and then
-        // from the table's lazy list (seen on CI, #268), which is not what this test is about.
+        // Two glm results, each shown with its plots and table when it arrives. Each form opens over the genotype grid.
         repeat(2) {
             viewModel.handle(AppEvent.Select(genotypes.id))
             viewModel.handle(AppEvent.ToggleChecked(genotypes.id))
@@ -88,31 +87,50 @@ class ClosedResultMemoryTest {
         return outputs.map { it.get() != null }
     }
 
-    /** The app's screen drawn off screen, on the test's dispatcher, so effects run as frames are drawn. */
+    /**
+     * The app's screen drawn off screen, on the test's dispatcher, so effects run as frames are drawn.
+     *
+     * The scene is only touched on the AWT event thread, as a desktop window's is. Compose posts its debounced pass over
+     * the scene's layout rects to that thread, and the pass compacts the rect list. Every lazy list schedules it. A frame
+     * drawn on the test thread raced it, and now and then threw "LayoutNode not found in RectList", "Inserted child ...
+     * without valid parent index" or "LayoutNode should be attached to an owner" on CI (#309). The test's dispatcher runs
+     * inside each frame on the same thread, because the recomposition it runs adds and removes layout nodes too.
+     */
     private class Screen(private val scope: TestScope, viewModel: AppViewModel) {
-        private val scene = ImageComposeScene(
-            width = 1440,
-            height = 900,
-            density = Density(2f),
-            coroutineContext = scope.coroutineContext[ContinuationInterceptor]!!,
-        ) {
-            val state by viewModel.state.collectAsState()
-            TasselTheme { AppScreen(state, viewModel::handle) }
+        private val scene = onEventThread {
+            ImageComposeScene(
+                width = 1440,
+                height = 900,
+                density = Density(2f),
+                coroutineContext = scope.coroutineContext[ContinuationInterceptor]!!,
+            ) {
+                val state by viewModel.state.collectAsState()
+                TasselTheme { AppScreen(state, viewModel::handle) }
+            }
         }
         private var nanos = 0L
 
         fun frames(count: Int = 20) = repeat(count) {
-            scope.testScheduler.advanceUntilIdle()
-            nanos += FRAME_NANOS
-            scene.render(nanos)
+            onEventThread {
+                scope.testScheduler.advanceUntilIdle()
+                nanos += FRAME_NANOS
+                scene.render(nanos)
+            }
         }
 
-        fun close() = scene.close()
+        fun close() = onEventThread { scene.close() }
     }
 
     private companion object {
         const val FRAME_NANOS = 16_000_000L
         const val GC_ROUNDS = 5
         const val GC_PAUSE_MS = 50L
+
+        /** Runs [block] on the AWT event thread and waits for it, throwing what it throws. */
+        fun <T> onEventThread(block: () -> T): T {
+            var result: Result<T>? = null
+            EventQueue.invokeAndWait { result = runCatching(block) }
+            return checkNotNull(result).getOrThrow()
+        }
     }
 }
