@@ -639,8 +639,9 @@ private class Cleanup {
  *
  * With a [profile] (tassel-6#276), writing to the temporary file and flushing it is [AssociationStage.Write], writing to
  * a spill file [AssociationStage.Spill], appending the spill files [AssociationStage.Replay], and the rest of [finish]
- * [AssociationStage.Close]; the operating system's writes are counted in the profile's `reportIo` and `spillIo`, and
- * the row lines written in its `rows`. [delete] removes the files it created when it is discarded.
+ * [AssociationStage.Close]; the operating system's writes are counted in the profile's `reportIo` and `spillIo`, the
+ * files opened in its `files` (tassel-6#279), and the row lines written in its `rows`. [delete] removes the files it
+ * created when it is discarded.
  */
 internal class ReportFile(
     val path: Path,
@@ -707,16 +708,20 @@ internal class ReportFile(
             profile.stage(AssociationStage.Replay) {
                 if (rewrite == null) {
                     val source = SystemFileSystem.source(file)
+                    profile?.files?.opened()
                     try {
                         main.transferFrom(source)
                     } finally {
+                        profile?.files?.closed()
                         source.close()
                     }
                 } else {
                     val source = SystemFileSystem.source(file).buffered()
+                    profile?.files?.opened()
                     try {
                         while (true) main.append(rewrite(source.readLine() ?: break)).append('\n')
                     } finally {
+                        profile?.files?.closed()
                         source.close()
                     }
                 }

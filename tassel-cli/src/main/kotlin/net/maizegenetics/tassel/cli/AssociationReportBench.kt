@@ -34,10 +34,11 @@ import java.util.Locale
  * Each replay writes the files of the run, by name, into `--replay-dir`, through the code the run used, and is timed
  * with its stages ([AssociationProfile]). Outside the clock, the previous replay's files are deleted and the garbage
  * collector is run. One `pass=` line per replay, warm-up first: its wall time, rows and bytes written and their rates, what the
- * replay allocated on its thread, collections and their time, the heap pools' peak (an upper bound, and it includes the
- * captured results), the spill files' bytes (temporary bytes), and seconds per stage. Then a summary with the median, the
- * process's peak resident set where `/proc` reports it, and one line per file with both checksums. Replayed bytes that
- * differ from the run's fail the command.
+ * replay allocated on its thread, in all and per row, collections and their time, the heap pools' peak (an upper bound,
+ * and it includes the captured results), the spill files' bytes (temporary bytes), the files opened and the most open at
+ * once (tassel-6#279), and seconds per stage. Then a summary with the median, the process's peak resident set where
+ * `/proc` reports it, and one line per file with both checksums. Replayed bytes that differ from the run's fail the
+ * command.
  *
  * The captured chunks hold every row the reports write, so the heap must hold the whole report's results. The run's
  * files need distinct names.
@@ -94,6 +95,7 @@ class AssociationReportBench : CliktCommand(name = "association-report-bench") {
             echo(
                 "run=analysis total=${seconds(profile.totalSeconds)} rows=${profile.rows} " +
                     "bytes=${profile.reportIo.bytes} spill_bytes=${profile.spillIo.bytes} " +
+                    "opens=${profile.files.opens} peak_open=${profile.files.peak} " +
                     "records=${reports.sumOf { it.records }} effects=${reports.sumOf { it.effects }} " +
                     stages(profile),
             )
@@ -127,7 +129,9 @@ class AssociationReportBench : CliktCommand(name = "association-report-bench") {
                     "rows=${median.profile.rows} bytes=${median.profile.reportIo.bytes} " +
                     "spill_bytes=${median.profile.spillIo.bytes} rows_per_s=${rate(median.rowsPerSecond)} " +
                     "mib_per_s=${rate(median.mibPerSecond)} alloc_mib=${mib(median.allocatedBytes)} " +
-                    "rss_peak_mib=${peakResidentMib()} files=${written.size} identical=$identical",
+                    "alloc_per_row=${median.allocatedPerRow} opens=${median.profile.files.opens} " +
+                    "peak_open=${median.profile.files.peak} rss_peak_mib=${peakResidentMib()} files=${written.size} " +
+                    "identical=$identical",
             )
             for ((path, run, replayed) in checks) {
                 echo(
@@ -151,10 +155,18 @@ class AssociationReportBench : CliktCommand(name = "association-report-bench") {
         val rowsPerSecond: Double get() = profile.rows / seconds
         val mibPerSecond: Double get() = profile.reportIo.bytes / MIB / seconds
 
+        /** Bytes allocated per row written, to one decimal, or `NA`. */
+        val allocatedPerRow: String
+            get() {
+                if (allocatedBytes < 0 || profile.rows == 0L) return "NA"
+                return decimal(allocatedBytes.toDouble() / profile.rows)
+            }
+
         fun line(): String = "wall=${seconds(seconds)} rows=${profile.rows} bytes=${profile.reportIo.bytes} " +
             "rows_per_s=${rate(rowsPerSecond)} mib_per_s=${rate(mibPerSecond)} alloc_mib=${mib(allocatedBytes)} " +
-            "gc_count=$collections gc_s=${seconds(collectionSeconds)} heap_peak_mib=${mib(heapPeakBytes)} " +
-            "spill_bytes=${profile.spillIo.bytes} ${stages(profile)}"
+            "alloc_per_row=$allocatedPerRow gc_count=$collections gc_s=${seconds(collectionSeconds)} " +
+            "heap_peak_mib=${mib(heapPeakBytes)} spill_bytes=${profile.spillIo.bytes} opens=${profile.files.opens} " +
+            "peak_open=${profile.files.peak} ${stages(profile)}"
     }
 
     /** Runs [replay] on this thread and measures it: the allocation counter is per thread. */

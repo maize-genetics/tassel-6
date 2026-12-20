@@ -104,6 +104,9 @@ class AssociationProfile(val capture: Boolean = false) : AbstractCoroutineContex
     /** The operating system's writes to spill files; their bytes are the run's temporary bytes. */
     val spillIo = IoTime()
 
+    /** The files the run opened through this profile, report, temporary, and spill files alike (tassel-6#279). */
+    val files = OpenFiles()
+
     /** The report streams of a run with [capture], in the order they were opened. */
     val captured: List<CapturedReport> get() = reports
 
@@ -207,14 +210,49 @@ inline fun <T> AssociationProfile?.stage(stage: AssociationStage, block: () -> T
 }
 
 /**
+ * Files opened during a run (tassel-6#279): how many times one was opened, how many are open now, and the most that
+ * were open at once. A file is counted from the time it is opened to the time it is closed.
+ */
+class OpenFiles internal constructor() {
+    /** Files opened, each time counted. */
+    var opens = 0L
+        private set
+
+    /** Files open now. */
+    var open = 0
+        private set
+
+    /** The most files that were open at once. */
+    var peak = 0
+        private set
+
+    internal fun opened() {
+        opens++
+        open++
+        if (open > peak) peak = open
+    }
+
+    internal fun closed() {
+        open--
+    }
+}
+
+/**
  * [sink] with its writes, flushes, and close counted in this profile's [AssociationProfile.reportIo], or with [spill]
- * its [AssociationProfile.spillIo]; [sink] itself without a profile.
+ * its [AssociationProfile.spillIo], and the file counted open until it is closed ([AssociationProfile.files]); [sink]
+ * itself without a profile.
  */
 fun AssociationProfile?.timed(sink: RawSink, spill: Boolean = false): RawSink =
     if (this == null) sink else TimedSink(sink, if (spill) spillIo else reportIo, this)
 
 private class TimedSink(private val sink: RawSink, private val io: IoTime, private val profile: AssociationProfile) :
     RawSink {
+    private var closed = false
+
+    init {
+        profile.files.opened()
+    }
+
     override fun write(source: Buffer, byteCount: Long) {
         val start = profile.now()
         sink.write(source, byteCount)
@@ -229,8 +267,13 @@ private class TimedSink(private val sink: RawSink, private val io: IoTime, priva
 
     override fun close() {
         val start = profile.now()
-        sink.close()
-        io.add(profile.now() - start, 0)
+        try {
+            sink.close()
+        } finally {
+            io.add(profile.now() - start, 0)
+            if (!closed) profile.files.closed()
+            closed = true
+        }
     }
 }
 
