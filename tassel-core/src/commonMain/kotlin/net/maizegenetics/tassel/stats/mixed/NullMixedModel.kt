@@ -9,6 +9,7 @@ import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.ops.report
 import net.maizegenetics.tassel.stats.model.AliasAwareQr
 import net.maizegenetics.tassel.stats.model.DesignMatrix
+import net.maizegenetics.tassel.table.doubleToString
 import kotlin.math.max
 import kotlin.math.sqrt
 
@@ -111,13 +112,15 @@ sealed interface NullModelFailure {
     /** The fixed effects reproduce the response exactly, so there is no variance to partition. */
     data class ZeroResidualVariance(val residualNorm: Double, val responseNorm: Double) : NullModelFailure {
         override val message: String
-            get() = "the fixed effects fit the response exactly (residual norm $residualNorm against $responseNorm)"
+            get() = "the fixed effects fit the response exactly (residual norm ${doubleToString(residualNorm)} " +
+                "against ${doubleToString(responseNorm)})"
     }
 
     /** No `delta` in the search interval gives a finite likelihood; [delta] is where the search ended. */
     data class NonFiniteLikelihood(val delta: Double) : NullModelFailure {
         override val message: String
-            get() = "the REML likelihood is not finite anywhere in the search interval (search ended at delta = $delta)"
+            get() = "the REML likelihood is not finite anywhere in the search interval " +
+                "(search ended at delta = ${doubleToString(delta)})"
     }
 }
 

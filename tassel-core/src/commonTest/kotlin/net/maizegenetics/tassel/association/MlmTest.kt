@@ -223,6 +223,40 @@ class MlmTest {
         assertTrue(table.mlmResiduals().isEmpty())
     }
 
+    /**
+     * A default `mlm` on the tutorial refuses `mdp_kinship.txt` as indefinite for every trait (tassel-6#277). The
+     * warning and every marker's `message` cell are the same on every platform, the numbers spelled as Java writes
+     * them. Kotlin/Wasm's own spelling of the EarHT threshold is -0.00002367104775898303 (tassel-6#306).
+     */
+    @Test
+    fun theTutorialKinshipFailsWithTheSameWarningOnEveryPlatform() = runTest {
+        val inputs = MixedModelInputs
+        val genotypes = inputs.chr9and10()
+        val table = mlmOperation.run(
+            DataSet.of(genotypes, inputs.traits(), inputs.tutorialKinship()),
+            mlmOperation.bind(emptyMap()),
+        )
+        fun reason(smallest: String, threshold: String) =
+            "null model failed: the kinship matrix is not usable: the matrix is not positive semidefinite; " +
+                "its smallest eigenvalue $smallest is below $threshold " +
+                "(a looser kinshipTolerance accepts an indefinite kinship, as TASSEL 5 does)"
+        val reasons = mapOf(
+            "EarHT" to reason("-0.12817068902391057", "-2.367104775898303E-5"),
+            "dpoll" to reason("-0.12682938968851268", "-2.366169316382724E-5"),
+            "EarDia" to reason("-0.11489298037115486", "-2.3547471094250666E-5"),
+        )
+        assertEquals(reasons.map { (trait, reason) -> "mlm: $trait: $reason" }, table.warnings)
+        val modern = buildString { table.writeModernStatistics(this) }.lines()
+        val header = modern.first { it.startsWith("trait\t") }.split('\t')
+        val rows = modern.drop(modern.indexOf(header.joinToString("\t")) + 1).filter { it.isNotEmpty() }
+        val messages = rows.map { it.split('\t') }.groupBy({ it[0] }, { it[header.indexOf("message")] })
+        assertEquals(reasons.keys, messages.keys)
+        for ((trait, reason) in reasons) {
+            assertEquals(listOf(reason), messages.getValue(trait).distinct(), trait)
+            assertEquals(genotypes.numberOfSites, messages.getValue(trait).size, trait)
+        }
+    }
+
     @Test
     fun observationsWithoutAKinshipRowAreLeftOutAndCounted() = runTest {
         val data = synthetic()
