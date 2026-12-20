@@ -267,8 +267,7 @@ class CapturedReport internal constructor(
             for (chunk in chunks) stream.accept(chunk)
             stream.finish(provenance, testing)
         } catch (e: Throwable) {
-            stream.discard()
-            throw e
+            rethrowAfterDiscard(e) { stream.discard() }
         }
         return stream.files
     }

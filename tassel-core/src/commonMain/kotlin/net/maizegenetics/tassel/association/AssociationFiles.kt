@@ -67,8 +67,24 @@ internal interface ReportStream : AssociationSink {
      */
     fun finish(provenance: AnalysisProvenance, testing: MultipleTesting?)
 
-    /** Closes and deletes every file, after a failed or cancelled run, so no partial report is left behind. */
+    /**
+     * Closes every file and deletes the ones the stream created, after a failed or cancelled run, so no partial report
+     * is left behind ([OpenedFiles.discard]). When one delete fails, it makes the rest and then throws that failure.
+     */
     fun discard()
+}
+
+/**
+ * Throws [failure], a run's own error, after [discard] has cleaned up after it; whatever [discard] throws is added to
+ * [failure] as suppressed, so it never hides the error that stopped the run (tassel-6#304).
+ */
+internal inline fun rethrowAfterDiscard(failure: Throwable, discard: () -> Unit): Nothing {
+    try {
+        discard()
+    } catch (e: Throwable) {
+        failure.addSuppressed(e)
+    }
+    throw failure
 }
 
 /** TASSEL 5's `Utils.addSuffixIfNeeded(name, ".txt")`: `.txt` unless the name ends with it in any case. */
@@ -92,17 +108,20 @@ internal fun partPath(base: String, part: String, extension: String, siblings: S
 }
 
 /**
- * Opens the files of a stream that [create] makes, with [profile]'s stages, and closes and deletes them again if it
- * fails, as when two reports would go to one file.
+ * Opens the files of a stream that [create] makes, with [profile]'s stages. [create] claims every report's path, and
+ * only then are the files created ([OpenedFiles.create]), so a stream refused because two reports would go to one file
+ * creates nothing and leaves every file as it was (tassel-6#304). If creating a file fails, the files created before it
+ * are deleted.
  */
 private fun <T : ReportStream> openStream(profile: AssociationProfile?, create: (OpenedFiles) -> T): T {
     val opened = OpenedFiles(profile)
+    val stream = create(opened)
     try {
-        return create(opened)
+        opened.create()
     } catch (e: Throwable) {
-        opened.discard()
-        throw e
+        rethrowAfterDiscard(e) { opened.discard() }
     }
+    return stream
 }
 
 /**
@@ -220,6 +239,10 @@ internal class GlmReportStream private constructor(
  * The modern reports' provenance (the kinship as each trait saw it) is known only at the end, so their rows go to a spill
  * file that [finish] appends after the header. TASSEL 5's reports are in full precision, as its `-mlmOutputFile` writes
  * them ([NumberForm.Full]).
+ *
+ * Every report's path but the residuals' is claimed when the stream opens. A trait's residuals are named as its null
+ * model arrives, and their path cannot be another report's: [ResidualNames] keeps the residuals apart, and every other
+ * part's name lacks their `residuals_` prefix (tassel-6#304).
  */
 internal class MlmReportStream private constructor(
     files: MlmFiles,
@@ -414,10 +437,18 @@ private class TraitText(traits: Int) {
 }
 
 /**
- * The files a stream has opened: refuses a second use of a path, and finishes or discards them all. Opening a file and
- * writing one whole are [AssociationStage.Write] of [profile].
+ * The files a stream writes (tassel-6#304). A stream claims each report's path as it is built ([open]), which refuses a
+ * second use of a path and touches no file; [create] then creates every report claimed, so a stream refused for a
+ * duplicate path leaves every file as it was. A small report written whole during the run ([writeWhole]) is claimed and
+ * created then. [finish] finishes the reports, and [discard] deletes what this run created and nothing else.
+ *
+ * Creating a file and writing one whole are [AssociationStage.Write] of [profile]. [delete] removes a file the run
+ * created, and is [deleteFile] but in a test.
  */
-internal class OpenedFiles(val profile: AssociationProfile? = null) {
+internal class OpenedFiles(
+    val profile: AssociationProfile? = null,
+    private val delete: (Path) -> Unit = ::deleteFile,
+) {
     private val reports = ArrayList<ReportFile>()
     private val whole = ArrayList<Path>()
     val paths = ArrayList<String>()
@@ -425,19 +456,34 @@ internal class OpenedFiles(val profile: AssociationProfile? = null) {
     private fun claim(name: String): Path {
         require(name !in paths) { "Two reports would be written to $name" }
         paths += name
-        val path = Path(name)
-        path.parent?.let { if (!SystemFileSystem.exists(it)) SystemFileSystem.createDirectories(it) }
-        return path
+        return Path(name)
     }
 
-    fun open(name: String, header: String?): ReportFile =
-        profile.stage(AssociationStage.Write) { ReportFile(claim(name), header, profile) }.also { reports += it }
+    private fun createParent(path: Path) {
+        path.parent?.let { if (!SystemFileSystem.exists(it)) SystemFileSystem.createDirectories(it) }
+    }
 
-    /** Writes a small report whole, now. */
+    /** Claims [name] for a report that starts with [header] ([ReportFile]); [create] creates it. */
+    fun open(name: String, header: String?): ReportFile =
+        ReportFile(claim(name), header, profile, delete).also { reports += it }
+
+    /**
+     * Creates every report claimed, in the order claimed, with its directory if that is missing, and writes each header
+     * known now. A file already at a report's path is replaced, as TASSEL 5 replaces it.
+     */
+    fun create() = profile.stage(AssociationStage.Write) {
+        for (report in reports) {
+            createParent(report.path)
+            report.create()
+        }
+    }
+
+    /** Claims [name] and writes a small report there whole, now. */
     fun writeWhole(name: String, write: (Appendable) -> Unit) = profile.stage(AssociationStage.Write) {
         val path = claim(name)
-        whole += path
+        createParent(path)
         val text = SinkText(profile.timed(SystemFileSystem.sink(path)).buffered())
+        whole += path
         try {
             write(text)
         } finally {
@@ -454,35 +500,86 @@ internal class OpenedFiles(val profile: AssociationProfile? = null) {
     fun finish(header: (ReportFile) -> String?, rewrite: (ReportFile) -> ((String) -> String)? = { null }) =
         reports.forEach { it.finish(header(it), rewrite(it)) }
 
+    /**
+     * Closes every report and deletes the files this run created: each report and spill file it created, and each file
+     * it wrote whole. A path the run claimed but could not create, such as a directory, is left as it was, and so is
+     * anything that is not a file by the time it is deleted. A file that was at a report's path before the run was
+     * replaced when the run created its own, so it is deleted too. When one delete fails, the rest are still made, and
+     * then the first failure is thrown with any others suppressed in it.
+     */
     fun discard() {
-        reports.forEach { it.discard() }
-        whole.forEach { SystemFileSystem.delete(it, mustExist = false) }
+        val cleanup = Cleanup()
+        for (report in reports) cleanup.attempt { report.discard() }
+        for (path in whole) cleanup.attempt { delete(path) }
+        cleanup.rethrow()
+    }
+}
+
+/** Deletes the file at [path], if a file is there: never a directory. */
+internal fun deleteFile(path: Path) {
+    if (SystemFileSystem.metadataOrNull(path)?.isRegularFile == true) SystemFileSystem.delete(path, mustExist = false)
+}
+
+/** Steps of a cleanup that all run when one fails; [rethrow] then throws the first failure, the others suppressed. */
+private class Cleanup {
+    private var failure: Throwable? = null
+
+    fun attempt(step: () -> Unit) {
+        try {
+            step()
+        } catch (e: Throwable) {
+            val first = failure
+            if (first == null) failure = e else first.addSuppressed(e)
+        }
+    }
+
+    fun rethrow() {
+        failure?.let { throw it }
     }
 }
 
 /**
  * One streamed report, written in segments: segment 0 goes straight to [path] after the header, and any other segment,
  * or every segment when the header is only known at the end (`header = null`), to a spill file beside [path] that
- * [finish] appends in segment order and deletes. Rows of one segment arrive in order.
+ * [finish] appends in segment order and deletes. Rows of one segment arrive in order. Nothing is written until
+ * [create] creates [path].
+ *
+ * A spill file is named `.<name>.<segment>.part` after [path]'s name, or `.<name>.<segment>-2.part`, `-3`, and so on
+ * when something already has that name, so a spill file never replaces a file the run did not create (tassel-6#304).
  *
  * With a [profile] (tassel-6#276), writing to [path] and flushing it is [AssociationStage.Write], writing to a spill file
  * [AssociationStage.Spill], appending the spill files [AssociationStage.Replay], and the rest of [finish]
  * [AssociationStage.Close]; the operating system's writes are counted in the profile's `reportIo` and `spillIo`, and
- * the row lines written in its `rows`.
+ * the row lines written in its `rows`. [delete] removes the files it created when it is discarded.
  */
-internal class ReportFile(val path: Path, header: String?, private val profile: AssociationProfile? = null) {
+internal class ReportFile(
+    val path: Path,
+    private val header: String?,
+    private val profile: AssociationProfile? = null,
+    private val delete: (Path) -> Unit = ::deleteFile,
+) {
     private val deferred = header == null
-    private val main = SinkText(profile.timed(SystemFileSystem.sink(path)).buffered())
-    private val spilled = HashSet<Int>()
+    private var created: SinkText? = null
+    private val main: SinkText get() = checkNotNull(created) { "$path is not created" }
+
+    /** The spill file of each segment written to one, each created by this report. */
+    private val spills = HashMap<Int, Path>()
     private var finished = false
 
-    init {
-        header?.let { main.append(it) }
+    /** Creates [path], replacing a file already there, and writes the header if it is known now. */
+    fun create() {
+        check(created == null) { "$path is already created" }
+        val text = SinkText(profile.timed(SystemFileSystem.sink(path)).buffered())
+        created = text
+        header?.let { text.append(it) }
     }
 
-    private fun spill(segment: Int): Path {
-        val name = ".${path.name}.$segment.part"
-        return path.parent?.let { Path(it, name) } ?: Path(name)
+    private fun newSpill(segment: Int): Path {
+        val stem = ".${path.name}.$segment"
+        return generateSequence(1) { it + 1 }
+            .map { copy -> if (copy == 1) "$stem.part" else "$stem-$copy.part" }
+            .map { name -> path.parent?.let { Path(it, name) } ?: Path(name) }
+            .first { !SystemFileSystem.exists(it) }
     }
 
     /** Adds [text], whole rows, to the end of [segment]. */
@@ -495,8 +592,10 @@ internal class ReportFile(val path: Path, header: String?, private val profile: 
             return
         }
         profile.stage(AssociationStage.Spill) {
-            val first = spilled.add(segment)
-            val sink = profile.timed(SystemFileSystem.sink(spill(segment), append = !first), spill = true).buffered()
+            val spill = spills[segment]
+            val file = spill ?: newSpill(segment)
+            val sink = profile.timed(SystemFileSystem.sink(file, append = spill != null), spill = true).buffered()
+            spills[segment] = file
             try {
                 sink.writeString(text.toString())
             } finally {
@@ -518,8 +617,8 @@ internal class ReportFile(val path: Path, header: String?, private val profile: 
         check(!finished) { "$path is finished" }
         check(rewrite == null || deferred) { "$path writes rows straight to the file, so they cannot be rewritten" }
         if (deferred) main.append(requireNotNull(header) { "$path needs its header" })
-        for (segment in spilled.sorted()) {
-            val file = spill(segment)
+        for (segment in spills.keys.sorted()) {
+            val file = spills.getValue(segment)
             profile.stage(AssociationStage.Replay) {
                 if (rewrite == null) {
                     val source = SystemFileSystem.source(file)
@@ -543,12 +642,17 @@ internal class ReportFile(val path: Path, header: String?, private val profile: 
         main.close()
     }
 
-    /** Closes and deletes [path] and its spill files. */
+    /**
+     * Closes [path] and deletes the files this report created: its spill files, and [path] once [create] has created
+     * it. Every delete is made when one fails, and then the first failure is thrown.
+     */
     fun discard() {
-        if (!finished) runCatching { main.close() }
+        if (!finished) runCatching { created?.close() }
         finished = true
-        spilled.forEach { SystemFileSystem.delete(spill(it), mustExist = false) }
-        SystemFileSystem.delete(path, mustExist = false)
+        val cleanup = Cleanup()
+        for (file in spills.values) cleanup.attempt { delete(file) }
+        if (created != null) cleanup.attempt { delete(path) }
+        cleanup.rethrow()
     }
 }
 

@@ -198,15 +198,36 @@ class AssociationReportMatrixCliTest {
     @Test
     fun aRefusedRunLeavesTheDirectoryAsItWas() {
         val directory = tempDirectory("tassel-277-refused")
-        directory.resolve("notes.txt").writeText("keep\n")
+        // An unrelated file and earlier reports at every path the two runs claim (tassel-6#304).
+        val before = mapOf(
+            "notes.txt" to "keep\n",
+            "x.txt" to "an earlier x.txt\n",
+            "out.tsv.txt" to "an earlier out.tsv.txt\n",
+            "out.tsv" to "an earlier out.tsv\n",
+            "out.txt" to "an earlier out.txt\n",
+        )
+        for ((name, text) in before) directory.resolve(name).writeText(text)
+        fun assertAsItWas() {
+            assertEquals(before.keys.sorted(), files(directory))
+            for ((name, text) in before) assertEquals(text, directory.resolve(name).readText(), name)
+        }
+
         // Both TASSEL 5 reports would go to x.txt.
-        val result = run(
+        val legacy = run(
             "glm --input $chr9and10 --input $traits --save-to-file --site-file ${directory.resolve("x")} " +
                 "--allele-file ${directory.resolve("x.txt")}",
         )
-        assertEquals(EXIT_USER_ERROR, result.statusCode, result.output)
-        assertContains(result.output, "Two reports would be written to ${directory.resolve("x.txt")}")
-        assertEquals(listOf("notes.txt"), files(directory))
-        assertEquals("keep\n", directory.resolve("notes.txt").readText())
+        assertEquals(EXIT_USER_ERROR, legacy.statusCode, legacy.output)
+        assertContains(legacy.output, "Two reports would be written to ${directory.resolve("x.txt")}")
+        assertAsItWas()
+
+        // The modern statistics and effects would both go to out.tsv.
+        val modern = run(
+            "glm --input $chr9and10 --input $traits --report both --save-to-file " +
+                "--site-file ${directory.resolve("out.tsv")} --allele-file ${directory.resolve("out")}",
+        )
+        assertEquals(EXIT_USER_ERROR, modern.statusCode, modern.output)
+        assertContains(modern.output, "Two reports would be written to ${directory.resolve("out.tsv")}")
+        assertAsItWas()
     }
 }

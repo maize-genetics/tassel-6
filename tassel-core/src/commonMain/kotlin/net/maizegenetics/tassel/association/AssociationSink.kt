@@ -227,7 +227,6 @@ internal suspend fun AssociationCollector.collect(
         scan()
         return finish()
     } catch (e: Throwable) {
-        discard()
-        throw e
+        rethrowAfterDiscard(e) { discard() }
     }
 }
