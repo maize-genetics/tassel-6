@@ -5,7 +5,8 @@
 // Double.toString, so a port that writes those files needs the same spelling. Kotlin produces the same
 // digits on every target but lays them out differently off the JVM: Kotlin/Wasm writes 0.00031861675
 // and 3.4028235e+38 where Java writes 3.1861675E-4 and 3.4028235E38. These functions take the
-// platform's digits and re-emit them Java's way.
+// platform's digits and re-emit them Java's way, except doubleToString on the JVM, which is the JDK's
+// own Double.toString (tassel-6#278).
 //
 // Table cells are a different problem: TASSEL rounds those to five significant digits, which is
 // DoubleFormat in this package.
@@ -20,8 +21,18 @@ fun floatToString(value: Float): String = when {
     else -> javaLayout(value.toString())
 }
 
-/** [value] as Java's `Double.toString` writes it. */
-fun doubleToString(value: Double): String = when {
+/**
+ * [value] as Java's `Double.toString` writes it: the JDK's own spelling on the JVM, [portableDoubleToString] on every
+ * other target (see [platformDoubleToString]).
+ */
+fun doubleToString(value: Double): String = platformDoubleToString(value)
+
+/**
+ * [value] as Java's `Double.toString` writes it, from the platform's own digits: [shortestRoundTrip] for the digits,
+ * then Java's layout. This is [doubleToString] on wasmJs and Native. The JVM uses the JDK's spelling instead, and its
+ * tests check that the two agree (tassel-6#278).
+ */
+internal fun portableDoubleToString(value: Double): String = when {
     value.isNaN() -> NAN
     value == Double.POSITIVE_INFINITY -> INFINITY
     value == Double.NEGATIVE_INFINITY -> "-$INFINITY"
@@ -40,10 +51,10 @@ fun doubleToString(value: Double): String = when {
  * Whether some decimal of `count` digits reads back can only change from no to yes as `count` grows: a shorter decimal
  * padded with zeros is a longer one, and when any decimal of a length reads back, so does the one of that length
  * nearest [value]. So the fewest digits are found by bisection, and when one digit fewer than the platform's does not
- * read back, the platform's digits are already the shortest. On the JVM, whose digits are Java's, that one check is
+ * read back, the platform's digits are already the shortest. Where the platform's digits are Java's, that one check is
  * all nearly every value needs; trying each length from one up took as many as 16, each expanding [value] exactly,
- * which made a streamed report of millions of cells (tassel-6#209) take minutes. [platform] is a parameter so tests
- * can give a longer spelling than their target's.
+ * which made a streamed report of millions of cells (tassel-6#209) take minutes. The JVM's [doubleToString] skips even
+ * that check (tassel-6#278). [platform] is a parameter so tests can give a longer spelling than their target's.
  */
 internal fun shortestRoundTrip(value: Double, platform: String = value.toString()): String {
     val mantissa = platform.trimStart('-').substringBefore('e').substringBefore('E')

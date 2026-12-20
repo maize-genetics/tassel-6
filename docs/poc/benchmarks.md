@@ -1073,6 +1073,159 @@ interleaved, into the same paths, on `medium` at `maxP` 1: a warm-up pair, then 
   and FastAssociation ran afterwards, with the same build and inputs, in a second harness invocation
   (`--max-p 1e-300`).
 
+## JVM decimal conversion (#278)
+
+On the JVM, `table.doubleToString` now returns the JDK's own `Double.toString`. Every full-precision
+report cell goes through `doubleToString`: TASSEL 5's `saveToFile`, `mlmOutputFile`, and `writeToFile`
+reports, and every modern report. Before this change the JVM took the portable path that wasmJs and
+Native still take (`portableDoubleToString`). That path reads Kotlin's digits, checks that no shorter
+decimal reads back as the value, and lays the digits out as Java does. For a 16 or 17 digit value
+the check expands the value exactly in decimal, and nearly every p-value, statistic, and effect has
+16 or 17 digits. On the JVM the check never shortens anything and the layout never changes it.
+Since JDK 19, `Double.toString` is the shortest decimal that reads back, the one nearest the value
+when two are as short, and TASSEL 6 runs on JDK 25 (ADR-0011). So on the JVM the portable path only
+re-derived the JDK's string.
+
+### Same bytes
+
+- **The two paths agree.** `ShortestDecimalJvmTest` requires the JDK, JVM, and portable spellings to
+  be the same string for about two million signed values. These are random bit patterns, report-like
+  values, signed zero, NaN payloads, the first and last 20,000 subnormals and the first normals,
+  every power of two and of ten with 8 neighbours on each side, 5,000 neighbours on each side of both
+  layout switches (`0.001` and `1.0E7`), and 500 runs of 256 adjacent doubles. `ShortestDecimalTest`
+  holds a JDK 25 table for each of those value classes and checks both functions against it on
+  every target.
+- **The #277 contracts are unchanged.** `AssociationReportMatrixTest`, `AssociationReportGoldenTest`,
+  `AssociationFilesTest`, and the CLI suites pass with the JVM path enabled.
+- **The same reports, byte for byte.** Every report of every run below has one hash across both
+  builds (the `Same bytes` column). So do the files and standard error of the other commands that
+  reach `doubleToString`. Those are the issue's tutorial commands, MLM with
+  `--kinship-tolerance 0.01`, GLM permutation thresholds in the modern header, `dev simulate` with
+  phenotypes, and kinship matrices with their `SumPk`: 37 files in all. `medium`'s kinship, written by
+  each build, is also byte-identical.
+- **What does not change.** `floatToString` (matrix cells, phenotype values), `NumberForm.Tassel`
+  (`DoubleFormat`), and every non-JVM target keep their code.
+
+### Machine and protocol
+
+The machine is #276's: an Apple M5 MacBook Air (4 performance and 6 efficiency cores, no fan) with
+24 GiB, macOS 26.6.2, and Temurin 25.0.5.1. Every JVM got `-Xms16g -Xmx16g
+-XX:ActiveProcessorCount=10`, unpinned. The inputs were `medium` (1,000 x 100,000 x 3) at `maxP` 1, so
+every row is written; the hashes are #276's and are in
+[`bench-278/environment.tsv`](bench-278/environment.tsv). The baseline is `47c4899`, `develop`
+before this change, remeasured here. #276's figures are not the baseline. The candidate is this
+branch.
+
+`scripts/bench/association-ab.sh` ran the two CLI installs alternately: a discarded warm-up round,
+then each round ran both builds, alternating which went first. That gave 5 rounds for FastAssociation
+and GLM and 3 for MLM end to end. The writer-only replay got 3 rounds of `association-report-bench
+--runs 3`, so 9 replays per build. Mann-Whitney p is exact and two-sided. With every candidate run
+below every baseline run, it is the smallest such a sample allows: 0.0079 for 5 against 5, 0.1 for
+3 against 3, and 4.1e-5 for 9 against 9. A spread (max minus min over the median) above 10% is
+flagged `!`.
+
+### Formatter
+
+`scripts/bench/DecimalFormatBench.java` runs both paths in one JVM, alternating which goes first.
+It first checks that every value has the same string on both paths. Then, after 3 warm-up rounds,
+it reports the median of 9 rounds, with min to max in parentheses. The report sets are the numeric cells of
+the candidate's `medium` reports, the first million of each.
+
+| Values | Portable ns/value | JDK ns/value | Speedup | Portable bytes/value | JDK bytes/value |
+|---|---:|---:|---:|---:|---:|
+| Uniform p-values | 552 (548 to 556) | 32 (31 to 35) | 17.5x | 3,330 | 104 |
+| Log-uniform p, 1e-300 to 1 | 5,424 (5,403 to 5,457) | 33 (33 to 38) | 163x | 13,310 | 104 |
+| F statistics, 0 to 1,000 | 534 (531 to 543) | 34 (33 to 39) | 15.6x | 3,282 | 103 |
+| Integers (df, counts) | 70 (69 to 73) | 22 (21 to 23) | 3.2x | 482 | 88 |
+| FastAssociation report | 303 (299 to 310) | 24 (22 to 25) | 12.6x | 1,685 | 94 |
+| GLM `glm_stats` | 419 (411 to 424) | 27 (26 to 30) | 15.2x | 2,306 | 98 |
+| GLM modern statistics | 317 (314 to 344) | 25 (24 to 27) | 12.7x | 1,785 | 95 |
+| MLM `mlm_statistics` | 481 (474 to 503) | 28 (28 to 28) | 17.1x | 2,714 | 100 |
+| MLM modern statistics | 394 (388 to 407) | 25 (25 to 25) | 15.8x | 2,279 | 97 |
+
+The portable path's cost grows with the value's decimal exponent, which the exact expansion has to
+cover. That is why p-values near 1e-300 cost ten times what p-values near 0.5 do. The JDK's cost
+does not grow with it.
+
+### Writer-only replay
+
+`tassel dev association-report-bench --runs 3`: the same reports written again from the run's
+captured chunks, with no analysis. The table gives medians of 9 replays. Bytes are every report
+file's.
+
+| Report | Bytes | Baseline | Candidate | Candidate / baseline | `format` stage | Allocated | Young GCs |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| FastAssociation | 18,453,825 | 0.500 s ! | 0.061 s ! | 0.12 | 0.483 to 0.043 s | 2,144 to 200 MiB | 0 to 0 |
+| GLM legacy | 104,083,701 | 2.915 s | 0.420 s ! | 0.14 | 2.765 to 0.283 s | 12,887 to 1,079 MiB | 1 to 0 |
+| GLM modern + BH | 256,415,655 | 6.160 s ! | 1.389 s | 0.23 | 4.184 to 0.647 s | 26,869 to 3,795 MiB | 2 to 0 |
+| MLM legacy | 114,169,401 | 3.800 s ! | 0.366 s | 0.10 | 3.666 to 0.259 s | 14,960 to 1,176 MiB | 1 to 0 |
+| MLM modern + BH | 358,028,893 | 11.337 s ! | 1.883 s ! | 0.17 | 9.002 to 0.805 s | 44,906 to 5,138 MiB | 4 to 0 |
+
+The modern reports' `replay` stage also drops, from 1.76 to 0.55 s (GLM) and from 2.21 to 0.76 s
+(MLM), because the adjusted p-values it fills in are formatted too. Writing, spilling, and closing
+are unchanged. The modern report's spill and replay now cost as much as its formatting: 0.65 s
+against 0.65 s of GLM's 1.39 s replay, and 0.97 s against 0.81 s of MLM's 1.88 s. Allocation is now
+11 to 16 bytes for each byte written, against 110 to 137 before. What remains is row text and the
+spill round trip, which is #279's subject. Every replay wrote its run's bytes.
+
+### End to end
+
+The CLI from input files to finished reports, with JVM startup and reading the inputs included:
+
+| Report | Runs each | Baseline | Candidate | Candidate / baseline | Mann-Whitney p | Peak RSS, base and candidate |
+|---|---:|---:|---:|---:|---:|---:|
+| FastAssociation | 5 | 1.46 s (1.33 to 1.51) ! | 0.92 s (0.91 to 0.99) | 0.63 | 0.0079 | 1,835 and 1,282 MiB |
+| GLM legacy | 5 | 4.95 s (4.89 to 5.60) ! | 2.28 s (2.19 to 3.27) ! | 0.46 | 0.0079 | 10,336 and 10,310 MiB |
+| GLM modern + BH | 5 | 9.03 s (8.18 to 9.31) ! | 3.58 s (3.45 to 4.80) ! | 0.40 | 0.0079 | 10,372 and 10,478 MiB |
+| MLM legacy | 3 | 33.42 s (31.11 to 33.73) | 30.54 s (28.25 to 30.66) | 0.91 | 0.1 | 11,520 and 11,550 MiB |
+| MLM modern + BH | 3 | 37.69 s (36.99 to 38.28) | 31.24 s (29.74 to 31.80) | 0.83 | 0.1 | 11,544 and 11,216 MiB |
+
+Every candidate run was faster than every baseline run, in every report. Both builds alternated
+which ran first, so the machine's drift fell on both. A full GLM report now takes less than half
+the time it took. FastAssociation saves 0.5 s of 1.5 s. MLM saves 3 to 6 s under the same 30 s of
+model fitting. The `!` spreads follow the run order. The candidate's two slow GLM runs (3.27 s and
+4.80 s) each went first in their round. The baseline's GLM runs were slower when they went second
+(5.60 s, and 9.03 to 9.31 s for the modern report) than when they went first.
+
+This baseline is faster than #276's figures for the same reports (MLM modern + BH: 37.7 s end to end
+and 11.3 s replayed, against 55.9 s and 20.6 s). The formatting code is the same between the two
+commits, and a replay allocates the same 44.9 GiB, so the gap is the machine's state on the day,
+not code. The interleaving keeps it out of the comparison.
+
+### Reproduce
+
+```bash
+# the two CLI installs: the baseline from a worktree at 47c4899, the candidate from this branch
+git worktree add --detach ../tassel-base 47c4899
+(cd ../tassel-base && ./gradlew :tassel-cli:installDist)
+./gradlew :tassel-cli:installDist
+# medium's inputs and kinship, as scripts/bench/association.sh makes them; JAVA_HOME names a JDK 25
+ab() {
+  scripts/bench/association-ab.sh --base ../tassel-base/tassel-cli/build/install/tassel \
+    --candidate tassel-cli/build/install/tassel --data build/bench/association/data/medium \
+    --out build/bench/ab-278 "$@"
+}
+ab --mode e2e --rounds 5 --methods fast,glm,glm-bh
+ab --mode e2e --rounds 3 --methods mlm,mlm-bh
+ab --mode writer --rounds 3 --methods fast,glm,glm-bh,mlm,mlm-bh
+python3 -I scripts/bench/association-ab-report.py build/bench/ab-278
+# the formatter, with the numeric cells of any reports named
+java -Xms4g -Xmx4g -cp "tassel-cli/build/install/tassel/lib/*" scripts/bench/DecimalFormatBench.java 9 REPORT...
+```
+
+The raw rows are [`bench-278/e2e.tsv`](bench-278/e2e.tsv), [`bench-278/writer.tsv`](bench-278/writer.tsv)
+(one row per replay), and [`bench-278/writer-runs.tsv`](bench-278/writer-runs.tsv) (one per
+process). The formatter output is [`bench-278/format-bench.txt`](bench-278/format-bench.txt), and
+the generated summary is [`bench-278/report.md`](bench-278/report.md).
+
+### Not measured here
+
+- **`large` on the designated node.** These are smoke runs on `medium`. The same commands with
+  `large`'s inputs, `--heap 32g`, and `--threads 64` are the node's.
+- **wasmJs and Native.** They keep the portable path, so nothing there changed.
+- **`floatToString`.** On the JVM it re-lays out `Float.toString`, which is already Java's layout. A
+  kinship matrix of 1,000 taxa is a million cells, and its time was not measured here.
+
 
 
 ## What is not here
