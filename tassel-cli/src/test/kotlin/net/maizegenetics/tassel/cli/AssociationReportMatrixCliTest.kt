@@ -4,6 +4,7 @@ import com.github.ajalt.clikt.testing.test
 import net.maizegenetics.tassel.table.DoubleFormat
 import net.maizegenetics.tassel.tasselVersion
 import java.nio.file.Path
+import kotlin.io.path.createDirectory
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readBytes
@@ -18,8 +19,9 @@ import kotlin.test.assertTrue
 
 /**
  * The association report matrix on the command line (tassel-6#277): what a correction changes, which header lines vary
- * between runs, the streamed TASSEL 5 reports against the rounded exports of the same run, and a refused run. Files are
- * read as bytes, without the line-ending normalization of [outputText], so `\n` is pinned too.
+ * between runs, the streamed TASSEL 5 reports against the rounded exports of the same run, and refused and failed runs,
+ * which leave earlier reports as they were. Files are read as bytes, without the line-ending normalization of
+ * [outputText], so `\n` is pinned too.
  */
 class AssociationReportMatrixCliTest {
     private val chr9and10 = testDataPath("tutorial/mdp_genotype_chr9_10.hmp.txt")
@@ -229,5 +231,43 @@ class AssociationReportMatrixCliTest {
         assertEquals(EXIT_USER_ERROR, modern.statusCode, modern.output)
         assertContains(modern.output, "Two reports would be written to ${directory.resolve("out.tsv")}")
         assertAsItWas()
+    }
+
+    @Test
+    fun aFailedRunKeepsEarlierReports() {
+        val directory = tempDirectory("tassel-308-failed")
+        // Earlier reports at paths both runs write, the first trait's residuals among them (tassel-6#308).
+        val before = mapOf(
+            "sites.txt" to "an earlier sites.txt\n",
+            "run.mlm_statistics.txt" to "an earlier run.mlm_statistics.txt\n",
+            "run.association.tsv" to "an earlier run.association.tsv\n",
+            "run.residuals_EarHT.txt" to "an earlier run.residuals_EarHT.txt\n",
+        )
+        for ((name, text) in before) directory.resolve(name).writeText(text)
+        val alleles = directory.resolve("alleles.txt").createDirectory()
+        val residuals = directory.resolve("run.residuals_dpoll.txt").createDirectory()
+        fun assertKept() {
+            assertEquals((before.keys + listOf(alleles.name, residuals.name)).sorted(), files(directory))
+            for ((name, text) in before) assertEquals(text, directory.resolve(name).readText(), name)
+        }
+
+        // A directory at a report path refuses the run before it reads a marker.
+        val refused = run(
+            "glm --input $chr9and10 --input $traits --save-to-file --site-file ${directory.resolve("sites")} " +
+                "--allele-file ${directory.resolve("alleles")}",
+        )
+        assertEquals(EXIT_USER_ERROR, refused.statusCode, refused.output)
+        assertContains(refused.output, "Cannot write a report to $alleles, which is a directory")
+        assertKept()
+
+        // The second trait's residuals cannot replace a directory, so the run fails as that trait's null model
+        // arrives, after it has written the first trait's rows and residuals to temporary files.
+        val failed = run(
+            "mlm --input $chr9and10 --input $traits --input $centeredIbs --report both " +
+                "--output-file ${directory.resolve("run")}",
+        )
+        assertEquals(EXIT_USER_ERROR, failed.statusCode, failed.output)
+        assertContains(failed.output, "Cannot write a report to $residuals, which is a directory")
+        assertKept()
     }
 }

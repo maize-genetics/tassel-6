@@ -1,5 +1,6 @@
 package net.maizegenetics.tassel.association
 
+import kotlinx.io.IOException
 import kotlinx.io.RawSource
 import kotlinx.io.Sink
 import kotlinx.io.buffered
@@ -50,6 +51,10 @@ internal class FastAssociationFiles(val outputFile: String)
  * `maxP` filter, so a report holds what the in-memory table would have and the table need not hold it. Every file is
  * flushed after each chunk, which is a site block. With a profile, the text of the rows is [AssociationStage.Format]
  * and the files' stages are [ReportFile]'s (tassel-6#276).
+ *
+ * Each report is written to a hidden temporary file beside its path and moved over the path only once every report of
+ * the stream has finished (tassel-6#308), so until [finish] returns, every report path holds what it held before the
+ * run. TASSEL 5 writes its reports in place; the bytes of each report are the same.
  */
 internal interface ReportStream : AssociationSink {
     /** The records go to files, so the table keeps none. */
@@ -58,18 +63,21 @@ internal interface ReportStream : AssociationSink {
     /** The effects go to files, so the table keeps none. */
     val streamsEffects: Boolean
 
-    /** The files written, in the order they were opened. */
+    /** The report paths, in the order they were claimed: never the temporary files the reports are written to. */
     val files: List<String>
 
     /**
      * Writes what waits for the end of the scan, such as a header that needs [provenance] or [testing] (each trait's
-     * lambda GC, and the adjusted p-values of the modern statistics, tassel-6#207), and closes every file.
+     * lambda GC, and the adjusted p-values of the modern statistics, tassel-6#207), closes every file, and then moves
+     * every report over its path ([OpenedFiles.finish]).
      */
     fun finish(provenance: AnalysisProvenance, testing: MultipleTesting?)
 
     /**
-     * Closes every file and deletes the ones the stream created, after a failed or cancelled run, so no partial report
-     * is left behind ([OpenedFiles.discard]). When one delete fails, it makes the rest and then throws that failure.
+     * Closes every file and deletes the stream's temporary and spill files, after a failed or cancelled run, so no
+     * partial report is left behind and every report path holds what it held before the run, unless [finish] had moved
+     * its report there before it failed ([OpenedFiles.discard]). When one delete fails, it makes the rest and then
+     * throws that failure.
      */
     fun discard()
 }
@@ -110,8 +118,8 @@ internal fun partPath(base: String, part: String, extension: String, siblings: S
 /**
  * Opens the files of a stream that [create] makes, with [profile]'s stages. [create] claims every report's path, and
  * only then are the files created ([OpenedFiles.create]), so a stream refused because two reports would go to one file
- * creates nothing and leaves every file as it was (tassel-6#304). If creating a file fails, the files created before it
- * are deleted.
+ * (tassel-6#304), or because a report path is a directory (tassel-6#308), creates nothing and leaves every file as it
+ * was. If creating a file fails, the files created before it are deleted.
  */
 private fun <T : ReportStream> openStream(profile: AssociationProfile?, create: (OpenedFiles) -> T): T {
     val opened = OpenedFiles(profile)
@@ -437,20 +445,28 @@ private class TraitText(traits: Int) {
 }
 
 /**
- * The files a stream writes (tassel-6#304). A stream claims each report's path as it is built ([open]), which refuses a
- * second use of a path and touches no file; [create] then creates every report claimed, so a stream refused for a
- * duplicate path leaves every file as it was. A small report written whole during the run ([writeWhole]) is claimed and
- * created then. [finish] finishes the reports, and [discard] deletes what this run created and nothing else.
+ * The files a stream writes (tassel-6#304, tassel-6#308). A stream claims each report's path as it is built ([open]),
+ * which refuses a second use of a path and touches no file; [create] then refuses a report path that is a directory and
+ * creates every report claimed, so a refused stream leaves every file as it was. A small report written whole during
+ * the run ([writeWhole]) is claimed, checked, and written then.
  *
- * Creating a file and writing one whole are [AssociationStage.Write] of [profile]. [delete] removes a file the run
- * created, and is [deleteFile] but in a test.
+ * Every report is written to a hidden temporary file beside its path ([TemporaryFile]), and [finish] moves each over
+ * its path only once every report has finished, so until then each report path holds what it held before the run, and
+ * [discard] after a failed or cancelled run deletes the run's temporary and spill files and nothing else. TASSEL 5
+ * writes its reports in place instead, which leaves a partial report at its path when a run stops, and has already
+ * replaced the report that was there before.
+ *
+ * Creating a file and writing one whole are [AssociationStage.Write] of [profile], and moving the reports into place
+ * [AssociationStage.Close]. [delete] removes a file the run created, and is [deleteFile] but in a test; [move] renames a
+ * finished report over its path, and is [SystemFileSystem]'s `atomicMove` but in a test.
  */
 internal class OpenedFiles(
     val profile: AssociationProfile? = null,
     private val delete: (Path) -> Unit = ::deleteFile,
+    private val move: (from: Path, to: Path) -> Unit = { from, to -> SystemFileSystem.atomicMove(from, to) },
 ) {
     private val reports = ArrayList<ReportFile>()
-    private val whole = ArrayList<Path>()
+    private val whole = ArrayList<TemporaryFile>()
     val paths = ArrayList<String>()
 
     private fun claim(name: String): Path {
@@ -468,22 +484,32 @@ internal class OpenedFiles(
         ReportFile(claim(name), header, profile, delete).also { reports += it }
 
     /**
-     * Creates every report claimed, in the order claimed, with its directory if that is missing, and writes each header
-     * known now. A file already at a report's path is replaced, as TASSEL 5 replaces it.
+     * Refuses the stream if a report claimed is a directory, which no report could replace, before it creates any file;
+     * then creates every report claimed, in the order claimed, with its directory if that is missing, and writes each
+     * header known now. A file already at a report's path stays there until [finish].
+     *
+     * @throws IOException if a report path is a directory.
      */
     fun create() = profile.stage(AssociationStage.Write) {
+        for (report in reports) refuseDirectory(report.path)
         for (report in reports) {
             createParent(report.path)
             report.create()
         }
     }
 
-    /** Claims [name] and writes a small report there whole, now. */
+    /**
+     * Claims [name] and writes a small report for it whole, now, to a temporary file that [finish] moves over [name].
+     *
+     * @throws IOException if [name] is a directory.
+     */
     fun writeWhole(name: String, write: (Appendable) -> Unit) = profile.stage(AssociationStage.Write) {
         val path = claim(name)
+        refuseDirectory(path)
         createParent(path)
-        val text = SinkText(profile.timed(SystemFileSystem.sink(path)).buffered())
-        whole += path
+        val file = TemporaryFile.beside(path, "")
+        val text = SinkText(profile.timed(SystemFileSystem.sink(file)).buffered())
+        whole += TemporaryFile(path, file)
         try {
             write(text)
         } finally {
@@ -495,23 +521,85 @@ internal class OpenedFiles(
 
     /**
      * Finishes every report, with the [header] it gives one opened without a header, and each spilled row line
-     * through what [rewrite] gives for the report, if anything.
+     * through what [rewrite] gives for the report, if anything. Only then does it move each report over its path, in
+     * the order of [paths], after refusing them all if one is now a directory. If a move fails, its error names the
+     * report path, and the reports moved before it stay in place: [discard] deletes only the temporary files left.
+     * On Windows, a move fails when another program has the report open.
+     *
+     * @throws IOException if a report path is a directory, or a report cannot be moved over its path.
      */
-    fun finish(header: (ReportFile) -> String?, rewrite: (ReportFile) -> ((String) -> String)? = { null }) =
+    fun finish(header: (ReportFile) -> String?, rewrite: (ReportFile) -> ((String) -> String)? = { null }) {
         reports.forEach { it.finish(header(it), rewrite(it)) }
+        profile.stage(AssociationStage.Close) {
+            for (path in paths) refuseDirectory(Path(path))
+            for (report in reports) report.moveIntoPlace(move)
+            for (file in whole) file.moveIntoPlace(move)
+        }
+    }
 
     /**
-     * Closes every report and deletes the files this run created: each report and spill file it created, and each file
-     * it wrote whole. A path the run claimed but could not create, such as a directory, is left as it was, and so is
-     * anything that is not a file by the time it is deleted. A file that was at a report's path before the run was
-     * replaced when the run created its own, so it is deleted too. When one delete fails, the rest are still made, and
-     * then the first failure is thrown with any others suppressed in it.
+     * Closes every report and deletes the files this run created and has not moved into place: each report's temporary
+     * and spill files, and the temporary file of each report written whole. A report path is never deleted, so each
+     * holds what it held before the run, or the run's report if [finish] moved it there before it failed. Anything
+     * that is not a file by the time it is deleted is left as it was. When one delete fails, the rest are still made,
+     * and then the first failure is thrown with any others suppressed in it.
      */
     fun discard() {
         val cleanup = Cleanup()
         for (report in reports) cleanup.attempt { report.discard() }
-        for (path in whole) cleanup.attempt { delete(path) }
+        for (file in whole) cleanup.attempt { file.discard(delete) }
         cleanup.rethrow()
+    }
+}
+
+/** Throws if [path] is a directory, which a report cannot be moved over (tassel-6#308). */
+private fun refuseDirectory(path: Path) {
+    if (SystemFileSystem.metadataOrNull(path)?.isDirectory == true) {
+        throw IOException("Cannot write a report to $path, which is a directory")
+    }
+}
+
+/**
+ * The hidden temporary [file] a report is written to, beside its [path] (tassel-6#308), until [moveIntoPlace] renames
+ * it over [path]. A rename within one directory is atomic, so [path] holds either what it held before or the whole
+ * report.
+ */
+private class TemporaryFile(val path: Path, val file: Path) {
+    private var moved = false
+
+    /**
+     * Renames [file] over [path] with [move], replacing a file there.
+     *
+     * @throws IOException naming [path] if the rename fails.
+     */
+    fun moveIntoPlace(move: (from: Path, to: Path) -> Unit) {
+        check(!moved) { "$path is already in place" }
+        try {
+            move(file, path)
+        } catch (e: IOException) {
+            throw IOException("Cannot move the finished report to $path: ${e.message}", e)
+        }
+        moved = true
+    }
+
+    /** Deletes [file] with [delete] unless [moveIntoPlace] has moved it. */
+    fun discard(delete: (Path) -> Unit) {
+        if (!moved) delete(file)
+    }
+
+    companion object {
+        /**
+         * A free name beside the report [path] for one of the run's hidden files: `.<name><infix>.part` after [path]'s
+         * name, or `.<name><infix>-2.part`, `-3`, and so on when something already has that name, so the file never
+         * replaces one the run did not create (tassel-6#304).
+         */
+        fun beside(path: Path, infix: String): Path {
+            val stem = ".${path.name}$infix"
+            return generateSequence(1) { it + 1 }
+                .map { copy -> if (copy == 1) "$stem.part" else "$stem-$copy.part" }
+                .map { name -> path.parent?.let { Path(it, name) } ?: Path(name) }
+                .first { !SystemFileSystem.exists(it) }
+        }
     }
 }
 
@@ -539,16 +627,18 @@ private class Cleanup {
 }
 
 /**
- * One streamed report, written in segments: segment 0 goes straight to [path] after the header, and any other segment,
- * or every segment when the header is only known at the end (`header = null`), to a spill file beside [path] that
- * [finish] appends in segment order and deletes. Rows of one segment arrive in order. Nothing is written until
- * [create] creates [path].
+ * One streamed report, written in segments to a hidden temporary file beside [path] (tassel-6#308): segment 0 goes
+ * straight to the temporary file after the header, and any other segment, or every segment when the header is only
+ * known at the end (`header = null`), to a spill file beside [path] that [finish] appends in segment order and deletes.
+ * Rows of one segment arrive in order. Nothing is written until [create] creates the temporary file, and [path] is
+ * untouched until [moveIntoPlace] renames the finished file over it.
  *
- * A spill file is named `.<name>.<segment>.part` after [path]'s name, or `.<name>.<segment>-2.part`, `-3`, and so on
- * when something already has that name, so a spill file never replaces a file the run did not create (tassel-6#304).
+ * The temporary file is named `.<name>.part` after [path]'s name and a spill file `.<name>.<segment>.part`, or
+ * `.<name>-2.part` and `.<name>.<segment>-2.part`, `-3`, and so on when something already has that name, so neither
+ * replaces a file the run did not create (tassel-6#304, [TemporaryFile.beside]).
  *
- * With a [profile] (tassel-6#276), writing to [path] and flushing it is [AssociationStage.Write], writing to a spill file
- * [AssociationStage.Spill], appending the spill files [AssociationStage.Replay], and the rest of [finish]
+ * With a [profile] (tassel-6#276), writing to the temporary file and flushing it is [AssociationStage.Write], writing to
+ * a spill file [AssociationStage.Spill], appending the spill files [AssociationStage.Replay], and the rest of [finish]
  * [AssociationStage.Close]; the operating system's writes are counted in the profile's `reportIo` and `spillIo`, and
  * the row lines written in its `rows`. [delete] removes the files it created when it is discarded.
  */
@@ -559,6 +649,7 @@ internal class ReportFile(
     private val delete: (Path) -> Unit = ::deleteFile,
 ) {
     private val deferred = header == null
+    private var temporary: TemporaryFile? = null
     private var created: SinkText? = null
     private val main: SinkText get() = checkNotNull(created) { "$path is not created" }
 
@@ -566,20 +657,14 @@ internal class ReportFile(
     private val spills = HashMap<Int, Path>()
     private var finished = false
 
-    /** Creates [path], replacing a file already there, and writes the header if it is known now. */
+    /** Creates the temporary file beside [path], and writes the header if it is known now. */
     fun create() {
         check(created == null) { "$path is already created" }
-        val text = SinkText(profile.timed(SystemFileSystem.sink(path)).buffered())
+        val file = TemporaryFile.beside(path, "")
+        val text = SinkText(profile.timed(SystemFileSystem.sink(file)).buffered())
+        temporary = TemporaryFile(path, file)
         created = text
         header?.let { text.append(it) }
-    }
-
-    private fun newSpill(segment: Int): Path {
-        val stem = ".${path.name}.$segment"
-        return generateSequence(1) { it + 1 }
-            .map { copy -> if (copy == 1) "$stem.part" else "$stem-$copy.part" }
-            .map { name -> path.parent?.let { Path(it, name) } ?: Path(name) }
-            .first { !SystemFileSystem.exists(it) }
     }
 
     /** Adds [text], whole rows, to the end of [segment]. */
@@ -593,7 +678,7 @@ internal class ReportFile(
         }
         profile.stage(AssociationStage.Spill) {
             val spill = spills[segment]
-            val file = spill ?: newSpill(segment)
+            val file = spill ?: TemporaryFile.beside(path, ".$segment")
             val sink = profile.timed(SystemFileSystem.sink(file, append = spill != null), spill = true).buffered()
             spills[segment] = file
             try {
@@ -610,8 +695,8 @@ internal class ReportFile(
 
     /**
      * Writes [header] if this report's was deferred, appends the spill files in segment order, each line through
-     * [rewrite] if there is one, and closes [path]. Only spilled rows are rewritten, so a report that rewrites its rows
-     * is opened without a header, which spills them all.
+     * [rewrite] if there is one, and closes the temporary file, which [moveIntoPlace] then moves over [path]. Only
+     * spilled rows are rewritten, so a report that rewrites its rows is opened without a header, which spills them all.
      */
     fun finish(header: String?, rewrite: ((String) -> String)? = null) = profile.stage(AssociationStage.Close) {
         check(!finished) { "$path is finished" }
@@ -637,21 +722,33 @@ internal class ReportFile(
                 }
             }
             SystemFileSystem.delete(file)
+            spills.remove(segment)
         }
         finished = true
         main.close()
     }
 
     /**
-     * Closes [path] and deletes the files this report created: its spill files, and [path] once [create] has created
-     * it. Every delete is made when one fails, and then the first failure is thrown.
+     * Renames the finished temporary file over [path] with [move] ([TemporaryFile.moveIntoPlace]).
+     *
+     * @throws IOException naming [path] if the rename fails.
+     */
+    fun moveIntoPlace(move: (from: Path, to: Path) -> Unit) {
+        check(finished) { "$path is not finished" }
+        checkNotNull(temporary) { "$path is not created" }.moveIntoPlace(move)
+    }
+
+    /**
+     * Closes the temporary file and deletes the files this report created: its spill files, and its temporary file
+     * unless [moveIntoPlace] has moved it over [path]. [path] itself is never deleted. Every delete is made when one
+     * fails, and then the first failure is thrown.
      */
     fun discard() {
         if (!finished) runCatching { created?.close() }
         finished = true
         val cleanup = Cleanup()
         for (file in spills.values) cleanup.attempt { delete(file) }
-        if (created != null) cleanup.attempt { delete(path) }
+        temporary?.let { cleanup.attempt { it.discard(delete) } }
         cleanup.rethrow()
     }
 }

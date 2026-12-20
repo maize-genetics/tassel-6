@@ -42,8 +42,9 @@ enum class AssociationStage(val label: String) {
     Format("format"),
 
     /**
-     * Handing row text to a report file: opening it and writing its header, UTF-8 encoding, buffering, the operating
-     * system's writes, the flush after each chunk, and small reports written whole (MLM's residuals).
+     * Handing row text to a report file, which is a temporary file beside the report until [Close] (tassel-6#308):
+     * opening it and writing its header, UTF-8 encoding, buffering, the operating system's writes, the flush after each
+     * chunk, and small reports written whole (MLM's residuals).
      */
     Write("write"),
 
@@ -53,7 +54,10 @@ enum class AssociationStage(val label: String) {
     /** Appending the spill files to their reports at the end, filling in adjusted p-values on the way. */
     Replay("replay"),
 
-    /** Finishing reports: deferred headers, the last flush and close, and deleting spill files. */
+    /**
+     * Finishing reports: deferred headers, the last flush and close, deleting spill files, and renaming each finished
+     * report over its path once every report of the stream has finished (tassel-6#308).
+     */
     Close("close"),
 
     /** A front end writing an in-memory result to files: formatting, encoding, and writing together. */

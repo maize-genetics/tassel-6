@@ -151,7 +151,8 @@ class AssociationProfileTest {
             AssociationStage.Close,
         )
         for (stage in stages) assertTrue(profile.calls(stage) > 0, "${stage.label} was never entered")
-        assertEquals(4, profile.calls(AssociationStage.Close))
+        // One for each of the four reports, and one for moving them over their paths (tassel-6#308).
+        assertEquals(5, profile.calls(AssociationStage.Close))
         assertTrue(profile.spillIo.bytes > 0)
     }
 
@@ -184,6 +185,7 @@ class AssociationProfileTest {
             fastAssociationTable(input, options, workers = 1, files = FastAssociationFiles(path(run, "fast")))
         }
         assertEquals(0, profile.calls(AssociationStage.Spill))
-        assertEquals(1, profile.calls(AssociationStage.Close))
+        // One for the report, and one for moving it over its path (tassel-6#308).
+        assertEquals(2, profile.calls(AssociationStage.Close))
     }
 }
