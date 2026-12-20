@@ -62,7 +62,7 @@ class AssociationReportMatrixTest {
         inputs = listOf(AnalysisInput("traits", taxa = 90, markers = 3, observations = 178), AnalysisInput("kinship")),
         model = "trait ~ 1 + marker[genotype]; traits=t1,t2",
         seed = 209,
-        // At or above 0.001, so every platform spells the threshold alike; see the handoff of tassel-6#277.
+        // At or above 0.001, so every platform spells the threshold alike (tassel-6#303).
         permutations = PermutationSummary(5, mapOf("t1" to mapOf(0.05 to 0.0123))),
         excludedObservations = mapOf("t2.missing" to 2),
         excludedMarkers = mapOf("ClassSize" to 1),

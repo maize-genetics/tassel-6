@@ -36,7 +36,7 @@ import kotlin.test.assertTrue
  * it stops, every report and spill file it made is gone and those files are as they were.
  *
  * Not pinned here: a run that stops deletes whatever was at the paths it claimed, so a file or empty directory that
- * already had one of its report names is gone too; see the handoff of tassel-6#277.
+ * already had one of its report names is gone too (tassel-6#304).
  */
 class AssociationReportCleanupTest {
     private val directory = Path(SystemTemporaryDirectory, "tassel-277-cleanup-${Random.nextLong().toULong()}")
