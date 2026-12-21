@@ -56,8 +56,12 @@ class StageProfileTest {
     fun streamedReportsAreTheSameWithAProfile() {
         simulated()
         val calls = bothWays("--save-to-file --site-file OUT/glm.txt --allele-file OUT/glm_effects.txt")
-        for (stage in listOf("other", "read", "align", "analysis", "format", "write", "replay", "close")) {
+        for (stage in listOf("other", "read", "align", "analysis")) {
             assertTrue(calls.getValue(stage) >= 1.0, "$stage: $calls")
+        }
+        // GLM writes its reports on a writer beside the scan by default (#280), whose stages are its own.
+        for (stage in listOf("format", "write", "replay", "close")) {
+            assertTrue(calls.getValue(stage) + calls.getOrDefault("writer_$stage", 0.0) >= 1.0, "$stage: $calls")
         }
         assertEquals(1.0, calls.getValue("output"))
     }
