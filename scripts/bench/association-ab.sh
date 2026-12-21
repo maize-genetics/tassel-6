@@ -13,8 +13,13 @@
 # directly; every run is one row of OUT/results.MODE.tsv with a hash of its report files, and each run's standard
 # output is kept under OUT/logs. scripts/bench/association-ab-report.py OUT summarizes them.
 #
+# --base-opts and --candidate-opts give each build root options of its own, before the subcommand, such as
+# "--report-writer sync" against "--report-writer overlapped", so one install can be both builds (tassel-6#280). With
+# --profile, every e2e run also writes a --stage-profile, kept as OUT/logs/e2e/METHOD/BUILD.ROUND.stages.tsv.
+#
 # Usage: scripts/bench/association-ab.sh --base INSTALL --candidate INSTALL --data DIR --out DIR
 #          [--mode e2e|writer] [--rounds N] [--methods fast,glm,glm-bh,mlm,mlm-bh] [--heap 16g] [--threads 10]
+#          [--base-opts "OPTIONS"] [--candidate-opts "OPTIONS"] [--profile]
 # INSTALL is a :tassel-cli:installDist directory. JAVA_HOME must name a JDK 25. Requires /usr/bin/time and shasum.
 set -euo pipefail
 
@@ -24,8 +29,12 @@ die() {
 }
 
 BASE="" CAND="" DATA="" OUT="" MODE=e2e ROUNDS=5 METHODS=fast,glm,glm-bh HEAP=16g THREADS=10
+BASE_OPTS="" CAND_OPTS="" PROFILE=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --profile) PROFILE=1; shift; continue ;;
+    --base-opts) BASE_OPTS="$2" ;;
+    --candidate-opts) CAND_OPTS="$2" ;;
     --base) BASE="$2" ;;
     --candidate) CAND="$2" ;;
     --data) DATA="$2" ;;
@@ -54,7 +63,9 @@ case "$(uname -s)" in Darwin) TIME=(/usr/bin/time -l) SIZE=(stat -f %z) ;; *) TI
 # Runs one build's METHOD in MODE and appends its row.
 run() {
   local build="$1" install="$2" method="$3" round="$4" first="$5"
-  local dir="$OUT/runs/$MODE/$method/$build" cmd
+  local dir="$OUT/runs/$MODE/$method/$build" cmd root=()
+  if [[ "$build" == base ]]; then read -r -a root <<<"$BASE_OPTS"; else read -r -a root <<<"$CAND_OPTS"; fi
+  ((PROFILE)) && [[ "$MODE" == e2e ]] && root+=(--stage-profile profile/stages.tsv)
   rm -rf "$dir"
   mkdir -p "$dir" "$OUT/logs/$MODE/$method"
   local replay=(dev association-report-bench --runs 3 --replay-dir replay -i "$G" -i "$P")
@@ -79,7 +90,7 @@ run() {
   esac
   local code=0
   (cd "$dir" && JAVA_OPTS="-Xms$HEAP -Xmx$HEAP -XX:ActiveProcessorCount=$THREADS" \
-    "${TIME[@]}" "$install/bin/tassel" --quiet "${cmd[@]}" >stdout 2>stderr) || code=$?
+    "${TIME[@]}" "$install/bin/tassel" --quiet ${root[@]+"${root[@]}"} "${cmd[@]}" >stdout 2>stderr) || code=$?
   local real rss bytes sha
   real=$(awk '/ real / { print $1 } /Elapsed \(wall clock\)/ { n = split($NF, t, ":"); s = 0;
     for (i = 1; i <= n; i++) s = s * 60 + t[i]; print s }' "$dir/stderr" | tail -1)
@@ -92,6 +103,7 @@ run() {
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$build" "$method" "$MODE" "$round" "$first" "$real" "$rss" \
     "$code" "$bytes" "$sha" >>"$RESULTS"
   cp "$dir/stdout" "$OUT/logs/$MODE/$method/$build.$round.stdout"
+  [[ -f "$dir/profile/stages.tsv" ]] && cp "$dir/profile/stages.tsv" "$OUT/logs/$MODE/$method/$build.$round.stages.tsv"
   rm -rf "$dir/replay"
   echo "$(date +%T) $MODE $method round $round $build ${real}s exit=$code"
 }
