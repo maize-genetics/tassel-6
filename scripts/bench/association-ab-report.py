@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Summarizes scripts/bench/association-ab.sh OUT as Markdown: baseline against candidate end to end and in the
 writer-only replay, with medians, min-max, an exact two-sided Mann-Whitney p, peak RSS, report agreement, and the
-replays' stages, allocation, and collections (tassel-6#278). Standard library only.
+replays' stages, allocation, and collections (tassel-6#278); and, where the replays report them, allocation per row,
+temporary (spill) bytes, files opened, and the most open at once (tassel-6#279). Standard library only.
 
-Usage: python3 -I scripts/bench/association-ab-report.py OUT
+With --writer-tsv FILE it also writes every measured replay as one row of FILE.
+
+Usage: python3 -I scripts/bench/association-ab-report.py OUT [--writer-tsv FILE]
 """
 import csv
 import glob
@@ -141,9 +144,59 @@ def writer():
               f" | {statistics.median(x['rows_per_s'] for x in b):,.0f} -> "
               f"{statistics.median(x['rows_per_s'] for x in c):,.0f} |")
     print()
+    files()
+
+
+def files():
+    """Allocation per row, temporary bytes, and files, where the replays report them (tassel-6#279)."""
+    keys = ["alloc_per_row", "spill_bytes", "opens", "peak_open"]
+    measured = [m for m in METHODS if replays("base", m) and all(k in replays("base", m)[0] for k in keys)
+                and replays("cand", m) and all(k in replays("cand", m)[0] for k in keys)]
+    if not measured:
+        return
+    print("Median per replay (base -> cand): bytes allocated per row written and per byte written, temporary (spill) "
+          "bytes, files opened, and the most open at once:\n")
+    print("| Report | Rows | Alloc per row | Alloc per byte | Spill bytes | Opens | Peak open |")
+    print("|---|---:|---:|---:|---:|---:|---:|")
+    for m in measured:
+        b = replays("base", m)
+        c = replays("cand", m)
+
+        def med(xs, k):
+            return statistics.median(x[k] for x in xs)
+
+        per_byte = [med(xs, "alloc_mib") * 2**20 / xs[0]["bytes"] for xs in (b, c)]
+        print(f"| {LABEL[m]} | {b[0]['rows']:,.0f} | {med(b, 'alloc_per_row'):,.0f} -> {med(c, 'alloc_per_row'):,.0f} | "
+              f"{per_byte[0]:.1f} -> {per_byte[1]:.1f} | {med(b, 'spill_bytes'):,.0f} -> {med(c, 'spill_bytes'):,.0f} | "
+              f"{med(b, 'opens'):,.0f} -> {med(c, 'opens'):,.0f} | {med(b, 'peak_open'):.0f} -> "
+              f"{med(c, 'peak_open'):.0f} |")
+    print()
+
+
+WRITER_COLUMNS = ["method", "build", "round", "pass", "wall", "rows", "bytes", "rows_per_s", "mib_per_s", "alloc_mib",
+                  "alloc_per_row", "gc_count", "gc_s", "heap_peak_mib", "spill_bytes", "opens", "peak_open", "format",
+                  "write", "spill", "replay", "close", "adjust", "collect", "report_io", "spill_io"]
+
+
+def writer_tsv(path):
+    """Every replay of every round, warm-ups included (pass `warmup`), one row each."""
+    with open(path, "w") as out:
+        out.write("\t".join(WRITER_COLUMNS) + "\n")
+        for m in METHODS:
+            for build in ("base", "cand"):
+                for log in sorted(glob.glob(f"{OUT}/logs/writer/{m}/{build}.*.stdout")):
+                    round_ = os.path.basename(log).split(".")[1]
+                    for line in open(log):
+                        if not line.startswith("pass="):
+                            continue
+                        fields = dict(kv.split("=", 1) for kv in line.split())
+                        row = {"method": m, "build": build, "round": round_, **fields}
+                        out.write("\t".join(row.get(c, "NA") for c in WRITER_COLUMNS) + "\n")
 
 
 if os.path.exists(f"{OUT}/results.e2e.tsv"):
     e2e()
 if glob.glob(f"{OUT}/logs/writer/*/*.stdout"):
     writer()
+    if "--writer-tsv" in sys.argv:
+        writer_tsv(sys.argv[sys.argv.index("--writer-tsv") + 1])

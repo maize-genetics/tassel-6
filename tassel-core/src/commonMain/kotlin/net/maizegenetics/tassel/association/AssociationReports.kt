@@ -83,35 +83,42 @@ internal fun glmStatisticsCells(
     form: NumberForm,
     permutations: Boolean,
     appendAddDom: Boolean,
-): List<String> {
+): List<String> = cellList { glmStatisticsRow(tests, layout, form, permutations, appendAddDom) }
+
+/** [glmStatisticsCells], cell by cell. */
+internal fun Cells.glmStatisticsRow(
+    tests: MarkerTests,
+    layout: GlmLayout,
+    form: NumberForm,
+    permutations: Boolean,
+    appendAddDom: Boolean,
+) {
     val genotype = layout == GlmLayout.Genotype
     val (main, additive, dominance) = tests
-    return buildList {
-        add(main.trait)
-        add(main.marker)
-        add(main.chromosome)
-        add(main.position.toString())
-        add(form.format(main.statistic))
-        add(form.format(main.p))
-        if (permutations) add(form.format(main.permutationP))
-        add(form.format(main.rSquared))
-        if (genotype) {
-            add(form.format(additive?.statistic ?: Double.NaN))
-            add(form.format(additive?.p ?: Double.NaN))
-            add(form.format(dominance?.statistic ?: Double.NaN))
-            add(form.format(dominance?.p ?: Double.NaN))
-        }
-        add(form.format(main.numeratorDf))
-        add(form.format(main.markerMeanSquare))
-        add(form.format(main.denominatorDf))
-        add(form.format(main.errorMeanSquare))
-        add(form.format(main.modelDf))
-        add(form.format(main.modelMeanSquare))
-        if (genotype) add(main.minorObs.toString())
-        if (genotype && appendAddDom) {
-            add(form.format(additive?.effect ?: Double.NaN))
-            add(form.format(dominance?.effect ?: Double.NaN))
-        }
+    text(main.trait)
+    text(main.marker)
+    text(main.chromosome)
+    integer(main.position)
+    number(main.statistic, form)
+    number(main.p, form)
+    if (permutations) number(main.permutationP, form)
+    number(main.rSquared, form)
+    if (genotype) {
+        number(additive?.statistic ?: Double.NaN, form)
+        number(additive?.p ?: Double.NaN, form)
+        number(dominance?.statistic ?: Double.NaN, form)
+        number(dominance?.p ?: Double.NaN, form)
+    }
+    number(main.numeratorDf, form)
+    number(main.markerMeanSquare, form)
+    number(main.denominatorDf, form)
+    number(main.errorMeanSquare, form)
+    number(main.modelDf, form)
+    number(main.modelMeanSquare, form)
+    if (genotype) integer(main.minorObs)
+    if (genotype && appendAddDom) {
+        number(additive?.effect ?: Double.NaN, form)
+        number(dominance?.effect ?: Double.NaN, form)
     }
 }
 
@@ -142,6 +149,39 @@ internal fun markerTests(records: Sequence<AssociationRecord>): Sequence<MarkerT
         }
     }
     group?.let { yield(it) }
+}
+
+/** [markerTests] of a list, by index: calls [action] with each (trait, marker)'s tests in order (tassel-6#279). */
+internal inline fun forEachMarkerTests(records: List<AssociationRecord>, action: (MarkerTests) -> Unit) {
+    var start = 0
+    while (start < records.size) {
+        val end = markerGroupEnd(records, start)
+        action(markerTestsAt(records, start, end))
+        start = end
+    }
+}
+
+/** Where the (trait, marker) group of [records] that starts at [start] ends: the next group's start. */
+internal fun markerGroupEnd(records: List<AssociationRecord>, start: Int): Int {
+    val main = records[start]
+    var end = start + 1
+    while (end < records.size && records[end].trait == main.trait && records[end].markerIndex == main.markerIndex) end++
+    return end
+}
+
+/** The [MarkerTests] of the group of [records] from [start] to [end], as [markerTests] groups them. */
+internal fun markerTestsAt(records: List<AssociationRecord>, start: Int, end: Int): MarkerTests {
+    var additive: AssociationRecord? = null
+    var dominance: AssociationRecord? = null
+    for (i in start + 1 until end) {
+        val record = records[i]
+        when (record.test) {
+            AssociationTestKind.Additive -> additive = record
+            AssociationTestKind.Dominance -> dominance = record
+            else -> {}
+        }
+    }
+    return MarkerTests(records[start], additive, dominance)
 }
 
 /**
@@ -187,16 +227,20 @@ internal fun glmEffectsHeader(layout: GlmLayout): List<String> = buildList {
 }
 
 /** One row of [writeGlmEffects]. */
-internal fun glmEffectCells(e: AssociationEffect, layout: GlmLayout, form: NumberForm): List<String> = buildList {
-    add(e.trait)
-    add(e.marker)
-    add(e.chromosome)
-    add(e.position.toString())
+internal fun glmEffectCells(e: AssociationEffect, layout: GlmLayout, form: NumberForm): List<String> =
+    cellList { glmEffectRow(e, layout, form) }
+
+/** [glmEffectCells], cell by cell. */
+internal fun Cells.glmEffectRow(e: AssociationEffect, layout: GlmLayout, form: NumberForm) {
+    text(e.trait)
+    text(e.marker)
+    text(e.chromosome)
+    integer(e.position)
     if (layout == GlmLayout.Genotype) {
-        add(e.observations.toString())
-        add(e.allele)
+        integer(e.observations)
+        text(e.allele)
     }
-    add(form.format(e.estimate))
+    number(e.estimate, form)
 }
 
 /** First line of a modern statistics report. */
@@ -257,44 +301,86 @@ internal fun modernHeader(
 }
 
 /** One row of [writeModernStatistics]. */
-internal fun modernCells(r: AssociationRecord): List<String> = listOf(
-    r.trait, r.markerIndex.toString(), r.marker, r.chromosome, r.position.toString(),
-    r.model.name.lowercase(), r.test.name.lowercase(), r.encoding.name, r.effectAllele,
-    r.comparisonAllele, count(r.observations), count(r.taxa), count(r.alleleCount),
-    number(r.alleleFrequency), count(r.minorAlleleCount), count(r.minorObs), number(r.effect),
-    number(r.standardError), number(r.ciLower), number(r.ciUpper), number(r.statistic),
-    number(r.numeratorDf), number(r.denominatorDf), number(r.p), number(r.log10P),
-    number(r.pAdjusted), number(r.log10PAdjusted), number(r.rSquared), number(r.markerMeanSquare),
-    number(r.errorMeanSquare), number(r.modelDf), number(r.modelMeanSquare), number(r.permutationP),
-    number(r.geneticVariance), number(r.residualVariance), number(r.heritability),
-    r.varianceEstimation.name.lowercase(), number(r.logLikelihood), r.flags, r.status.name.lowercase(),
-    r.skipReason?.name ?: "", clean(r.message),
-)
+internal fun modernCells(r: AssociationRecord): List<String> = cellList { modernRow(r) }
 
-/** Where `p_adjusted` is in a row of [writeModernStatistics]; `log10_p_adjusted` follows it. */
-private val P_ADJUSTED_COLUMN = MODERN_COLUMNS.indexOf("p_adjusted")
-
-/**
- * [line], a row of [writeModernStatistics] written before the run's correction was known, with its empty `p_adjusted`
- * and `log10_p_adjusted` cells set from [log10Adjusted] as [modernCells] writes them (tassel-6#207).
- */
-internal fun withAdjustedCells(line: String, log10Adjusted: Double): String {
-    var start = 0
-    repeat(P_ADJUSTED_COLUMN) { start = line.indexOf('\t', start) + 1 }
-    require(start > 0 && line.startsWith("\t\t", start)) { "Not a row with empty adjusted cells: $line" }
-    val cells = number(10.0.pow(log10Adjusted)) + "\t" + number(log10Adjusted)
-    return line.substring(0, start) + cells + line.substring(start + 1)
+/** [modernCells], cell by cell. */
+internal fun Cells.modernRow(r: AssociationRecord) {
+    text(r.trait)
+    integer(r.markerIndex)
+    text(r.marker)
+    text(r.chromosome)
+    integer(r.position)
+    text(MODEL_NAMES[r.model.ordinal])
+    text(TEST_NAMES[r.test.ordinal])
+    text(r.encoding.name)
+    text(r.effectAllele)
+    text(r.comparisonAllele)
+    count(r.observations)
+    count(r.taxa)
+    count(r.alleleCount)
+    modernNumber(r.alleleFrequency)
+    count(r.minorAlleleCount)
+    count(r.minorObs)
+    modernNumber(r.effect)
+    modernNumber(r.standardError)
+    modernNumber(r.ciLower)
+    modernNumber(r.ciUpper)
+    modernNumber(r.statistic)
+    modernNumber(r.numeratorDf)
+    modernNumber(r.denominatorDf)
+    modernNumber(r.p)
+    modernNumber(r.log10P)
+    modernAdjustedCells(r.log10PAdjusted)
+    modernNumber(r.rSquared)
+    modernNumber(r.markerMeanSquare)
+    modernNumber(r.errorMeanSquare)
+    modernNumber(r.modelDf)
+    modernNumber(r.modelMeanSquare)
+    modernNumber(r.permutationP)
+    modernNumber(r.geneticVariance)
+    modernNumber(r.residualVariance)
+    modernNumber(r.heritability)
+    text(VARIANCE_ESTIMATION_NAMES[r.varianceEstimation.ordinal])
+    modernNumber(r.logLikelihood)
+    text(r.flags)
+    text(STATUS_NAMES[r.status.ordinal])
+    text(r.skipReason?.name ?: "")
+    text(clean(r.message))
 }
 
+/** The `p_adjusted` and `log10_p_adjusted` cells of [modernRow] for an adjusted `log10 p` of [log10Adjusted]. */
+internal fun Cells.modernAdjustedCells(log10Adjusted: Double) {
+    modernNumber(10.0.pow(log10Adjusted))
+    modernNumber(log10Adjusted)
+}
+
+// The lowercase names the modern report spells its enums with, by ordinal, spelled once rather than once per row.
+private val MODEL_NAMES = AssociationModel.entries.map { it.name.lowercase() }
+private val TEST_NAMES = AssociationTestKind.entries.map { it.name.lowercase() }
+private val VARIANCE_ESTIMATION_NAMES = VarianceEstimation.entries.map { it.name.lowercase() }
+private val STATUS_NAMES = AssociationStatus.entries.map { it.name.lowercase() }
+
+/**
+ * Where `p_adjusted` is in a row of [writeModernStatistics]; `log10_p_adjusted` follows it. A streamed report writes
+ * both empty and fills them in at the end ([LateCells], tassel-6#207).
+ */
+internal val P_ADJUSTED_COLUMN = MODERN_COLUMNS.indexOf("p_adjusted")
+
 /** One row of [writeModernEffects]. */
-internal fun modernEffectCells(e: AssociationEffect): List<String> = listOf(
-    e.trait, e.markerIndex.toString(), e.marker, e.chromosome, e.position.toString(), e.allele,
-    count(e.observations), number(e.estimate), number(e.standardError),
-)
+internal fun modernEffectCells(e: AssociationEffect): List<String> = cellList { modernEffectRow(e) }
 
-private fun count(value: Int): String = if (value < 0) "" else value.toString()
-
-private fun number(value: Double): String = if (value.isNaN()) "" else doubleToString(value)
+/** [modernEffectCells], cell by cell. */
+internal fun Cells.modernEffectRow(e: AssociationEffect) {
+    text(e.trait)
+    integer(e.markerIndex)
+    text(e.marker)
+    text(e.chromosome)
+    integer(e.position)
+    text(e.allele)
+    count(e.observations)
+    modernNumber(e.estimate)
+    modernNumber(e.standardError)
+}
 
 private fun clean(text: String): String = text.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
 

@@ -14,15 +14,19 @@ internal const val FAST_ASSOCIATION_REPORT = "fast_association"
  * freedom (an integer: `1`, or `2` for an additive + dominance test, where TASSEL 5's `EqtlAssociationPlugin` writes `1`
  * whatever df its p uses; tassel-6#248), the partial R^2, and the p-value.
  */
-internal fun fastAssociationCells(record: AssociationRecord, form: NumberForm): List<String> = listOf(
-    record.trait,
-    record.marker,
-    record.chromosome,
-    record.position.toString(),
-    record.numeratorDf.toInt().toString(),
-    form.format(record.rSquared),
-    form.format(record.p),
-)
+internal fun fastAssociationCells(record: AssociationRecord, form: NumberForm): List<String> =
+    cellList { fastAssociationRow(record, form) }
+
+/** [fastAssociationCells], cell by cell. */
+internal fun Cells.fastAssociationRow(record: AssociationRecord, form: NumberForm) {
+    text(record.trait)
+    text(record.marker)
+    text(record.chromosome)
+    integer(record.position)
+    integer(record.numeratorDf.toInt())
+    number(record.rSquared, form)
+    number(record.p, form)
+}
 
 /**
  * Writes TASSEL 5's FastAssociation report: a header, then one row per reported (trait, marker) pair, with `\n` line
