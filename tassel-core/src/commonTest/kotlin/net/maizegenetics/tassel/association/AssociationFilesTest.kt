@@ -28,8 +28,14 @@ import kotlin.time.Duration.Companion.minutes
 /**
  * Reports streamed to files as the scan runs (tassel-6#209): byte for byte what the in-memory writers write from the
  * same run, on the tutorial, with a table that keeps none of their rows; and no files left behind by a failed run.
+ *
+ * Every case runs with the reports written on the scan's coroutine ([ReportWriting.synchronous]), and again in
+ * [OverlappedAssociationFilesTest] with a report writer beside the scan (tassel-6#280), which writes the same bytes.
  */
-class AssociationFilesTest {
+open class AssociationFilesTest {
+    /** How the runs here write their reports. */
+    internal open val writing: ReportWriting = ReportWriting.synchronous
+
     private companion object {
         /** Two tutorial scans of 3 traits per test; a hosted native runner needs time. */
         val HEAVY = 10.minutes
@@ -62,7 +68,7 @@ class AssociationFilesTest {
     )
 
     @Test
-    fun streamedGlmReportsAreTheInMemoryReports() = runTest(timeout = HEAVY) {
+    fun streamedGlmReportsAreTheInMemoryReports() = runTest(writing, timeout = HEAVY) {
         val data = tutorialData(tutorial)
         val source = GenotypeMarkerSource.of(data.data)
         // Small blocks, so every report is many chunks and the second and third traits go through spill files. BH puts
@@ -101,7 +107,7 @@ class AssociationFilesTest {
     }
 
     @Test
-    fun streamedGlmStatisticsHavePermPAndTheMaxPFilter() = runTest(timeout = HEAVY) {
+    fun streamedGlmStatisticsHavePermPAndTheMaxPFilter() = runTest(writing, timeout = HEAVY) {
         val data = tutorialData(chr9and10Maf)
         val source = GenotypeMarkerSource.of(data.data)
         val options = GlmOptions(maxP = 0.05, blockSize = 100)
@@ -127,7 +133,7 @@ class AssociationFilesTest {
     }
 
     @Test
-    fun streamedMlmReportsAreTheInMemoryReports() = runTest(timeout = HEAVY) {
+    fun streamedMlmReportsAreTheInMemoryReports() = runTest(writing, timeout = HEAVY) {
         val data = tutorialData(chr9and10Maf)
         val kinship = MixedModelInputs.tutorialKinship()
         val source = GenotypeMarkerSource.of(data.data)
@@ -176,7 +182,7 @@ class AssociationFilesTest {
     }
 
     @Test
-    fun aStreamedTableDoesNotGrowWithTheMarkers() = runTest {
+    fun aStreamedTableDoesNotGrowWithTheMarkers() = runTest(writing) {
         suspend fun bytes(markers: Int, name: String): Long {
             val data = AssociationData.of(randomGlmDesign(seed = 9, taxa = 60, markers = markers))
             val table = glmTable(
@@ -195,7 +201,7 @@ class AssociationFilesTest {
     }
 
     @Test
-    fun aFailedRunLeavesNoFiles() = runTest {
+    fun aFailedRunLeavesNoFiles() = runTest(writing) {
         val data = AssociationData.of(randomGlmDesign(seed = 9, taxa = 40, markers = 200))
         val failing = object : MarkerSource by GenotypeMarkerSource.of(data.data) {
             override fun scan(
@@ -226,7 +232,7 @@ class AssociationFilesTest {
     }
 
     @Test
-    fun twoReportsCannotShareAFile() = runTest {
+    fun twoReportsCannotShareAFile() = runTest(writing) {
         val data = AssociationData.of(randomGlmDesign(seed = 9, taxa = 40, markers = 20))
         val message = assertFailsWith<IllegalArgumentException> {
             glmTable(
@@ -256,7 +262,7 @@ class AssociationFilesTest {
     }
 
     @Test
-    fun theOperationsCheckTheirFileParameters() = runTest {
+    fun theOperationsCheckTheirFileParameters() = runTest(writing) {
         // Every test target has a file system: JVM, Native, and Node. A web browser does not.
         assertTrue(systemFileSystemAvailable())
         assertContains(streamingNeedsFiles("glm: saveToFile"), "a web browser has no file system")
@@ -274,4 +280,9 @@ class AssociationFilesTest {
         assertEquals(listOf("glm_genotypes", "association_effects"), table.reportParts().map { it.name })
         assertFalse(table.warnings.any { "saveToFile" in it })
     }
+}
+
+/** [AssociationFilesTest] with a report writer beside each scan (tassel-6#280). */
+class OverlappedAssociationFilesTest : AssociationFilesTest() {
+    override val writing: ReportWriting = overlappedWriting
 }

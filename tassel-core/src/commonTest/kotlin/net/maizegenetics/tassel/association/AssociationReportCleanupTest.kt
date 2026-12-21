@@ -1,6 +1,7 @@
 package net.maizegenetics.tassel.association
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -42,8 +43,16 @@ import kotlin.test.assertTrue
  * Most tests add earlier reports at the run's own report paths. A run writes each report to a temporary file and moves
  * it over its path only once every report has finished, so while it runs, and after it stops, each report path holds
  * what it held before. A run never deletes a directory.
+ *
+ * Every case runs with the reports written on the scan's coroutine ([ReportWriting.synchronous]), and again in
+ * [OverlappedAssociationReportCleanupTest] with a report writer beside the scan (tassel-6#280).
  */
-class AssociationReportCleanupTest {
+open class AssociationReportCleanupTest {
+    /** The dispatcher of a report writer beside each run here, or null when each writes on the scan's coroutine. */
+    internal open val writer: WatchedDispatcher? = null
+
+    private val writing: ReportWriting get() = writer?.let { ReportWriting.overlapped(it) } ?: ReportWriting.synchronous
+
     private val directory = Path(SystemTemporaryDirectory, "tassel-277-cleanup-${Random.nextLong().toULong()}")
 
     /**
@@ -134,10 +143,12 @@ class AssociationReportCleanupTest {
         assertEquals(unrelated + ("$unrelatedDirectory/" to "") + also, tree())
     }
 
-    /** The run's temporary and spill files now in the directory: the hidden `.part` files it made. */
-    private fun partFiles(): List<String> = names().filter {
-        it.startsWith(".") && it.endsWith(".part") && it !in unrelated && it != unrelatedDirectory
-    }
+    /** Whether [name] is one of the run's temporary and spill files: a hidden `.part` file it made. */
+    private fun isRunPart(name: String): Boolean =
+        name.startsWith(".") && name.endsWith(".part") && name !in unrelated && name != unrelatedDirectory
+
+    /** The run's temporary and spill files now in the directory. */
+    private fun partFiles(): List<String> = names().filter(::isRunPart)
 
     /** The run's spill files now in the directory: `.<report>.<segment>.part`, or `-2`, `-3`, and so on. */
     private fun spills(): List<String> = partFiles().filter { SPILL.matches(it) }
@@ -150,8 +161,16 @@ class AssociationReportCleanupTest {
      * and the [earlier] reports at its own paths.
      */
     private fun assertReportPathsAsTheyWere(earlier: Map<String, String>) {
-        val parts = partFiles().toSet()
-        assertEquals(unrelated + ("$unrelatedDirectory/" to "") + earlier, tree().filterKeys { it !in parts })
+        // One listing: a report writer beside the scan may be writing the run's files meanwhile (tassel-6#280).
+        assertEquals(unrelated + ("$unrelatedDirectory/" to "") + earlier, tree().filterKeys { !isRunPart(it) })
+    }
+
+    /**
+     * Waits until the report writer beside the run, if any, has written every chunk it was given, as the scan's
+     * coroutine has on the synchronous path whenever it runs (tassel-6#280).
+     */
+    private suspend fun writerCaughtUp() {
+        writer?.idle()
     }
 
     /**
@@ -168,6 +187,7 @@ class AssociationReportCleanupTest {
         val job = launch {
             run(
                 ProgressReporter { progress ->
+                    if (progress.completed > 0) writerCaughtUp()
                     if (progress.completed > 0 && written()) {
                         ready.complete(Unit)
                         awaitCancellation()
@@ -184,7 +204,7 @@ class AssociationReportCleanupTest {
     }
 
     @Test
-    fun aCancelledGlmRunLeavesOnlyUnrelatedFiles() = runTest {
+    fun aCancelledGlmRunLeavesOnlyUnrelatedFiles() = runTest(writing) {
         writeAll(earlierGlm)
         val data = AssociationData.of(randomGlmDesign(seed = 9, taxa = 40, markers = 200))
         // The statistics go to .sites.txt-2.part, because an unrelated file has the first name.
@@ -201,7 +221,7 @@ class AssociationReportCleanupTest {
     }
 
     @Test
-    fun aCancelledMlmRunLeavesOnlyUnrelatedFiles() = runTest {
+    fun aCancelledMlmRunLeavesOnlyUnrelatedFiles() = runTest(writing) {
         writeAll(earlierMlm)
         val (data, kinship) = randomMlmDesign(seed = 277, taxa = 60, markers = 120)
         // The first trait's residuals go to .run.residuals_y1.txt-2.part, because an unrelated file has the first name.
@@ -220,7 +240,7 @@ class AssociationReportCleanupTest {
     }
 
     @Test
-    fun aCancelledFastAssociationRunLeavesOnlyUnrelatedFiles() = runTest {
+    fun aCancelledFastAssociationRunLeavesOnlyUnrelatedFiles() = runTest(writing) {
         val earlier = mapOf("scan.txt" to "an earlier scan.txt\n")
         writeAll(earlier)
         fun buffer(name: String) = Buffer().also { it.writeString(TestData.readText(name)) }
@@ -242,7 +262,7 @@ class AssociationReportCleanupTest {
     }
 
     @Test
-    fun aFailureWhileFinishingGlmReportsLeavesOnlyUnrelatedFiles() = runTest {
+    fun aFailureWhileFinishingGlmReportsLeavesOnlyUnrelatedFiles() = runTest(writing) {
         writeAll(earlierGlm)
         val data = AssociationData.of(randomGlmDesign(seed = 9, taxa = 40, markers = 200))
         val stream = GlmReportStream.open(
@@ -254,7 +274,14 @@ class AssociationReportCleanupTest {
             provenance = provenance,
             correction = PValueCorrection.bh,
         )
-        val collector = AssociationCollector(1.0, MaxPRule.Glm, data.traits, stream, PValueCorrection.bh)
+        val collector = AssociationCollector(
+            1.0,
+            MaxPRule.Glm,
+            data.traits,
+            stream,
+            PValueCorrection.bh,
+            writer = reportWriter(StreamingAnalysis.Glm),
+        )
         // The statistics finish before the effects, so they are complete and closed, but not yet moved over their
         // paths, when the effects' last spill file, which has gone missing, fails. Three files have other names,
         // because the unrelated ones have theirs.
@@ -262,6 +289,7 @@ class AssociationReportCleanupTest {
             collector.collect(
                 scan = {
                     glm(data, GenotypeMarkerSource.of(data.data), GlmOptions(blockSize = 20), collector)
+                    writerCaughtUp()
                     assertEquals(
                         listOf(".alleles.tsv.part", ".alleles.txt.part", ".sites.tsv.part", ".sites.txt-2.part"),
                         temporaries(),
@@ -286,17 +314,19 @@ class AssociationReportCleanupTest {
     }
 
     @Test
-    fun aFailureWhileFinishingMlmReportsLeavesOnlyUnrelatedFiles() = runTest {
+    fun aFailureWhileFinishingMlmReportsLeavesOnlyUnrelatedFiles() = runTest(writing) {
         writeAll(earlierMlm)
         val (data, kinship) = randomMlmDesign(seed = 277, taxa = 60, markers = 120)
         val options = MlmOptions(compression = MlmCompression.Custom(2.0), blockSize = 40)
         val stream = MlmReportStream.open(MlmFiles(path("run"), AssociationReport.both), compression = true)
-        val collector = AssociationCollector(1.0, MaxPRule.Mlm, data.traits, stream)
+        val collector =
+            AssociationCollector(1.0, MaxPRule.Mlm, data.traits, stream, writer = reportWriter(StreamingAnalysis.Mlm))
         // Every report but the modern effects, which finish last, is complete and closed when their spill file fails.
         assertFailsWith<IOException> {
             collector.collect(
                 scan = {
                     mlm(data, kinship, GenotypeMarkerSource.of(data.data), options, collector)
+                    writerCaughtUp()
                     assertEquals(listOf(".run.association.tsv.0.part", ".run.association_effects.tsv.0.part"), spills())
                     assertEquals(3, temporaries().count { it.startsWith(".run.residuals_") })
                     assertReportPathsAsTheyWere(earlierMlm)
@@ -309,7 +339,7 @@ class AssociationReportCleanupTest {
     }
 
     @Test
-    fun aFailedMlmScanLeavesOnlyUnrelatedFiles() = runTest {
+    fun aFailedMlmScanLeavesOnlyUnrelatedFiles() = runTest(writing) {
         writeAll(earlierMlm)
         val (data, kinship) = randomMlmDesign(seed = 277, taxa = 60, markers = 120)
         val genotypes = GenotypeMarkerSource.of(data.data)
@@ -347,7 +377,7 @@ class AssociationReportCleanupTest {
     }
 
     @Test
-    fun aRunMovesItsReportsOverEarlierOnesOnlyOnceItHasFinished() = runTest {
+    fun aRunMovesItsReportsOverEarlierOnesOnlyOnceItHasFinished() = runTest(writing) {
         val (data, kinship) = randomMlmDesign(seed = 277, taxa = 60, markers = 120)
         val compression = MlmCompression.Custom(2.0)
         val options = MlmOptions(compression = compression, blockSize = 40, correction = PValueCorrection.bh)
@@ -385,7 +415,7 @@ class AssociationReportCleanupTest {
     }
 
     @Test
-    fun aRunRefusedForADuplicatePathLeavesEveryFileAsItWas() = runTest {
+    fun aRunRefusedForADuplicatePathLeavesEveryFileAsItWas() = runTest(writing) {
         val data = AssociationData.of(randomGlmDesign(seed = 9, taxa = 40, markers = 20))
         // Earlier reports at every path either run claims.
         val earlier = mapOf(
@@ -435,7 +465,7 @@ class AssociationReportCleanupTest {
     private fun aDirectoryAt(name: String) = "Cannot write a report to ${path(name)}, which is a directory"
 
     @Test
-    fun aFailedRunLeavesADirectoryAtOneOfItsPaths() = runTest {
+    fun aFailedRunLeavesADirectoryAtOneOfItsPaths() = runTest(writing) {
         writeAll(earlierMlm)
         val (data, kinship) = randomMlmDesign(seed = 277, taxa = 60, markers = 120)
         // The second trait's residuals cannot be moved over a directory, so the run fails as that trait's null model
@@ -461,7 +491,7 @@ class AssociationReportCleanupTest {
     }
 
     @Test
-    fun aDirectoryAtAReportPathIsRefusedBeforeTheScan() = runTest {
+    fun aDirectoryAtAReportPathIsRefusedBeforeTheScan() = runTest(writing) {
         writeAll(earlierMlm)
         val (data, kinship) = randomMlmDesign(seed = 277, taxa = 60, markers = 120)
         val genotypes = GenotypeMarkerSource.of(data.data)
@@ -534,7 +564,7 @@ class AssociationReportCleanupTest {
     }
 
     @Test
-    fun aRunBesideFilesNamedLikeItsOwnHiddenFilesWritesTheSameReports() = runTest {
+    fun aRunBesideFilesNamedLikeItsOwnHiddenFilesWritesTheSameReports() = runTest(writing) {
         val data = AssociationData.of(randomGlmDesign(seed = 9, taxa = 40, markers = 200))
         val source = GenotypeMarkerSource.of(data.data)
         val options = GlmOptions(blockSize = 20, correction = PValueCorrection.bh)
@@ -582,4 +612,12 @@ class AssociationReportCleanupTest {
         /** A spill file's name: `.<report>.<segment>.part`, or `-2`, `-3`, and so on before `.part`. */
         val SPILL = Regex("""\..+\.\d+(-\d+)?\.part""")
     }
+}
+
+/**
+ * [AssociationReportCleanupTest] with a report writer beside each scan (tassel-6#280): the platform's where it has one,
+ * the JVM's I/O pool, and `Dispatchers.Default` on the others, so wasmJs and Native take the overlapped path as well.
+ */
+class OverlappedAssociationReportCleanupTest : AssociationReportCleanupTest() {
+    override val writer = WatchedDispatcher(reportWriterDispatcher() ?: Dispatchers.Default)
 }

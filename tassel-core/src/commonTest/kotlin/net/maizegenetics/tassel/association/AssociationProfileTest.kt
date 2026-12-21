@@ -127,7 +127,7 @@ class AssociationProfileTest {
     }
 
     @Test
-    fun streamedGlmReportsAreTheSameWithAProfile() = runTest {
+    fun streamedGlmReportsAreTheSameWithAProfile() = runTest(ReportWriting.synchronous) {
         val profile = profiled { run ->
             val data = AssociationData.of(randomGlmDesign(seed = 276, taxa = 60, markers = 300))
             // Small blocks, so the second and third traits' legacy rows spill, and BH fills in the modern statistics.
@@ -157,7 +157,45 @@ class AssociationProfileTest {
     }
 
     @Test
-    fun streamedMlmReportsAreTheSameWithAProfile() = runTest {
+    fun aReportWriterBesideTheRunKeepsItsStagesApart() = runTest(overlappedWriting) {
+        val profile = profiled { run ->
+            val data = AssociationData.of(randomGlmDesign(seed = 276, taxa = 60, markers = 300))
+            glmTable(
+                data,
+                GenotypeMarkerSource.of(data.data),
+                GlmOptions(blockSize = 50, correction = PValueCorrection.bh),
+                mapOf("report" to "both"),
+                files = GlmFiles(path(run, "s"), path(run, "a"), AssociationReport.both),
+            )
+        }
+        // The writer formats, writes, spills, replays and closes the reports, and the run waits for it (tassel-6#280).
+        val writers = listOf(
+            AssociationStage.Format,
+            AssociationStage.Write,
+            AssociationStage.Spill,
+            AssociationStage.Replay,
+            AssociationStage.Close,
+        )
+        for (stage in writers) {
+            assertEquals(0, profile.calls(stage), "the run entered ${stage.label}")
+            assertTrue(profile.writerCalls(stage) > 0, "the writer never entered ${stage.label}")
+        }
+        assertEquals(5, profile.writerCalls(AssociationStage.Close))
+        assertTrue(profile.calls(AssociationStage.Wait) > 0)
+        for (stage in listOf(AssociationStage.Collect, AssociationStage.Table)) {
+            assertTrue(profile.calls(stage) > 0, "${stage.label} was never entered")
+            assertEquals(0, profile.writerCalls(stage), "the writer entered ${stage.label}")
+        }
+        // The run computes the adjustments, and the writer indexes the modern rows they go into.
+        assertTrue(profile.calls(AssociationStage.Adjust) > 0)
+        assertTrue(profile.writerCalls(AssociationStage.Adjust) > 0)
+        val tsv = StringBuilder().also { profile.writeTsv(it) }.lines()
+        val writerLines = tsv.filter { "\twriter\t" in it }.map { it.substringBefore('\t') }
+        assertEquals((listOf(AssociationStage.Adjust) + writers).map { "writer_${it.label}" }, writerLines)
+    }
+
+    @Test
+    fun streamedMlmReportsAreTheSameWithAProfile() = runTest(ReportWriting.synchronous) {
         val (data, kinship) = randomMlmDesign(seed = 276, taxa = 60, markers = 120)
         val profile = profiled({ !Path(it).name.contains(".residuals_") }) { run ->
             mlmTable(
@@ -175,7 +213,7 @@ class AssociationProfileTest {
     }
 
     @Test
-    fun theStreamedFastAssociationReportIsTheSameWithAProfile() = runTest {
+    fun theStreamedFastAssociationReportIsTheSameWithAProfile() = runTest(ReportWriting.synchronous) {
         fun buffer(text: String) = Buffer().also { it.write(text.encodeToByteArray()) }
         val genotypes = HapMap.read(buffer(TestData.readText("association/glm_synthetic.hmp.txt")))
         val traits = PhenotypeFiles.read(buffer(TestData.readText("association/fast_synthetic_traits.txt"))).table
