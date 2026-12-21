@@ -190,8 +190,9 @@ internal suspend fun glmTable(
     val dosage = options.marker.encoding == MarkerEncoding.dosage
     val layout = if (dosage) GlmLayout.ReferenceProbability else GlmLayout.Genotype
     val profile = currentCoroutineContext()[AssociationProfile]
+    val writer = files?.let { reportWriter(StreamingAnalysis.Glm) }
     val stream = files?.let { given ->
-        profile.openReports { rename, reportProfile ->
+        profile.openReports(writer) { rename, reportProfile ->
             GlmReportStream.open(
                 data.traits,
                 GlmFiles(given.siteFile?.let(rename), given.alleleFile?.let(rename), given.report),
@@ -204,8 +205,15 @@ internal suspend fun glmTable(
             )
         }
     }
-    val collector =
-        AssociationCollector(options.maxP, MaxPRule.Glm, data.traits, stream, options.correction, profile = profile)
+    val collector = AssociationCollector(
+        options.maxP,
+        MaxPRule.Glm,
+        data.traits,
+        stream,
+        options.correction,
+        profile = profile,
+        writer = writer,
+    )
     val sink = if (nullDistribution == null) collector else PermutationPSink(nullDistribution, collector)
     return collector.collect(
         scan = {

@@ -374,8 +374,9 @@ internal class MlmReportStream private constructor(
  * `fast-association`'s report streamed to [FastAssociationFiles], as [writeFastAssociation] writes it and in full
  * precision, as TASSEL 5's `writeToFile` writes it ([NumberForm.Full]). A chunk's rows go straight to the file, in the
  * order the scan reports them, and the file is flushed after each chunk, so the scan holds no more than one chunk's
- * records ([FastAssociationOptions.chunkRecords]) and the stream no more than its buffer of row text ([ReportBuffers]),
- * however many pairs are reported. TASSEL 5 queues every row in an unbounded queue for its writer thread instead.
+ * records ([FastAssociationOptions.chunkRecords]), or two with a report writer beside it ([ReportWriter], tassel-6#280),
+ * and the stream no more than its buffer of row text ([ReportBuffers]), however many pairs are reported. TASSEL 5
+ * queues every row in an unbounded queue for its writer thread instead.
  */
 internal class FastAssociationReportStream private constructor(
     files: FastAssociationFiles,

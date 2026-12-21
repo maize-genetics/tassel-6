@@ -1,5 +1,6 @@
 package net.maizegenetics.tassel.association
 
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import net.maizegenetics.tassel.stats.PValueCorrection
@@ -175,6 +176,11 @@ private class TeeSink(private val first: AssociationSink, private val second: As
  *
  * With a [profile] (tassel-6#276), the pipeline's time goes to its stages: [AssociationStage.Collect] for the ordering,
  * counting, and filter, and the stages of the multiple testing, the table, and the stream within it.
+ *
+ * With a [writer] (tassel-6#280), the filtered chunks go to the [stream] through it, and the stream writes them on the
+ * writer's coroutine while the scan goes on. The writer runs only inside [collect], which [finish] must end; [finish]
+ * waits for it to write every chunk before the stream writes what waits for the end. Without one, the stream writes
+ * each chunk before [accept] returns.
  */
 internal class AssociationCollector(
     maxP: Double = 1.0,
@@ -184,14 +190,16 @@ internal class AssociationCollector(
     correction: PValueCorrection = PValueCorrection.none,
     genomicInflation: Boolean = true,
     private val profile: AssociationProfile? = null,
+    writer: ReportWriter? = null,
 ) : AssociationSink {
+    private val writer = writer?.takeIf { stream != null }
     private val table = TableSink(
         AssociationTableBuilder().also { it.reserveTraits(traits) },
         keepRecords = stream?.streamsRecords != true,
         keepEffects = stream?.streamsEffects != true,
         profile = profile,
     )
-    private val filtered = MaxPSink(maxP, rule, if (stream == null) table else TeeSink(table, stream))
+    private val filtered = MaxPSink(maxP, rule, if (stream == null) table else TeeSink(table, writer ?: stream))
     private val testing = if (genomicInflation) MultipleTestingSink(correction, filtered, profile) else null
     private val counting = CountingSink(testing ?: filtered)
     private val ordered = OrderedAssociationSink(counting)
@@ -204,28 +212,58 @@ internal class AssociationCollector(
         mixedModels: List<MixedModelSummary> = emptyList(),
     ): AssociationTable {
         profile.stage(AssociationStage.Collect) { ordered.finish() }
+        // The writer writes its last chunks while the adjustments are computed; the stream's end needs both.
+        writer?.close()
         val multipleTesting = profile.stage(AssociationStage.Adjust) { testing?.finish(traits) }
-        stream?.finish(provenance, multipleTesting)
+        if (writer != null) {
+            writer.finish { stream!!.finish(provenance, multipleTesting) }
+        } else {
+            stream?.finish(provenance, multipleTesting)
+        }
         val summary = counting.summary.copy(inflation = multipleTesting?.inflation.orEmpty())
         return profile.stage(AssociationStage.Table) {
             table.builder.build(provenance, summary, mixedModels, stream?.files.orEmpty(), multipleTesting)
         }
     }
 
-    /** Deletes what the stream wrote, after a failed or cancelled run. */
+    /** Deletes what the stream wrote, after a failed or cancelled run, once the writer, if any, has stopped. */
     fun discard() {
         stream?.discard()
     }
+
+    /**
+     * Runs [block] with the writer, if any, writing beside it, in a scope that ends only once the writer has stopped
+     * (tassel-6#280): if [block] fails, the writer is cancelled and the scope waits for it, and if the writer fails,
+     * [block] is cancelled and the scope throws the writer's error. A [block] that ends without [finish] lets the writer
+     * write what it was given and stop.
+     */
+    internal suspend fun <T> writing(block: suspend () -> T): T {
+        val writer = writer ?: return block()
+        return coroutineScope {
+            writer.start(this, stream!!)
+            try {
+                block()
+            } finally {
+                writer.close()
+            }
+        }
+    }
 }
 
-/** Runs [scan] into [collector] and returns what [finish] makes of it; [AssociationCollector.discard] if either fails. */
+/**
+ * Runs [scan] into [collector] and returns what [finish] makes of it, with the collector's report writer, if any,
+ * beside them ([AssociationCollector.writing]); [AssociationCollector.discard] if either fails, once the writer has
+ * stopped.
+ */
 internal suspend fun AssociationCollector.collect(
     scan: suspend () -> Unit,
     finish: suspend AssociationCollector.() -> AssociationTable,
 ): AssociationTable {
     try {
-        scan()
-        return finish()
+        return writing {
+            scan()
+            finish()
+        }
     } catch (e: Throwable) {
         rethrowAfterDiscard(e) { discard() }
     }
