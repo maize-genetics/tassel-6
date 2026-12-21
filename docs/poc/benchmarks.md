@@ -1432,6 +1432,218 @@ bytes, opens, and the most open at once), and [`bench-279/writer-runs.tsv`](benc
   timed at that size.
 
 
+## Overlapped report writing (#280)
+
+Up to #279, the scan's own coroutine wrote every chunk's reports between site blocks. It formatted
+the rows, spilled them, and, for modern reports with BH, replayed them at the end. No block was
+scanned meanwhile. On the JVM, a report writer can now run beside the scan instead.
+
+- **Hand-off.** `ReportWriter` (`commonMain`) takes each chunk after the `maxP` filter, in the
+  order the ordered sink releases them, through a rendezvous `Channel`. One coroutine on a
+  dispatcher of its own writes them in turn to the run's `ReportStream`. On the JVM that
+  dispatcher is `Dispatchers.IO.limitedParallelism(1)`, a thread apart from the workers on
+  `Dispatchers.Default`. The scan suspends in the hand-off until the writer has taken the chunk,
+  so a slow writer holds the scan back and never queues chunks.
+- **Finish.** After the scan, the collector closes the channel and runs its own adjustments while
+  the writer drains. The stream's `finish` then runs on the writer's dispatcher: BH's replay, the
+  summaries, and moving the reports into place.
+- **Failure.** The scan and the writer share one `coroutineScope`. If the scan fails or is
+  cancelled, even while it waits to hand over a chunk, the writer is cancelled. If the writer
+  fails, the scan is cancelled at its next suspension and the run fails with the writer's error.
+  The scope ends only once both have stopped, and only then does the run discard the stream. So
+  nothing is written after the discard and no job outlives the run. The sink contract
+  (`AssociationSink`, `ReportStream`) is unchanged.
+- **Choosing.** A `ReportWriting` coroutine context element picks the path for a run:
+  `ReportWriting.synchronous` or `ReportWriting.overlapped(dispatcher)`. The CLI's root option
+  `--report-writer sync|overlapped` sets it. Without one, GLM and MLM overlap on the JVM and
+  FastAssociation does not (see Decision below). wasmJs and Native have no writer dispatcher and
+  always write synchronously.
+- **Profile.** `--stage-profile` adds `wait`, the time the run spends waiting for its writer to
+  take a chunk or to finish. It also adds a `writer_<stage>` line, of kind `writer`, for each of
+  the writer's own stages. Those overlap the run's stages and are not part of its total.
+
+### Memory bound
+
+At most two chunks past the `maxP` filter are in flight: the one being written and the one being
+handed over. The scan builds no other while it waits. The synchronous path holds one.
+
+- **FastAssociation.** A chunk stays within `max(chunkRecords, workers x traits)` records
+  (`chunkRecords` 65,536 by default, unchanged), so at most twice that is in flight.
+- **GLM and MLM.** Two site blocks' records and effects (4,096 markers a block by default).
+- **Size per record.** An `AssociationRecord` holds 24 doubles, 10 integers and about 17
+  references, about 300 bytes of its own on the JVM, and shares its strings. On `medium`, two
+  FastAssociation chunks are about 38 MiB, and two GLM blocks of 3 traits about 7 MiB plus their
+  effects.
+- **What doesn't change.** The writers' buffers (#279) are the same on both paths, and what BH and
+  lambda GC keep is apart from both.
+
+`ReportWriterMemoryTest` streams 155 MiB of GLM reports with BH both ways in a child JVM with a
+48 MB heap. Both paths run in 18 MB and run out of memory in 16 MB. End to end below, the
+overlapped path's median peak RSS is at most 12 MiB above the synchronous path's (FastAssociation),
+and for GLM modern + BH up to 1 GiB below it.
+
+### Same bytes and the failure matrix
+
+- **Every report of every run.** Every report file has one hash across both paths and every round
+  below, profiled runs included.
+- **The #277 matrix, on both paths.** `AssociationFilesTest` and `AssociationReportCleanupTest`
+  run as before with `ReportWriting.synchronous`, and again as `OverlappedAssociationFilesTest`
+  and `OverlappedAssociationReportCleanupTest` with a writer, on every target. On wasmJs and
+  Native the tests' writer runs on `Dispatchers.Default`, since neither has a writer dispatcher.
+- **`ReportWriterTest`, in virtual time.** It covers:
+  - a writer slower than the scan, which loses, duplicates and reorders no row;
+  - at most two chunks in flight, with the scan going on while the writer writes;
+  - cancellation while the run waits for its writer, and before the writer has started;
+  - a writer that fails, and a scan that fails while the writer writes;
+  - `finish` failing on both paths;
+  - the profile's `wait` and `writer_*` stages.
+- **`ReportWriterStressTest` (JVM).** It runs 150 trials on real threads, with a writer that
+  sleeps. Each trial finishes, fails in the writer, the scan or `finish`, or is cancelled at a
+  random point, under a 30-second deadline. The test records any concurrent write, write after
+  the discard, out-of-order chunk, or finish or discard while the writer is busy. It also checks
+  that no child job is left. None was found.
+- **`ReportWriterCliTest`.** It writes GLM, MLM and FastAssociation reports with no flag, with
+  `--report-writer sync` and with `--report-writer overlapped`, and gets the same bytes. It also
+  checks that a run refused for a report path leaves the directory as it was either way.
+
+### Machine and protocol
+
+The machine is an Apple M2 Max (8 performance and 4 efficiency cores) with 64 GiB, macOS 27.2.1,
+and Temurin 25.0.4.1. It is not #279's M5, so these times aren't comparable with #279's. Every
+JVM got `-Xms16g -Xmx16g`, and both arms the same `-XX:ActiveProcessorCount` and `--max-threads`. macOS cannot pin
+cores, so the runs were not pinned. The inputs are `medium` at `maxP` 1, with the same hashes as
+#276 to #279 ([`bench-280/environment.tsv`](bench-280/environment.tsv)).
+
+Both arms are one install of this branch: the baseline runs `tassel --report-writer sync`, the
+candidate `tassel --report-writer overlapped`. `scripts/bench/association-ab.sh` ran them
+alternately, the arm that runs first alternating by round, after a discarded warm-up round.
+Mann-Whitney p is exact and two-sided. A spread above 10% is flagged `!`.
+
+**Equal CPU budgets.** A whole-machine budget is 12 workers on 12 cores. There, the writer's
+thread competes with the workers for the same cores, so the two arms have the same CPU. This is
+the default worker count here and the one the decision rests on. A budget of 10 workers is also
+shown. It leaves the writer two idle cores, so it shows what overlap gains when a machine has
+cores to spare.
+
+The two campaigns' timed runs and their `--stage-profile` runs were separate. Nothing below is
+inferred by subtraction.
+
+### End to end
+
+The CLI from input files to finished reports, JVM startup and reading the inputs included. Each
+cell gives the median, with the range in parentheses.
+
+| Report | Workers | Runs each | Synchronous | Overlapped | Overlapped / sync | Mann-Whitney p | Rounds overlapped won |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| FastAssociation | 12 | 5 | 1.28 s (1.19 to 1.33) ! | 1.22 s (1.16 to 1.41) ! | 0.95 | 0.42 | 4 of 5 |
+| FastAssociation | 12 | 8 more | 1.25 s (1.22 to 1.35) ! | 1.16 s (1.10 to 1.32) ! | 0.93 | 0.034 | 6 of 8 |
+| GLM legacy | 12 | 5 | 2.94 s (2.88 to 2.97) | 2.40 s (2.37 to 2.48) | 0.82 | 0.0079 | 5 of 5 |
+| GLM modern + BH | 12 | 5 | 4.20 s (4.12 to 4.23) | 3.40 s (3.32 to 3.52) | 0.81 | 0.0079 | 5 of 5 |
+| MLM legacy | 12 | 5 | 21.16 s (21.00 to 21.77) | 20.57 s (20.30 to 21.30) | 0.97 | 0.095 | 4 of 5 |
+| MLM legacy | 12 | 8 more | 20.68 s (20.57 to 20.92) | 20.25 s (20.05 to 20.46) | 0.98 | 0.00016 | 8 of 8 |
+| MLM modern + BH | 12 | 5 | 22.74 s (22.63 to 23.29) | 21.92 s (21.84 to 22.39) | 0.96 | 0.0079 | 5 of 5 |
+| FastAssociation | 10 | 5 | 1.30 s (1.26 to 1.31) | 1.18 s (1.16 to 1.24) | 0.91 | 0.0079 | 5 of 5 |
+| GLM legacy | 10 | 5 | 2.98 s (2.90 to 3.15) | 2.47 s (2.44 to 2.52) | 0.83 | 0.0079 | 5 of 5 |
+| GLM modern + BH | 10 | 5 | 4.30 s (4.24 to 4.34) | 3.37 s (3.27 to 3.47) | 0.78 | 0.0079 | 5 of 5 |
+| MLM legacy | 10 | 3 | 21.95 s (21.72 to 21.98) | 21.55 s (21.32 to 21.79) | 0.98 | 0.2 | 3 of 3 |
+| MLM modern + BH | 10 | 3 | 23.50 s (23.28 to 23.60) | 22.40 s (22.29 to 22.46) | 0.95 | 0.1 | 3 of 3 |
+
+How the results break down:
+
+- **GLM.** Both reports are faster in every round at both budgets: 0.54 s of 2.9 s for legacy
+  and 0.80 s of 4.2 s for modern + BH at 12 workers.
+- **MLM modern + BH.** Faster in every round at both budgets, by 0.82 s of 22.7 s at 12.
+- **MLM legacy.** Its first five whole-machine rounds did not separate (p 0.095). Eight more
+  rounds did: every overlapped run beat every synchronous run, by 0.43 s of 20.7 s. That makes 12
+  of 13 paired rounds at 12 workers.
+- **FastAssociation.** Faster in every round with cores to spare, but at 12 workers it won 10 of
+  13 paired rounds. Its spread was above 10% in both arms, and its first five rounds did not
+  separate (p 0.42).
+
+Median peak RSS was 1,258 to 1,286 MiB for FastAssociation, 9,263 to 10,330 MiB for GLM, and
+12,905 to 13,042 MiB for MLM, on both paths. Most of it is the 16 GiB heap the JVM was given.
+
+### Stages
+
+One `--stage-profile` run per arm, report and round, separate from the timed runs. The table gives
+median seconds at 12 workers over 2 rounds. The 3 rounds at 10 workers agree with it and are in
+[`bench-280/report.md`](bench-280/report.md). The writer's stages (`writer_*`) are the overlapped
+run's, apart from its total.
+
+| Report | Path | Total | `analysis` | `wait` | `format` | `spill` | `replay` | `write` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| FastAssociation | sync | 1.172 | 0.629 | | 0.059 | | | 0.044 |
+| FastAssociation | overlapped | 0.973 | 0.534 | 0.002 | writer 0.084 | | | writer 0.059 |
+| GLM legacy | sync | 2.660 | 1.504 | | 0.457 | 0.086 | 0.043 | 0.064 |
+| GLM legacy | overlapped | 2.230 | 1.660 | 0.069 | writer 0.786 | writer 0.204 | writer 0.042 | writer 0.102 |
+| GLM modern + BH | sync | 3.875 | 1.508 | | 0.779 | 0.202 | 0.631 | 0.057 |
+| GLM modern + BH | overlapped | 3.142 | 1.637 | 0.863 | writer 1.134 | writer 0.326 | writer 0.633 | writer 0.061 |
+| MLM legacy | sync | 20.823 | 19.519 | | 0.393 | | | 0.149 |
+| MLM legacy | overlapped | 20.199 | 19.430 | 0.004 | writer 0.615 | | | writer 0.236 |
+| MLM modern + BH | sync | 22.454 | 19.481 | | 0.946 | 0.357 | 0.730 | 0.003 |
+| MLM modern + BH | overlapped | 21.355 | 19.701 | 0.768 | writer 1.457 | writer 0.698 | writer 0.758 | writer 0.003 |
+
+What the stages show:
+
+- **The overlapped run waits little, apart from BH's replay.** Legacy reports wait 0.07 s or
+  less. Modern + BH waits 0.77 to 0.86 s, most of it for BH's replay at the end, which needs
+  every row's p-value and so cannot overlap the scan.
+- **The writer's own stages take longer beside the scan.** GLM's `format` rises from 0.46 to 0.79
+  s and `spill` doubles. MLM legacy's `format` rises from 0.39 to 0.62 s. The writer shares cores
+  and memory bandwidth with the workers.
+- **The scan slows a little.** GLM's `analysis` rises by 0.13 to 0.16 s.
+- **The gain is what the scan no longer waits for, less those costs.** For FastAssociation, the
+  writer's work is about 0.1 s of a 1.2 s run, which is inside the run's spread. The 0.1 s drop
+  in its `analysis` in the table is that spread, not the writer.
+
+### Decision
+
+Overlap is the default where it was repeatably faster with the whole machine:
+
+- **GLM and MLM overlap** by default on the JVM. Both GLM reports and MLM modern + BH separated
+  in every round. MLM legacy separated across 13 rounds.
+- **FastAssociation stays synchronous.** The simpler path keeps one chunk in flight instead of
+  two, and the most overlap can save is its writer's 0.1 s, about the run's spread.
+  `--report-writer overlapped` turns it on for a run on a machine with cores to spare, where it
+  was faster in every round.
+
+The defaults are `StreamingAnalysis` in `ReportWriting.kt`. Changing one changes no output.
+
+### Reproduce
+
+```bash
+# one install; its two arms are --report-writer sync and --report-writer overlapped
+./gradlew :tassel-cli:installDist
+# medium's inputs and kinship, as scripts/bench/association.sh makes them; JAVA_HOME names a JDK 25.
+# association-ab.sh runs each build from its own directory, so give it absolute paths.
+ab() {
+  scripts/bench/association-ab.sh --base "$PWD/tassel-cli/build/install/tassel" \
+    --candidate "$PWD/tassel-cli/build/install/tassel" --base-opts "--report-writer sync" \
+    --candidate-opts "--report-writer overlapped" --data "$PWD/build/bench/association/data/medium" \
+    --heap 16g --threads 12 "$@"
+}
+ab --out build/bench/ab-280-t12 --mode e2e --rounds 5 --methods fast,glm,glm-bh,mlm,mlm-bh
+ab --out build/bench/ab-280-t12-more --mode e2e --rounds 8 --methods fast,mlm
+ab --out build/bench/ab-280-t12-profile --mode e2e --rounds 2 --profile --methods fast,glm,glm-bh,mlm,mlm-bh
+python3 -I scripts/bench/association-ab-report.py build/bench/ab-280-t12-profile
+# the 10-worker campaigns: the same with --threads 10, 5 rounds of fast,glm,glm-bh, 3 of mlm,mlm-bh, 3 profiled
+```
+
+The raw rows are in [`bench-280/`](bench-280/): `e2e.workers-12.tsv`, `e2e.workers-12-more.tsv`
+and `e2e.workers-10.tsv` hold one row per run, and `stages.workers-12.tsv` and
+`stages.workers-10.tsv` one row per stage of each profiled run. The generated summaries are in
+[`bench-280/report.md`](bench-280/report.md).
+
+### Not measured here
+
+- **`large` on the designated node, with lower CPU budgets pinned by `taskset`.** These are smoke
+  runs on `medium` on one Mac, which cannot pin cores. The node's runs would show whether
+  FastAssociation separates there, and how the overlap behaves at 64 workers.
+- **wasmJs and Native.** They write synchronously. Their tests run both paths' code, but neither
+  was timed, and async writing there is out of this issue's scope.
+- **The writer-only replay.** `tassel dev association-report-bench` replays the reports with no
+  scan, so there is nothing for the writer to overlap. It stays synchronous and was not rerun.
+
 ## What is not here
 
 - **1,000 x 1,000,000 sites.** Behind `--million`. TASSEL 5's PCA will not fit in a reasonable heap
