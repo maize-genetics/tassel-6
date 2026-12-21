@@ -43,7 +43,8 @@ internal const val FAST_ASSOCIATION = "fast-association"
  * @property chunkRecords The most records a chunk of results holds when each worker has at most one marker
  *   (tassel-6#246). A block is scanned in runs of `chunkRecords / traits` markers, and never fewer than one marker per
  *   worker, each run sent as one chunk. A chunk therefore holds at most `max(chunkRecords, workers x traits)` records,
- *   however many pairs the scan reports, and a streamed report buffers no more than that.
+ *   however many pairs the scan reports, and a streamed report buffers no more than that, or twice that with a report
+ *   writer beside the scan ([ReportWriter], tassel-6#280).
  */
 internal data class FastAssociationOptions(
     val maxP: Double = DEFAULT_MAX_P,
@@ -328,14 +329,22 @@ internal suspend fun fastAssociationTable(
     val plan = FastPlan(input, options)
     // The scan reports by the R^2 threshold itself, so the collector keeps every record it is sent.
     val profile = currentCoroutineContext()[AssociationProfile]
+    val writer = files?.let { reportWriter(StreamingAnalysis.FastAssociation) }
     val stream = files?.let { given ->
-        profile.openReports { rename, reportProfile ->
+        profile.openReports(writer) { rename, reportProfile ->
             FastAssociationReportStream.open(FastAssociationFiles(rename(given.outputFile)), reportProfile)
         }
     }
     // The kernel drops pairs above maxP before the collector sees them, so there is no lambda GC (tassel-6#207).
-    val collector =
-        AssociationCollector(1.0, MaxPRule.Glm, plan.traits, stream, genomicInflation = false, profile = profile)
+    val collector = AssociationCollector(
+        1.0,
+        MaxPRule.Glm,
+        plan.traits,
+        stream,
+        genomicInflation = false,
+        profile = profile,
+        writer = writer,
+    )
     var summary: FastAssociationSummary? = null
     return collector.collect(
         scan = { summary = scanPlan(plan, options, collector, progress, workers) },

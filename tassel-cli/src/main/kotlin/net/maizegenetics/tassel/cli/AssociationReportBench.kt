@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import net.maizegenetics.tassel.association.AssociationProfile
 import net.maizegenetics.tassel.association.AssociationStage
+import net.maizegenetics.tassel.association.ReportWriting
 import net.maizegenetics.tassel.association.stage
 import net.maizegenetics.tassel.engine.LocalEngine
 import net.maizegenetics.tassel.engine.RunRequest
@@ -84,7 +85,8 @@ class AssociationReportBench : CliktCommand(name = "association-report-bench") {
         runBlocking {
             val handle = engine.put(readDataSet(inputs))
             val profile = AssociationProfile(capture = true)
-            withContext(profile) {
+            // On the scan's coroutine, so the run's stages are the writer's, as a replay's are (tassel-6#280).
+            withContext(profile + ReportWriting.synchronous) {
                 profile.stage(AssociationStage.Analysis) { engine.run(RunRequest(operation, handle, parameters)) }
             }
             val reports = profile.captured

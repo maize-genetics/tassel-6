@@ -155,8 +155,8 @@ class OperationCommand(
             throw IllegalArgumentException("--index requires --region")
         }
         val engine = LocalEngine(registry)
-        // The profile reaches the operation through the engine's context (tassel-6#276).
-        runBlocking(profile ?: EmptyCoroutineContext) {
+        // The profile and the report writing reach the operation through the engine's context (tassel-6#276, #280).
+        runBlocking((profile ?: EmptyCoroutineContext) + CliReportWriting.context) {
             val data = profile.stage(AssociationStage.Read) { readInput(regionText, indexText) }
             val handle = data?.let { engine.put(it) }
             val request = RunRequest(descriptor.id, handle, supplied)

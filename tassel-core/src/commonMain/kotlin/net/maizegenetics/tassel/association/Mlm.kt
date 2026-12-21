@@ -333,8 +333,9 @@ internal suspend fun mlmTable(
     files: MlmFiles? = null,
 ): AssociationTable {
     val profile = currentCoroutineContext()[AssociationProfile]
+    val writer = files?.let { reportWriter(StreamingAnalysis.Mlm) }
     val stream = files?.let { given ->
-        profile.openReports { rename, reportProfile ->
+        profile.openReports(writer) { rename, reportProfile ->
             MlmReportStream.open(
                 MlmFiles(rename(given.base), given.report),
                 compression = options.compression != MlmCompression.None,
@@ -343,8 +344,15 @@ internal suspend fun mlmTable(
             )
         }
     }
-    val collector =
-        AssociationCollector(options.maxP, MaxPRule.Mlm, data.traits, stream, options.correction, profile = profile)
+    val collector = AssociationCollector(
+        options.maxP,
+        MaxPRule.Mlm,
+        data.traits,
+        stream,
+        options.correction,
+        profile = profile,
+        writer = writer,
+    )
     var summaries: List<MixedModelSummary> = emptyList()
     return collector.collect(
         scan = { summaries = mlm(data, kinship, source, options, collector, progress, tuning, workers = workers) },

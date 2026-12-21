@@ -58,7 +58,7 @@ def configuration(r):
     return r["dataset"], r["analysis"], r["method"], int(r["threads"]), r["max_p"]
 
 
-STAGE_ORDER = ["read", "align", "analysis", "collect", "adjust", "table", "format", "write", "spill", "replay",
+STAGE_ORDER = ["read", "align", "analysis", "collect", "wait", "adjust", "table", "format", "write", "spill", "replay",
                "close", "output", "other", "report_io", "spill_io"]
 
 

@@ -29,6 +29,12 @@ enum class AssociationStage(val label: String) {
     Collect("collect"),
 
     /**
+     * The run waiting for its report writer (tassel-6#280): to take a chunk, and at the end to write the last and finish
+     * the reports. Never entered when the reports are written on the run's own coroutine.
+     */
+    Wait("wait"),
+
+    /**
      * Multiple testing (tassel-6#207): keeping each trait's p-values for lambda GC and the adjustments, computing them at
      * the end, and indexing the rows of a streamed modern report whose adjusted p-values are filled in at the end.
      * Filling them in is part of [Replay].
@@ -77,7 +83,8 @@ enum class AssociationStage(val label: String) {
  * [AssociationStage.Replay], [AssociationStage.Close], [AssociationStage.Output]).
  *
  * Not thread safe. Stages are entered on the run's own coroutine, which hands the report pipeline one chunk at a time
- * (ADR-0027); the scan's workers never touch the profile.
+ * (ADR-0027); the scan's workers never touch the profile. A report writer that writes beside the run (tassel-6#280)
+ * keeps a profile of its own, whose stages overlap this one's; [absorb] adds it once the writer has stopped.
  *
  * @property capture Whether a report stream opened during the run keeps its input for a writer-only replay
  *   ([captured]). The captured chunks hold every record and effect the streams write.
@@ -93,6 +100,8 @@ class AssociationProfile(val capture: Boolean = false) : AbstractCoroutineContex
     private var depth = 0
     private var since = 0L
     private val reports = ArrayList<CapturedReport>()
+    private val writerNanos = LongArray(STAGES.size)
+    private val writerCalls = LongArray(STAGES.size)
 
     /** Row lines given to streamed reports, headers left out. */
     var rows = 0L
@@ -148,6 +157,30 @@ class AssociationProfile(val capture: Boolean = false) : AbstractCoroutineContex
     /** Seconds spent in any stage. */
     val totalSeconds: Double get() = nanos.sum() / NANOS_PER_SECOND
 
+    /** Seconds a report writer beside the run spent in [stage] (tassel-6#280), which overlap this profile's stages. */
+    fun writerSeconds(stage: AssociationStage): Double = writerNanos[stage.ordinal] / NANOS_PER_SECOND
+
+    /** How many times a report writer beside the run entered [stage] (tassel-6#280). */
+    fun writerCalls(stage: AssociationStage): Long = writerCalls[stage.ordinal]
+
+    /**
+     * Adds what [writer], the profile of a report writer that wrote beside this run (tassel-6#280), counted once the
+     * writer has stopped: its stages apart from this profile's, since they overlap them, and its rows, writes, files, and
+     * buffer high-water marks with this profile's.
+     */
+    internal fun absorb(writer: AssociationProfile) {
+        for (i in STAGES.indices) {
+            writerNanos[i] += writer.nanos[i] + writer.writerNanos[i]
+            writerCalls[i] += writer.calls[i] + writer.writerCalls[i]
+        }
+        rows += writer.rows
+        reportIo.add(writer.reportIo)
+        spillIo.add(writer.spillIo)
+        files.add(writer.files)
+        textChars(writer.peakTextChars)
+        replayBytes(writer.peakReplayBytes)
+    }
+
     internal fun countRows(text: CharSequence) {
         for (character in text) if (character == '\n') rows++
     }
@@ -172,7 +205,8 @@ class AssociationProfile(val capture: Boolean = false) : AbstractCoroutineContex
      * Writes the profile as tab-separated text with a header line: a `total` line (seconds in any stage, report bytes
      * written, and [rows]), a `stage` line for every [AssociationStage] (in declaration order, including those never
      * entered), and a `nested` line each for [reportIo] (`report_io`) and [spillIo] (`spill_io`), which overlap the
-     * stages. Seconds have six decimals.
+     * stages. A run whose reports were written beside it (tassel-6#280) adds a `writer` line, `writer_<stage>`, for each
+     * stage its report writer entered, which overlap the run's stages. Seconds have six decimals.
      */
     fun writeTsv(out: Appendable) {
         out.append("measure\tkind\tseconds\tcalls\tbytes\trows\n")
@@ -185,6 +219,10 @@ class AssociationProfile(val capture: Boolean = false) : AbstractCoroutineContex
         for (stage in STAGES) line(stage.label, "stage", nanos[stage.ordinal], calls[stage.ordinal], 0, 0)
         line("report_io", "nested", reportIo.nanos, reportIo.calls, reportIo.bytes, 0)
         line("spill_io", "nested", spillIo.nanos, spillIo.calls, spillIo.bytes, 0)
+        for (stage in STAGES) {
+            val calls = writerCalls[stage.ordinal]
+            if (calls > 0) line("writer_${stage.label}", "writer", writerNanos[stage.ordinal], calls, 0, 0)
+        }
     }
 }
 
@@ -217,6 +255,12 @@ class IoTime internal constructor() {
         this.nanos += nanos
         this.bytes += bytes
         calls++
+    }
+
+    internal fun add(other: IoTime) {
+        nanos += other.nanos
+        bytes += other.bytes
+        calls += other.calls
     }
 }
 
@@ -255,6 +299,13 @@ class OpenFiles internal constructor() {
 
     internal fun closed() {
         open--
+    }
+
+    /** Adds the files [other] counted while these were as they are now. */
+    internal fun add(other: OpenFiles) {
+        opens += other.opens
+        peak = maxOf(peak, open + other.peak)
+        open += other.open
     }
 }
 
@@ -342,13 +393,15 @@ class CapturedReport internal constructor(
 }
 
 /**
- * Opens a run's report stream by [open], with every path as given and this profile. With a capturing profile, the
- * stream also keeps its input for [CapturedReport.replay], which opens the stream again by [open] with renamed paths.
+ * Opens a run's report stream by [open], with every path as given and this profile, or with [writer]'s profile when a
+ * report writer writes the stream beside the run (tassel-6#280). With a capturing profile, the stream also keeps its
+ * input for [CapturedReport.replay], which opens the stream again by [open] with renamed paths.
  */
 internal fun AssociationProfile?.openReports(
+    writer: ReportWriter? = null,
     open: (rename: (String) -> String, profile: AssociationProfile?) -> ReportStream,
 ): ReportStream {
-    val stream = open({ it }, this)
+    val stream = open({ it }, if (writer != null) writer.streamProfile else this)
     if (this == null || !capture) return stream
     return CapturingStream(stream, CapturedReport(open).also { keep(it) })
 }
