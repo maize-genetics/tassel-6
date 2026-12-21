@@ -44,12 +44,17 @@ class ReportWriting private constructor(
 
 /**
  * The analyses that stream reports, and whether each overlaps its writing with its scan by default where the platform
- * can (tassel-6#280). Overlap is to be on only where it is repeatably faster on equal CPU budgets, measured end to end
- * (`docs/poc/benchmarks.md`); until then every analysis writes synchronously unless its run asks otherwise.
+ * can (tassel-6#280). Overlap is on only where it was repeatably faster on equal CPU budgets, measured end to end; see
+ * `docs/poc/benchmarks.md`, "Overlapped report writing (#280)". On `medium` (1,000 x 100,000 x 3, `maxP` 1) with every
+ * core given to the workers, every overlapped GLM run beat every synchronous one, by 0.54 s of 2.94 s for TASSEL 5's
+ * reports and 0.80 s of 4.20 s for the modern ones with BH. Overlapped MLM runs were faster in 12 of 13 paired rounds
+ * for TASSEL 5's reports, by 0.43 s of 20.7 s, and in every round for the modern ones, by 0.82 s of 22.7 s.
+ * FastAssociation's writer takes about 0.1 s of a 1.2 s run, and its overlapped runs were faster in 10 of 13 rounds,
+ * within the runs' spread, so it keeps the simpler path.
  */
 internal enum class StreamingAnalysis(val overlapsByDefault: Boolean) {
-    Glm(overlapsByDefault = false),
-    Mlm(overlapsByDefault = false),
+    Glm(overlapsByDefault = true),
+    Mlm(overlapsByDefault = true),
     FastAssociation(overlapsByDefault = false),
 }
 
