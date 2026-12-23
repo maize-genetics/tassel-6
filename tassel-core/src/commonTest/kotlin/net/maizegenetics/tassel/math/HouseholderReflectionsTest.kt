@@ -111,6 +111,11 @@ class HouseholderReflectionsTest {
             val expectedQt = b.copy().also { columnAtATimeApply(factor, tau, rows, it, transpose = true) }
             val actualQt = b.copy().also { qr.applyQt(it) }
             assertBitsEqual(expectedQt.data, actualQt.data, "Q' $label")
+            // The first few columns of a workspace alone: they get the same bits and the others stay as they were.
+            val first = random.nextInt(0, count + 1)
+            val partly = b.copy().also { qr.applyQt(it, first) }
+            val expected = expectedQt.data.copyOf(first * rows) + b.data.copyOfRange(first * rows, count * rows)
+            assertBitsEqual(expected, partly.data, "Q' of the first $first of $label")
             val expectedQ = b.copy().also { columnAtATimeApply(factor, tau, rows, it, transpose = false) }
             val actualQ = b.copy().also { qr.applyQ(it) }
             assertBitsEqual(expectedQ.data, actualQ.data, "Q $label")

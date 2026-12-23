@@ -182,12 +182,20 @@ internal class FastAssociationData private constructor(
  */
 internal enum class FastKernel {
     /**
-     * [FastWorker], the scan as first ported (tassel-6#245, tassel-6#248) and the only kernel so far: one marker at a
-     * time against every trait, each inner product added up in observation order. It is kept as the path other kernels
-     * are checked against (tassel-6#283), so change its arithmetic only to fix a bug: a test pins its `r2` and `F` bit
-     * for bit.
+     * [FastWorker], the scan as first ported (tassel-6#245, tassel-6#248) and the default: one marker at a time against
+     * every trait, each inner product added up in observation order. It is kept as the path other kernels are checked
+     * against (tassel-6#283), so change its arithmetic only to fix a bug: a test pins its `r2` and `F` bit for bit.
      */
     Reference,
+
+    /**
+     * [TiledWorker] (tassel-6#284): up to [TILE_MARKERS] markers of a worker's band against every trait together, so
+     * the trait residuals are read from memory once per tile instead of once per marker. Its results are
+     * [Reference]'s bit for bit. A tile is never more than a worker's share of a run
+     * ([FastAssociationOptions.chunkRecords]). Where that is one marker, and under
+     * [MarkerEncoding.additiveDominance], it scans as [Reference] does.
+     */
+    Tiled,
 }
 
 /** What a scan found besides its records, for the provenance and for tests. */
@@ -302,6 +310,8 @@ private suspend fun scanPlan(
     val states = Array(workers) {
         when (kernel) {
             FastKernel.Reference -> FastWorker(plan, clocks?.get(it))
+            // The most markers a band holds: a run's share for one worker, rounded up.
+            FastKernel.Tiled -> TiledWorker(plan, clocks?.get(it), (runLength + workers - 1) / workers)
         }
     }
     var done = 0L
@@ -562,20 +572,20 @@ private class FastPlan(input: FastAssociationData, options: FastAssociationOptio
  * One worker's buffers and counts under [FastKernel.Reference]. Scans a band of a block's markers into its own list of
  * records, timing each phase of a marker with [clock] when the scan is profiled (tassel-6#282).
  */
-private class FastWorker(private val plan: FastPlan, private val clock: FastScanProfile.Worker?) {
-    private val site = ByteArray(plan.genotyped.size)
+private open class FastWorker(protected val plan: FastPlan, protected val clock: FastScanProfile.Worker?) {
+    protected val site = ByteArray(plan.genotyped.size)
     private val x = DoubleArray(plan.n)
 
     /** The heterozygote indicator under [FastPlan.dominance]. */
     private val d = DoubleArray(if (plan.dominance) plan.n else 0)
     var invariant = 0
-        private set
+        protected set
 
     /** Markers tested with 1 df under [FastPlan.dominance]: their heterozygote indicator is aliased. */
     var oneDf = 0
         private set
 
-    fun scan(block: SiteBlock, first: Int, band: IntRange, out: MutableList<AssociationRecord>) {
+    open fun scan(block: SiteBlock, first: Int, band: IntRange, out: MutableList<AssociationRecord>) {
         clock?.startBand()
         for (i in band) {
             val marker = first + i
@@ -590,12 +600,14 @@ private class FastWorker(private val plan: FastPlan, private val clock: FastScan
     /** The genotype of observation [i] at the copied site: [Genotype.UNKNOWN] when it has no genotype row. */
     private fun genotype(i: Int): Byte = plan.blockTaxon[i].let { if (it < 0) Genotype.UNKNOWN else site[it] }
 
-    /** FastMultithreadedAssociationPlugin's marker: `x = dosage - frequency`, `0` when missing. */
-    private fun scanAdditive(marker: Int, stats: AlleleStats, out: MutableList<AssociationRecord>) {
+    /**
+     * Codes the copied site as FastMultithreadedAssociationPlugin does, `dosage - frequency` and `0` when missing, into
+     * the [FastPlan.n] values of [into] from [offset].
+     */
+    protected fun codeAdditive(stats: AlleleStats, into: DoubleArray, offset: Int) {
         val major = stats.majorAllele
         val frequency = stats.majorAlleleFrequency
-        val n = plan.n
-        for (i in 0 until n) {
+        for (i in 0 until plan.n) {
             val genotype = genotype(i)
             var value = 0.0
             if (genotype != Genotype.UNKNOWN) {
@@ -603,11 +615,16 @@ private class FastWorker(private val plan: FastPlan, private val clock: FastScan
                 if (Genotype.firstAllele(genotype) == major) value += 0.5
                 if (Genotype.secondAllele(genotype) == major) value += 0.5
             }
-            x[i] = value
+            into[offset + i] = value
         }
+    }
+
+    /** FastMultithreadedAssociationPlugin's test of one marker against every trait. */
+    private fun scanAdditive(marker: Int, stats: AlleleStats, out: MutableList<AssociationRecord>) {
+        codeAdditive(stats, x, 0)
         clock?.lap(FastScanPhase.Code)
         plan.qr.applyQt(x)
-        val norm = residualNorm(x)
+        val norm = residualNorm(x, 0)
         clock?.lap(FastScanPhase.Rotate)
         if (norm < INVARIANT_NORM) {
             invariant++
@@ -741,11 +758,174 @@ private class FastWorker(private val plan: FastPlan, private val clock: FastScan
         clock?.lap(FastScanPhase.Test)
     }
 
-    /** The norm of [v]'s residual coordinates, its entries from the base model's rank on. */
-    private fun residualNorm(v: DoubleArray): Double {
+    /**
+     * The norm of the residual coordinates of the [FastPlan.n] rotated values of [v] from [offset]: those from the base
+     * model's rank on.
+     */
+    protected fun residualNorm(v: DoubleArray, offset: Int): Double {
         var sum = 0.0
-        for (i in plan.rank until plan.n) sum += v[i] * v[i]
+        for (i in offset + plan.rank until offset + plan.n) sum += v[i] * v[i]
         return sqrt(sum)
+    }
+}
+
+/**
+ * Markers in a full tile of [TiledWorker]. In the timings of tassel-6#284 (`docs/poc/benchmarks.md`) a tile of 8 took
+ * twice as long as one of 32 at 64 workers, and 64 was no better.
+ */
+internal const val TILE_MARKERS = 32
+
+/** Markers and traits whose inner products [TiledWorker] adds up in one pass over the observations. */
+private const val PASS_MARKERS = 2
+private const val PASS_TRAITS = 4
+
+/**
+ * One worker under [FastKernel.Tiled] (tassel-6#284). Codes up to [TILE_MARKERS] markers side by side, applies the base
+ * model's `Q'` to all of them, and then takes the traits in order, testing every marker of the tile against
+ * [PASS_TRAITS] traits before the next ones. A trait's residuals are thus read from memory once per tile, and are in
+ * cache for the tile's other markers.
+ *
+ * [passDots] keeps eight inner products going at once, each in a sum of its own that starts at zero and adds its
+ * products in observation order, exactly as [FastWorker] adds them. The coding, `Q'` ([HouseholderQr.applyQt] gives a
+ * column the same bits in any company), norms, and scaling are the reference's too, so `r2` is the reference's bit for
+ * bit. No pair can fall on the other side of the threshold, and there are no borderline pairs to settle with the
+ * reference path.
+ *
+ * Works in `8 n` bytes per marker of a tile, 256 KB for a full tile of 1,000 observations, and holds no products but
+ * the eight in flight. A tile's records wait in a list per marker until its last trait, then go out marker by marker.
+ *
+ * With one marker per band every trait is read for that marker alone and passes gain nothing, so the scan is
+ * [FastWorker]'s. So is a scan under [FastPlan.dominance].
+ *
+ * @param bandMarkers The most markers a band will have; a tile is no larger.
+ */
+private class TiledWorker(plan: FastPlan, clock: FastScanProfile.Worker?, bandMarkers: Int) : FastWorker(plan, clock) {
+    /** Markers in a full tile, or 0 to scan as [FastWorker]. */
+    private val capacity = if (plan.dominance || bandMarkers == 1) 0 else minOf(TILE_MARKERS, bandMarkers)
+
+    /** The tile's markers, a column each: coded, then rotated in place. */
+    private val tile = DenseMatrix(plan.n, capacity)
+    private val stats = arrayOfNulls<AlleleStats>(capacity)
+
+    /** The columns of [tile] with variation left once the base model is projected out, and their norms' inverses. */
+    private val kept = IntArray(capacity)
+    private val scales = DoubleArray(capacity)
+
+    /** The products of one pass: the first marker's with each trait, then the second's. */
+    private val dots = DoubleArray(PASS_MARKERS * PASS_TRAITS)
+    private val shared = arrayOfNulls<MarkerRecords>(capacity)
+    private val found = Array(capacity) { ArrayList<AssociationRecord>() }
+
+    override fun scan(block: SiteBlock, first: Int, band: IntRange, out: MutableList<AssociationRecord>) {
+        if (capacity == 0) return super.scan(block, first, band, out)
+        clock?.startBand()
+        for (start in band step capacity) {
+            val count = minOf(capacity, band.last - start + 1)
+            for (column in 0 until count) {
+                block.copySiteGenotypes(first + start + column, site)
+                val counted = AlleleStats.of(site)
+                stats[column] = counted
+                clock?.lap(FastScanPhase.Decode)
+                codeAdditive(counted, tile.data, column * plan.n)
+                clock?.lap(FastScanPhase.Code)
+            }
+            testTile(first + start, count, out)
+        }
+        clock?.endBand(band.last - band.first + 1)
+    }
+
+    /** Tests the [count] coded markers of the tile, the first of them [firstMarker], against every trait. */
+    private fun testTile(firstMarker: Int, count: Int, out: MutableList<AssociationRecord>) {
+        plan.qr.applyQt(tile, count)
+        var markers = 0
+        for (column in 0 until count) {
+            val norm = residualNorm(tile.data, column * plan.n)
+            if (norm < INVARIANT_NORM) {
+                invariant++
+                continue
+            }
+            kept[markers] = column
+            scales[markers] = 1.0 / norm
+            markers++
+        }
+        clock?.lap(FastScanPhase.Rotate)
+        val traits = plan.traits.size
+        for (t in 0 until traits step PASS_TRAITS) {
+            val width = minOf(PASS_TRAITS, traits - t)
+            for (m in 0 until markers step PASS_MARKERS) {
+                val pair = minOf(PASS_MARKERS, markers - m)
+                passDots(kept[m], kept[m + pair - 1], t, width)
+                for (k in m until m + pair) {
+                    for (j in 0 until width) {
+                        val r = dots[(k - m) * PASS_TRAITS + j] * scales[k]
+                        val r2 = r * r
+                        if (!(r2 >= plan.minR2)) continue
+                        clock?.lap(FastScanPhase.Test)
+                        val at = shared[k] ?: MarkerRecords(plan, firstMarker + kept[k], checkNotNull(stats[kept[k]]))
+                            .also { shared[k] = it }
+                        found[k] += at.record(plan.traits[t + j], r2, 1)
+                        clock?.countRecord()
+                        clock?.lap(FastScanPhase.Record)
+                    }
+                }
+            }
+        }
+        clock?.countTests(markers * traits)
+        for (k in 0 until markers) {
+            out += found[k]
+            found[k].clear()
+            shared[k] = null
+        }
+        clock?.lap(FastScanPhase.Test)
+    }
+
+    /**
+     * Fills [dots] with the inner products of the residual coordinates of columns [c0] and [c1] of [tile] with those of
+     * the [width] traits from [trait]. A pass cut short by the last marker or trait repeats it, and the caller leaves
+     * the repeats alone.
+     */
+    private fun passDots(c0: Int, c1: Int, trait: Int, width: Int) {
+        val length = plan.n - plan.rank
+        val x = tile.data
+        val y = plan.residuals.data
+        val x0 = c0 * plan.n + plan.rank
+        val x1 = c1 * plan.n + plan.rank
+        val y0 = trait * length
+        val y1 = (trait + minOf(1, width - 1)) * length
+        val y2 = (trait + minOf(2, width - 1)) * length
+        val y3 = (trait + width - 1) * length
+        var s00 = 0.0
+        var s01 = 0.0
+        var s02 = 0.0
+        var s03 = 0.0
+        var s10 = 0.0
+        var s11 = 0.0
+        var s12 = 0.0
+        var s13 = 0.0
+        for (i in 0 until length) {
+            val a = x[x0 + i]
+            val b = x[x1 + i]
+            val v0 = y[y0 + i]
+            val v1 = y[y1 + i]
+            val v2 = y[y2 + i]
+            val v3 = y[y3 + i]
+            s00 += a * v0
+            s01 += a * v1
+            s02 += a * v2
+            s03 += a * v3
+            s10 += b * v0
+            s11 += b * v1
+            s12 += b * v2
+            s13 += b * v3
+        }
+        dots[0] = s00
+        dots[1] = s01
+        dots[2] = s02
+        dots[3] = s03
+        dots[4] = s10
+        dots[5] = s11
+        dots[6] = s12
+        dots[7] = s13
     }
 }
 

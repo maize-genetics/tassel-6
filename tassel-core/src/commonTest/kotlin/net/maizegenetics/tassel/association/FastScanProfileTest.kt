@@ -35,23 +35,35 @@ class FastScanProfileTest {
     fun aProfiledScanGivesTheSameTable() = runTest {
         for (join in listOf(JoinType.intersect, JoinType.union)) {
             val input = synthetic(join)
-            for (encoding in listOf(MarkerEncoding.additive, MarkerEncoding.additiveDominance)) {
-                for (maxP in listOf(1.0, 0.05, 0.0)) {
-                    for (workers in listOf(1, 3, 16)) {
-                        val case = "$join $encoding maxP $maxP workers $workers"
-                        val options = options(encoding, maxP)
-                        val off = fastAssociationTable(input, options, workers = workers)
-                        val profile = FastScanProfile()
-                        val on = withContext(profile) { fastAssociationTable(input, options, workers = workers) }
-                        assertEquals(off.records.toList(), on.records.toList(), case)
-                        assertEquals(off.summary, on.summary, case)
-                        assertEquals(off.provenance.model, on.provenance.model, case)
-                        assertEquals(off.provenance.excludedMarkers, on.provenance.excludedMarkers, case)
-                        check(input, off, profile, workers, case)
+            for (kernel in FastKernel.entries) {
+                for (encoding in listOf(MarkerEncoding.additive, MarkerEncoding.additiveDominance)) {
+                    for (maxP in listOf(1.0, 0.05, 0.0)) {
+                        for (workers in listOf(1, 3, 16)) {
+                            assertProfiled(input, options(encoding, maxP), workers, kernel, join)
+                        }
                     }
                 }
             }
         }
+    }
+
+    /** [kernel]'s scan of [input], a panel joined by [join], gives the same table with a profile as without. */
+    private suspend fun assertProfiled(
+        input: FastAssociationData,
+        options: FastAssociationOptions,
+        workers: Int,
+        kernel: FastKernel,
+        join: JoinType,
+    ) {
+        val case = "$join ${options.encoding} maxP ${options.maxP} workers $workers $kernel"
+        val off = fastAssociationTable(input, options, workers = workers, kernel = kernel)
+        val profile = FastScanProfile()
+        val on = withContext(profile) { fastAssociationTable(input, options, workers = workers, kernel = kernel) }
+        assertEquals(off.records.toList(), on.records.toList(), case)
+        assertEquals(off.summary, on.summary, case)
+        assertEquals(off.provenance.model, on.provenance.model, case)
+        assertEquals(off.provenance.excludedMarkers, on.provenance.excludedMarkers, case)
+        check(input, off, profile, workers, case)
     }
 
     /** What must hold of [profile] after a scan of [input] on [workers] workers that gave [table]. */
