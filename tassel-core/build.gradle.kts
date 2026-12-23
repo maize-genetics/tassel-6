@@ -54,6 +54,13 @@ tasks.withType<Test>().configureEach { environment(testDataEnv, testDataDir.asFi
 tasks.withType<KotlinJsTest>().configureEach { environment(testDataEnv, testDataDir.asFile.absolutePath) }
 tasks.withType<KotlinNativeTest>().configureEach { environment(testDataEnv, testDataDir.asFile.absolutePath) }
 
+// A benchmark (GlmBenchmarkTest, FastAssociationBenchmarkTest, ...) times the code itself. The coverage agent writes a
+// flag in every loop, and with a worker per core those writes contend for a cache line and dominate the time
+// (tassel-6#284).
+if (providers.environmentVariable("TASSEL_BENCHMARK").orNull == "1") {
+    kover { currentProject { instrumentation { disabledForAll = true } } }
+}
+
 // `-Ptassel.longValidation=true` runs the association validation simulations at full size (tassel-6#204,
 // docs/association-validation.md). It reaches commonTest on every target through this variable, and is a task input,
 // so turning it on or off reruns the tests.

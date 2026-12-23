@@ -8,6 +8,7 @@ import net.maizegenetics.tassel.association.AssociationSink
 import net.maizegenetics.tassel.association.AssociationSpec
 import net.maizegenetics.tassel.association.FastAssociationData
 import net.maizegenetics.tassel.association.FastAssociationOptions
+import net.maizegenetics.tassel.association.FastKernel
 import net.maizegenetics.tassel.association.FastScanProfile
 import net.maizegenetics.tassel.association.GLM_RANK_TOLERANCE
 import net.maizegenetics.tassel.association.MarkerEncoding
@@ -41,7 +42,8 @@ private val SCALING_COLUMNS = listOf(
  * [--markers N] [--max-p 1e-5] [--encoding additive] [--chunk-records 65536] [--warmup 1] [--iterations 3]
  * [--scan-profile FILE] [--placement LABEL]`
  *
- * `shipped` is `fastAssociation` itself, into a sink that counts records and drops them. The others are this file's copy
+ * `shipped` is `fastAssociation` itself, with its default kernel, into a sink that counts records and drops them.
+ * `reference` and `tiled` are `fastAssociation` with that [FastKernel] (tassel-6#284). The others are this file's copy
  * of its additive scan, with the same site blocks, runs, bands, and barriers, and one thing changed. They count the
  * pairs that reach the threshold and make no records:
  *
@@ -74,8 +76,10 @@ fun fastScalingMain(args: Map<String, String>) {
     val tile = args["tile"]?.toInt() ?: 1
     val workers = args["workers"]?.toInt() ?: 1
     val profile = args["scan-profile"]?.let { FastScanProfile() }
-    require(kernel == "shipped" || (profile == null && options.encoding == MarkerEncoding.additive)) {
-        "only the shipped kernel has a scan profile or the dominance model"
+    // The program's own kernels by name; null is one of this file's variants.
+    val own = if (kernel == "shipped") FastKernel.Reference else FastKernel.entries.find { it.name.lowercase() == kernel }
+    require(own != null || (profile == null && options.encoding == MarkerEncoding.additive)) {
+        "only the program's own kernels have a scan profile or the dominance model"
     }
     val out = TsvOut(File(args.getValue("out")), SCALING_COLUMNS)
     val warmup = args["warmup"]?.toInt() ?: 1
@@ -86,9 +90,9 @@ fun fastScalingMain(args: Map<String, String>) {
         println("begin $label")
         val start = Metrics.begin()
         runBlocking(Dispatchers.Default) {
-            if (kernel == "shipped") {
+            if (own != null) {
                 withContext(profile ?: EmptyCoroutineContext) {
-                    fastAssociation(input, options, counted, workers = workers)
+                    fastAssociation(input, options, counted, workers = workers, kernel = own)
                 }
             } else {
                 counted.records = VariantScan(input, options, kernel, tile).run(workers)

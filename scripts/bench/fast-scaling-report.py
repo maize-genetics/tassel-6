@@ -138,6 +138,20 @@ def main():
                       "Instructions per cycle", "L2 fills, GB/s", "Fills, of matrix reads", "Pairs"], rows)
 
     rows = []
+    for key in [k for k in runs if k[0] == "kernels" and k[4] == "tiled"]:
+        base = key[:4] + ("reference",) + key[5:]
+        first = runs[key][0]
+        found = {r["records"] for k in (base, key) for r in runs[k]}
+        rate = int(first["traits"]) * int(first["markers"]) / wall(key) / 1e6
+        rows.append([key[7], first["markers"], f"{key[8]:g}", key[2], first["run_markers"],
+                     seconds([float(r["wall_s"]) for r in runs[base]]), seconds([float(r["wall_s"]) for r in runs[key]]),
+                     f"{wall(base) / wall(key):.2f}x", len(runs[key]), f"{rate:.2f}M", hardware(base)[2], hardware(key)[2],
+                     found.pop() if len(found) == 1 else "DIFFER"])
+    table("Reference against tiled kernel", ["Traits", "Markers", "maxP", "Workers", "Markers per run", "Reference",
+          "Tiled", "Reference / tiled", "Runs each", "Tiled tests/s", "Fills, of matrix reads: reference", "Tiled",
+          "Pairs"], rows)
+
+    rows = []
     for key in [k for k in runs if k[0] == "rounds"]:
         medians = [statistics.median(times) for times in processes[key]]
         base = key[:4] + ("shipped", 1, 65536) + key[7:]

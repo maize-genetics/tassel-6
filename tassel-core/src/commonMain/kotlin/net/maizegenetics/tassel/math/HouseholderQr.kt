@@ -93,10 +93,14 @@ class HouseholderQr private constructor(
      * Replaces every column of [b], which has [rows] rows, with `Q'` times it. Columns are rotated [RHS_PANEL] at a
      * time, each reflector applied to all of them before the next, with the same bits as one column at a time.
      */
-    fun applyQt(b: DenseMatrix) {
+    fun applyQt(b: DenseMatrix) = applyQt(b, b.columns)
+
+    /** [applyQt] on the first [count] columns of [b] alone, for a workspace that is not full. */
+    internal fun applyQt(b: DenseMatrix, count: Int) {
         require(b.rows == rows) { "b has ${b.rows} rows, expected $rows" }
-        for (first in 0 until b.columns step RHS_PANEL) {
-            applyQt(b.data, first * rows, min(RHS_PANEL, b.columns - first))
+        require(count in 0..b.columns) { "count must be between 0 and ${b.columns}, got $count" }
+        for (first in 0 until count step RHS_PANEL) {
+            applyQt(b.data, first * rows, min(RHS_PANEL, count - first))
         }
     }
 
