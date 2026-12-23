@@ -1,0 +1,14 @@
+case	method	writer	stop	exit	seconds	reports_kept	left_behind	last_error
+limit-fast-sync	fast	sync	file size limit 64 MiB	1	19	yes	none	File too large
+limit-fast-ovl	fast	overlapped	file size limit 64 MiB	1	19	yes	none	File too large
+limit-glm-sync	glm	sync	file size limit 64 MiB	1	28	yes	none	File too large
+limit-glm-ovl	glm	overlapped	file size limit 64 MiB	1	24	yes	none	File too large
+limit-glmbh-sync	glm-bh	sync	file size limit 64 MiB	1	19	yes	none	File too large
+limit-glmbh-ovl	glm-bh	overlapped	file size limit 64 MiB	1	19	yes	none	File too large
+limit-mlm-sync	mlm	sync	file size limit 64 MiB	1	64	yes	none	File too large
+limit-mlm-ovl	mlm	overlapped	file size limit 64 MiB	1	70	yes	none	File too large
+limit-mlmbh-sync	mlm-bh	sync	file size limit 64 MiB	1	41	yes	none	File too large
+limit-mlmbh-ovl	mlm-bh	overlapped	file size limit 64 MiB	1	34	yes	none	File too large
+int-glmbh-ovl	glm-bh	overlapped	INT 40 s	130	40	yes	.stats.tsv.0.part:1011738442 .genotypes.tsv.part:324913675 .stats.tsv.part:0	-
+term-glmbh-ovl	glm-bh	overlapped	TERM 40 s	143	40	yes	.stats.tsv.0.part:867128754 .genotypes.tsv.part:277204848 .stats.tsv.part:0	-
+kill-glmbh-ovl	glm-bh	overlapped	KILL 40 s	137	41	yes	.stats.tsv.0.part:1094926336 .genotypes.tsv.part:352108028 .stats.tsv.part:0	-

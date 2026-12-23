@@ -1,0 +1,276 @@
+campaign	key	value
+large-e2e-full	date	2026-12-21T18:32:42Z
+large-e2e-full	cpu	AMD Opteron(TM) Processor 6272
+large-e2e-full	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-e2e-full	affinity	0-63
+large-e2e-full	memory	503.4 GiB
+large-e2e-full	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-e2e-full	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-e2e-full	mode	e2e
+large-e2e-full	methods	fast,glm,glm-bh
+large-e2e-full	max_p	1
+large-e2e-full	rounds	3
+large-e2e-full	warmup	1
+large-e2e-full	heap	-Xms32g -Xmx32g
+large-e2e-full	threads	64 (-XX:ActiveProcessorCount)
+large-e2e-full	pinning	not pinned
+large-e2e-full	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-e2e-full	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-e2e-full	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
+large-writer	date	2026-12-21T21:03:12Z
+large-writer	cpu	AMD Opteron(TM) Processor 6272
+large-writer	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-writer	affinity	0-63
+large-writer	memory	503.4 GiB
+large-writer	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-writer	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-writer	mode	writer
+large-writer	methods	fast,glm,glm-bh
+large-writer	max_p	1
+large-writer	rounds	2
+large-writer	warmup	0
+large-writer	runs	3
+large-writer	heap	-Xms32g -Xmx32g
+large-writer	threads	64 (-XX:ActiveProcessorCount)
+large-writer	pinning	not pinned
+large-writer	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-writer	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-writer	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
+large-profile	date	2026-12-21T23:56:45Z
+large-profile	cpu	AMD Opteron(TM) Processor 6272
+large-profile	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-profile	affinity	0-63
+large-profile	memory	503.4 GiB
+large-profile	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-profile	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-profile	mode	e2e
+large-profile	methods	fast,glm,glm-bh
+large-profile	max_p	1
+large-profile	rounds	2
+large-profile	warmup	0
+large-profile	heap	-Xms32g -Xmx32g
+large-profile	threads	64 (-XX:ActiveProcessorCount)
+large-profile	pinning	not pinned
+large-profile	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-profile	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-profile	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
+large-e2e-sparse	date	2026-12-22T00:47:44Z
+large-e2e-sparse	cpu	AMD Opteron(TM) Processor 6272
+large-e2e-sparse	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-e2e-sparse	affinity	0-63
+large-e2e-sparse	memory	503.4 GiB
+large-e2e-sparse	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-e2e-sparse	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-e2e-sparse	mode	e2e
+large-e2e-sparse	methods	fast,glm,glm-bh
+large-e2e-sparse	max_p	1e-3
+large-e2e-sparse	rounds	3
+large-e2e-sparse	warmup	1
+large-e2e-sparse	heap	-Xms32g -Xmx32g
+large-e2e-sparse	threads	64 (-XX:ActiveProcessorCount)
+large-e2e-sparse	pinning	not pinned
+large-e2e-sparse	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-e2e-sparse	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-e2e-sparse	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
+large-compute	date	2026-12-22T01:00:16Z
+large-compute	cpu	AMD Opteron(TM) Processor 6272
+large-compute	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-compute	affinity	0-63
+large-compute	memory	503.4 GiB
+large-compute	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-compute	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-compute	mode	compute
+large-compute	methods	fast,glm,glm-bh
+large-compute	max_p	1
+large-compute	rounds	2
+large-compute	warmup	0
+large-compute	runs	3
+large-compute	heap	-Xms32g -Xmx32g
+large-compute	threads	64 (-XX:ActiveProcessorCount)
+large-compute	pinning	not pinned
+large-compute	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-compute	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-compute	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
+large-e2e-overlap-t16	date	2026-12-22T02:00:25Z
+large-e2e-overlap-t16	cpu	AMD Opteron(TM) Processor 6272
+large-e2e-overlap-t16	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-e2e-overlap-t16	affinity	0-63
+large-e2e-overlap-t16	memory	503.4 GiB
+large-e2e-overlap-t16	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-e2e-overlap-t16	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-e2e-overlap-t16	mode	e2e
+large-e2e-overlap-t16	methods	fast,glm
+large-e2e-overlap-t16	max_p	1
+large-e2e-overlap-t16	rounds	5
+large-e2e-overlap-t16	warmup	1
+large-e2e-overlap-t16	heap	-Xms32g -Xmx32g
+large-e2e-overlap-t16	threads	16 (-XX:ActiveProcessorCount)
+large-e2e-overlap-t16	pinning	0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30
+large-e2e-overlap-t16	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-e2e-overlap-t16	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-e2e-overlap-t16	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
+large-e2e-overlap-t32	date	2026-12-22T02:17:06Z
+large-e2e-overlap-t32	cpu	AMD Opteron(TM) Processor 6272
+large-e2e-overlap-t32	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-e2e-overlap-t32	affinity	0-63
+large-e2e-overlap-t32	memory	503.4 GiB
+large-e2e-overlap-t32	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-e2e-overlap-t32	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-e2e-overlap-t32	mode	e2e
+large-e2e-overlap-t32	methods	fast,glm
+large-e2e-overlap-t32	max_p	1
+large-e2e-overlap-t32	rounds	5
+large-e2e-overlap-t32	warmup	1
+large-e2e-overlap-t32	heap	-Xms32g -Xmx32g
+large-e2e-overlap-t32	threads	32 (-XX:ActiveProcessorCount)
+large-e2e-overlap-t32	pinning	0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62
+large-e2e-overlap-t32	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-e2e-overlap-t32	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-e2e-overlap-t32	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
+large-e2e-full-more	date	2026-12-22T02:32:24Z
+large-e2e-full-more	cpu	AMD Opteron(TM) Processor 6272
+large-e2e-full-more	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-e2e-full-more	affinity	0-63
+large-e2e-full-more	memory	503.4 GiB
+large-e2e-full-more	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-e2e-full-more	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-e2e-full-more	mode	e2e
+large-e2e-full-more	methods	fast,glm,glm-bh
+large-e2e-full-more	max_p	1
+large-e2e-full-more	rounds	5
+large-e2e-full-more	warmup	1
+large-e2e-full-more	heap	-Xms32g -Xmx32g
+large-e2e-full-more	threads	64 (-XX:ActiveProcessorCount)
+large-e2e-full-more	pinning	not pinned
+large-e2e-full-more	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-e2e-full-more	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-e2e-full-more	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
+large-e2e-full-mlm	date	2026-12-22T03:27:28Z
+large-e2e-full-mlm	cpu	AMD Opteron(TM) Processor 6272
+large-e2e-full-mlm	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-e2e-full-mlm	affinity	0-63
+large-e2e-full-mlm	memory	503.4 GiB
+large-e2e-full-mlm	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-e2e-full-mlm	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-e2e-full-mlm	mode	e2e
+large-e2e-full-mlm	methods	mlm,mlm-bh
+large-e2e-full-mlm	max_p	1
+large-e2e-full-mlm	rounds	3
+large-e2e-full-mlm	warmup	0
+large-e2e-full-mlm	heap	-Xms32g -Xmx32g
+large-e2e-full-mlm	threads	64 (-XX:ActiveProcessorCount)
+large-e2e-full-mlm	pinning	not pinned
+large-e2e-full-mlm	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-e2e-full-mlm	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-e2e-full-mlm	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
+large-profile-mlm	date	2026-12-22T08:00:02Z
+large-profile-mlm	cpu	AMD Opteron(TM) Processor 6272
+large-profile-mlm	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-profile-mlm	affinity	0-63
+large-profile-mlm	memory	503.4 GiB
+large-profile-mlm	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-profile-mlm	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-profile-mlm	mode	e2e
+large-profile-mlm	methods	mlm,mlm-bh
+large-profile-mlm	max_p	1
+large-profile-mlm	rounds	1
+large-profile-mlm	warmup	0
+large-profile-mlm	heap	-Xms32g -Xmx32g
+large-profile-mlm	threads	64 (-XX:ActiveProcessorCount)
+large-profile-mlm	pinning	not pinned
+large-profile-mlm	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-profile-mlm	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-profile-mlm	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
+large-e2e-sparse-mlm	date	2026-12-22T09:32:05Z
+large-e2e-sparse-mlm	cpu	AMD Opteron(TM) Processor 6272
+large-e2e-sparse-mlm	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-e2e-sparse-mlm	affinity	0-63
+large-e2e-sparse-mlm	memory	503.4 GiB
+large-e2e-sparse-mlm	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-e2e-sparse-mlm	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-e2e-sparse-mlm	mode	e2e
+large-e2e-sparse-mlm	methods	mlm,mlm-bh
+large-e2e-sparse-mlm	max_p	1e-3
+large-e2e-sparse-mlm	rounds	3
+large-e2e-sparse-mlm	warmup	0
+large-e2e-sparse-mlm	heap	-Xms32g -Xmx32g
+large-e2e-sparse-mlm	threads	64 (-XX:ActiveProcessorCount)
+large-e2e-sparse-mlm	pinning	not pinned
+large-e2e-sparse-mlm	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-e2e-sparse-mlm	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-e2e-sparse-mlm	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
+large-compute-mlm	date	2026-12-22T11:16:25Z
+large-compute-mlm	cpu	AMD Opteron(TM) Processor 6272
+large-compute-mlm	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-compute-mlm	affinity	0-63
+large-compute-mlm	memory	503.4 GiB
+large-compute-mlm	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-compute-mlm	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-compute-mlm	mode	compute
+large-compute-mlm	methods	mlm
+large-compute-mlm	max_p	1
+large-compute-mlm	rounds	1
+large-compute-mlm	warmup	0
+large-compute-mlm	runs	1
+large-compute-mlm	heap	-Xms32g -Xmx32g
+large-compute-mlm	threads	64 (-XX:ActiveProcessorCount)
+large-compute-mlm	pinning	not pinned
+large-compute-mlm	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-compute-mlm	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-compute-mlm	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
+large-e2e-base-dev	date	2026-12-22T11:53:13Z
+large-e2e-base-dev	cpu	AMD Opteron(TM) Processor 6272
+large-e2e-base-dev	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-e2e-base-dev	affinity	0-63
+large-e2e-base-dev	memory	503.4 GiB
+large-e2e-base-dev	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-e2e-base-dev	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-e2e-base-dev	mode	e2e
+large-e2e-base-dev	methods	fast,glm,glm-bh
+large-e2e-base-dev	max_p	1
+large-e2e-base-dev	rounds	5
+large-e2e-base-dev	warmup	0
+large-e2e-base-dev	heap	-Xms32g -Xmx32g
+large-e2e-base-dev	threads	64 (-XX:ActiveProcessorCount)
+large-e2e-base-dev	pinning	not pinned
+large-e2e-base-dev	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-e2e-base-dev	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-e2e-base-dev	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
+large-compute-mlm-more	date	2026-12-22T21:39:54Z
+large-compute-mlm-more	cpu	AMD Opteron(TM) Processor 6272
+large-compute-mlm-more	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-compute-mlm-more	affinity	0-63
+large-compute-mlm-more	memory	503.4 GiB
+large-compute-mlm-more	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-compute-mlm-more	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-compute-mlm-more	mode	compute
+large-compute-mlm-more	methods	mlm
+large-compute-mlm-more	max_p	1
+large-compute-mlm-more	rounds	2
+large-compute-mlm-more	warmup	0
+large-compute-mlm-more	runs	2
+large-compute-mlm-more	heap	-Xms32g -Xmx32g
+large-compute-mlm-more	threads	64 (-XX:ActiveProcessorCount)
+large-compute-mlm-more	pinning	not pinned
+large-compute-mlm-more	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-compute-mlm-more	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-compute-mlm-more	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
+large-writer-mlm	date	2026-12-22T23:30:17Z
+large-writer-mlm	cpu	AMD Opteron(TM) Processor 6272
+large-writer-mlm	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+large-writer-mlm	affinity	0-63
+large-writer-mlm	memory	503.4 GiB
+large-writer-mlm	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+large-writer-mlm	jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+large-writer-mlm	mode	writer
+large-writer-mlm	methods	mlm,mlm-bh
+large-writer-mlm	max_p	1
+large-writer-mlm	rounds	1
+large-writer-mlm	warmup	0
+large-writer-mlm	runs	3
+large-writer-mlm	heap	-Xms32g -Xmx32g
+large-writer-mlm	threads	64 (-XX:ActiveProcessorCount)
+large-writer-mlm	pinning	not pinned
+large-writer-mlm	sha256.geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+large-writer-mlm	sha256.pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+large-writer-mlm	sha256.kinship.txt	856c9f25ae49d9580258b4686c44be9bfc3f30c69b4a0fa7f68fc41d883578c9
