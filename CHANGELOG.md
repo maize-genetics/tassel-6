@@ -6,6 +6,58 @@ versions follow [Semantic Versioning](https://semver.org).
 
 For what a release can actually do, read the [README](README.md); this file lists what changed.
 
+## 6.0.0-alpha.4 - 2026-12-23
+
+### Features
+
+- **core:** Time association runs by stage, off by default (#276)
+- **cli:** --stage-profile and dev association-report-bench (#276)
+- **core:** Write streamed reports beside the scan on the JVM (#280)
+- **cli:** Choose the report writer with --report-writer (#280)
+
+### Fixes
+
+- **core:** Spell provenance numbers as Java does on every platform (#303)
+- **core:** Leave existing files alone when a streamed report run stops (#304)
+- **core:** Spell kinship and null-model failure numbers as Java does (#306)
+- **core:** Keep earlier reports when a streamed report run fails or is killed (#308)
+
+### Performance
+
+- **core:** Use the JDK's Double.toString on the JVM (#278)
+- **cli:** Count opened files and allocation per row in association replays (#279)
+- **core:** Write association report rows into bounded buffers (#279)
+- **core:** Write GLM and MLM reports beside the scan by default (#280)
+
+### Tests
+
+- **core:** Pin association report bytes and streamed-run cleanup (#277)
+- **cli:** Association report matrix on the command line (#277)
+- **core:** Point the matrix and cleanup tests at #303 and #304 (#277)
+- **cli:** A refused glm run leaves earlier reports at its paths (#304)
+- **app:** Drive ClosedResultMemoryTest's scene on the AWT event thread (#309)
+- **core:** Report writer buffers, empty segments, and a fixed heap (#279)
+- **core:** The report matrix on both paths, a slow writer, and failures (#280)
+
+### Documentation
+
+- **docs:** Association report costs by stage on small and medium (#276)
+- **docs:** Cite the report matrix in the porting ledger (#277)
+- **docs:** Describe report cleanup in the porting ledger (#304)
+- **docs:** JVM decimal conversion measured on medium (#278)
+- **docs:** Report rows and spill files measured on medium (#279)
+- **core:** What the FastAssociation stream holds now (#279)
+- **docs:** Overlapped report writing measured on medium (#280)
+- **docs:** Publish end-to-end association report benchmarks (#281)
+
+### Build
+
+- Stages and writer modes in the association benchmarks (#276)
+- Interleaved A/B association benchmarks and a decimal formatter benchmark (#278)
+- Report allocation per row, spill bytes, and open files in A/B summaries (#279)
+- Root options per A/B arm and stage profiles in the summaries (#280)
+- N-arm association A/B harness and summaries (#281)
+
 ## 6.0.0-alpha.3 - 2026-12-17
 
 ### Features

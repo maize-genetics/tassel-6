@@ -8,13 +8,15 @@ An analysis is written once, in `commonMain`, and the same code runs in a comman
 desktop application, and a browser tab with no server. Every ported analysis is tested against
 TASSEL 5's own output, byte for byte where the format allows it.
 
-> **Status: alpha (`6.0.0-alpha.3`).** Genotype summary, site and taxa filters, Centered IBS kinship,
-> and PCA are ported, and this release adds association mapping: GLM, MLM (P3D, per-marker variance
-> re-estimation, and compression), phenotype-only BLUEs, and TASSEL 5's FastAssociation, with
-> Manhattan and QQ plots in the app. It reads bgzipped VCF, BCF, and one region of a CSI- or
-> TBI-indexed file, writes VCF and BCF, and reads, summarizes, transforms, and joins TASSEL 5 phenotype
-> files, on the command line, the desktop app, and in the browser. It is not a replacement for TASSEL 5
-> yet, and the [known limits](docs/poc/benchmarks.md#known-limits) are written down rather than glossed over.
+> **Status: alpha (`6.0.0-alpha.4`).** Genotype summary, site and taxa filters, Centered IBS kinship,
+> PCA, and association mapping are ported: GLM, MLM (P3D, per-marker variance re-estimation, and
+> compression), phenotype-only BLUEs, and TASSEL 5's FastAssociation, with Manhattan and QQ plots in
+> the app. This release makes full association reports
+> [faster to write on the JVM](docs/poc/benchmarks.md), and a streamed run that fails leaves earlier
+> reports as they were. It reads bgzipped VCF, BCF, and one region of a CSI- or TBI-indexed file, writes
+> VCF and BCF, and reads, summarizes, transforms, and joins TASSEL 5 phenotype files, on the command
+> line, the desktop app, and in the browser. It is not a replacement for TASSEL 5 yet, and the
+> [known limits](docs/poc/benchmarks.md#known-limits) are written down rather than glossed over.
 
 ## What works today
 
