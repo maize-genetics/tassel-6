@@ -29,7 +29,8 @@ internal const val FAST_ASSOCIATION = "fast-association"
  * `EqtlAssociationPlugin` (tassel-6#248).
  *
  * @property maxP TASSEL 5's `MaxPValue`. A (trait, marker) pair is reported when its `r2` reaches the partial R^2 whose
- *   p-value is [maxP], so `1.0` reports every tested pair. The default is TASSEL 5's.
+ *   p-value is [maxP], so `1.0` reports every tested pair. A marker that fits a trait exactly has `p = 0` and is
+ *   reported whatever [maxP] is ([exactFitTolerance]). The default is TASSEL 5's.
  * @property encoding The marker model (ADR-0026). [MarkerEncoding.additive], the default, is the 1-df test of the
  *   major-allele dosage, `FastMultithreadedAssociationPlugin`'s only model. [MarkerEncoding.additiveDominance] tests the
  *   dosage and a heterozygote indicator together, `EqtlAssociationPlugin`'s default (`addOnly = false`). `genotype` and
@@ -202,7 +203,7 @@ internal enum class FastKernel {
 internal class FastAssociationSummary(
     /** TASSEL 5's `errdf` of a 1-df test: observations less the base model's rank less the marker. */
     val errorDf: Int,
-    /** The partial R^2 a 1-df test must reach to be reported. */
+    /** The partial R^2 a 1-df test must reach to be reported; an exact fit's is 1 ([exactFitTolerance]). */
     val minR2: Double,
     /**
      * Markers with nothing left once the base model is projected out (TASSEL 5: "probably invariant"); under
@@ -254,6 +255,9 @@ internal fun traitList(names: List<String>, shown: Int = 10): String {
  *   skipped, as TASSEL 5 skips it; otherwise `r2` is its squared inner product with each unit trait residual.
  * - `F = r2 / (1 - r2) * errorDf` and `p` are TASSEL 5's, with `errorDf = n - rank - 1`, and are only computed for a
  *   pair that is reported.
+ * - A marker that fits a trait exactly, with `1 - r2` no more than rounding ([exactFitTolerance]), is a perfect fit
+ *   under both marker models: `r2 = 1`, `F = Infinity`, `p = 0`, `log10 p = -Infinity`, reported at any `maxP`
+ *   (tassel-6#321). TASSEL 5 computes `F` and `p` from the rounding, and prints `p = NaN` where `r2` is above 1.
  *
  * With [FastAssociationOptions.encoding] [MarkerEncoding.additiveDominance], each marker is TASSEL 5's
  * `EqtlAssociationPlugin` model instead (tassel-6#248):
@@ -453,6 +457,24 @@ private fun describeFastModel(
  */
 private const val INVARIANT_NORM = 1e-10
 
+/** The spacing of doubles just above 1, `2^-52`. */
+private const val EPSILON = 2.220446049250313E-16
+
+/**
+ * The most `1 - r2` can be, over [observations] observations, for the marker to fit the trait exactly (tassel-6#321):
+ * [GLM_ZERO_RESIDUAL], or `n` times the double spacing at 1 once that is more, from 451 observations on.
+ *
+ * `r2` is a squared inner product of unit vectors, whose rounding grows with their length. In scans of traits that are
+ * exactly a marker's dosage it moved `r2` from 1 by up to `1.4e-14` at 300 observations, `5.6e-13` at 10,000, and
+ * `6.5e-13` at 20,000, so a fixed `1e-13` misses exact fits in large panels. `n` spacings are about four times that or
+ * more.
+ *
+ * GLM's rule is a share of the trait's `Σy²`, not of what the base model leaves of it. So a trait whose mean is large
+ * against its spread, such as `100.1 + 0.3 x copies`, can be an exact fit there and not here: stored as a `float` it is
+ * no longer exactly the marker's dosage, and its residual, though small, is more than the scan's rounding.
+ */
+internal fun exactFitTolerance(observations: Int): Double = maxOf(GLM_ZERO_RESIDUAL, observations * EPSILON)
+
 /**
  * The base model factored once and every trait adjusted for it, shared read-only by the workers. Built before a report
  * file is opened, so a refusal here leaves no file.
@@ -489,11 +511,20 @@ private class FastPlan(input: FastAssociationData, options: FastAssociationOptio
     /** The error df of a 1-df test, `n - rank - 1`; a 2-df test has one fewer. */
     val errorDf: Int
 
-    /** The partial R^2 a 1-df test must reach to be reported. */
+    /** The partial R^2 whose p is `maxP` in a 1-df test. A kernel compares with [keepR2], not with this. */
     val minR2: Double
 
-    /** The partial R^2 a 2-df test must reach to be reported under [dominance]; `NaN` otherwise. */
+    /** The partial R^2 whose p is `maxP` in a 2-df test under [dominance]; `NaN` otherwise. */
     val minR2TwoDf: Double
+
+    /** An `r2` that reaches this is 1 to rounding: the marker fits the trait exactly ([exactFitTolerance]). */
+    val exactR2: Double = 1.0 - exactFitTolerance(n)
+
+    /** What the `r2` a kernel computes must reach in a 1-df test to be reported: [minR2], or an exact fit. */
+    val keepR2: Double
+
+    /** As [keepR2] for a 2-df test under [dominance]; `NaN` otherwise. */
+    val keepR2TwoDf: Double
 
     /** Each trait's unit-length residual coordinates, `(n - rank) x traits`. */
     val residuals: DenseMatrix
@@ -521,6 +552,8 @@ private class FastPlan(input: FastAssociationData, options: FastAssociationOptio
         qr = checkNotNull(design.decomposition.qr)
         minR2 = minimumR2(options.maxP, 1, errorDf)
         minR2TwoDf = if (dominance) minimumR2(options.maxP, 2, errorDf - 1) else Double.NaN
+        keepR2 = minOf(minR2, exactR2)
+        keepR2TwoDf = minOf(minR2TwoDf, exactR2)
 
         val length = n - rank
         val tested = ArrayList<String>(input.traits.size)
@@ -641,7 +674,7 @@ private open class FastWorker(protected val plan: FastPlan, protected val clock:
             for (i in 0 until length) dot += x[rank + i] * residuals[offset + i]
             val r = dot * scale
             val r2 = r * r
-            if (!(r2 >= plan.minR2)) continue
+            if (!(r2 >= plan.keepR2)) continue
             clock?.lap(FastScanPhase.Test)
             val at = shared ?: MarkerRecords(plan, marker, stats).also { shared = it }
             out += at.record(plan.traits[t], r2, 1)
@@ -724,7 +757,7 @@ private open class FastWorker(protected val plan: FastPlan, protected val clock:
         val dominanceNorm = sqrt(dd)
         val df = if (dominanceNorm < INVARIANT_NORM) 1 else 2
         if (df == 1) oneDf++
-        val threshold = if (df == 1) plan.minR2 else plan.minR2TwoDf
+        val threshold = if (df == 1) plan.keepR2 else plan.keepR2TwoDf
         val additiveScale = 1.0 / additiveNorm
         val dominanceScale = if (df == 2) 1.0 / dominanceNorm else 0.0
         val length = n - rank
@@ -859,7 +892,7 @@ private class TiledWorker(plan: FastPlan, clock: FastScanProfile.Worker?, bandMa
                     for (j in 0 until width) {
                         val r = dots[(k - m) * PASS_TRAITS + j] * scales[k]
                         val r2 = r * r
-                        if (!(r2 >= plan.minR2)) continue
+                        if (!(r2 >= plan.keepR2)) continue
                         clock?.lap(FastScanPhase.Test)
                         val at = shared[k] ?: MarkerRecords(plan, firstMarker + kept[k], checkNotNull(stats[kept[k]]))
                             .also { shared[k] = it }
@@ -941,8 +974,13 @@ private class MarkerRecords(private val plan: FastPlan, private val marker: Int,
     private val otherCount = stats.allMinorAlleleCount
     private val frequency = stats.majorAlleleFrequency
 
-    /** The record of [trait]'s test of [df] df, with TASSEL 5's `F = r2 / (1 - r2) * errorDf / df`. */
-    fun record(trait: String, r2: Double, df: Int): AssociationRecord {
+    /**
+     * The record of [trait]'s test of [df] df, from the `r2` a kernel [computed], with TASSEL 5's
+     * `F = r2 / (1 - r2) * errorDf / df`. An `r2` that reaches [FastPlan.exactR2] is 1, so `F` is infinite and `p` is 0.
+     * Every kernel's records come from here, so none can treat an exact fit differently.
+     */
+    fun record(trait: String, computed: Double, df: Int): AssociationRecord {
+        val r2 = if (computed >= plan.exactR2) 1.0 else computed
         val errorDf = plan.errorDf + 1 - df
         val test = Fstat.of(r2 / (1.0 - r2) * errorDf / df, df, errorDf)
         return AssociationRecord(

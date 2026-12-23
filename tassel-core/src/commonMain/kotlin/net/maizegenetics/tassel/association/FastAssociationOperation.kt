@@ -29,7 +29,8 @@ import net.maizegenetics.tassel.ops.operation
  *   not heterozygous, as each TASSEL 5 plugin does. `drop` is refused with a pointer to `glm` with
  *   `encoding = additive`.
  * - **`maxP`** (TASSEL 5's `MaxPValue`, default 0.001) keeps the pairs whose p-value is at most `maxP`; 1 keeps every
- *   tested pair.
+ *   tested pair. A marker that fits a trait exactly is a perfect fit, `r2 = 1` and `p = 0`, and is always kept, where
+ *   TASSEL 5 computes its p from rounding and can print `NaN` (tassel-6#321, [exactFitTolerance]).
  * - **Output.** The result is TASSEL 5's compact report, `Trait Marker Chr Pos df r2 p` ([writeFastAssociation]),
  *   written rounded as `-export` writes it. With `writeToFile`, the report goes to `outputFile` at full precision while
  *   the scan runs ([FastAssociationReportStream]), and the result keeps none of its rows, as TASSEL 5's `writeToFile`

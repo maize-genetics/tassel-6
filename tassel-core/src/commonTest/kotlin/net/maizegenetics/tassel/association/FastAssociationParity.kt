@@ -55,9 +55,9 @@ internal suspend fun fastScan(
  * How far two FastAssociation results may differ (tassel-6#283). Pairs, order, df, counts, alleles, and the summary's
  * counts and thresholds must be equal. `r2`, `F`, `p`, and `log10 p` agree to the tolerance `testdata/oracle/MANIFEST`
  * declares for the independent OLS fits. An `r2` is the square of an inner product of unit vectors, whose rounding
- * error does not shrink with it, so near zero that inner product, `sqrt(r2)`, is held to [ROOT_ROUNDING] instead. Where
- * the marker fits the trait exactly, `1 - r2` is rounding, and so are `F` and `p`: only the pair, its df, and `r2`
- * count.
+ * error does not shrink with it, so near zero that inner product, `sqrt(r2)`, is held to [ROOT_ROUNDING] instead. `F`
+ * divides by `1 - r2`, so within [NEAR_FIT] of a perfect fit `F` and `p` are held to what [ROOT_ROUNDING] makes of
+ * them. An exact fit has no rounding left (tassel-6#321): its `r2`, `F`, `p`, and `log10 p` must be equal.
  */
 internal object FastAssociationParity {
     val RELATIVE: Double =
@@ -66,8 +66,8 @@ internal object FastAssociationParity {
     /** A bound on the error of `sqrt(r2)`: a few times `n` eps for the few hundred observations of these tests. */
     const val ROOT_ROUNDING = 1e-13
 
-    /** `1 - r2` at or below this is an exact fit. */
-    private const val EXACT_FIT = 1e-9
+    /** `1 - r2` at or below this has too few digits left for [RELATIVE]. */
+    private const val NEAR_FIT = 1e-9
 
     private fun identity(r: AssociationRecord) = listOf(
         r.trait, r.markerIndex, r.marker, r.chromosome, r.position, r.model, r.test, r.encoding, r.effectAllele,
@@ -78,10 +78,13 @@ internal object FastAssociationParity {
     private fun counts(s: FastAssociationSummary) =
         listOf(s.errorDf, s.minR2, s.minR2TwoDf, s.invariantMarkers, s.oneDfMarkers, s.constantTraits)
 
-    fun near(a: Double, b: Double, r2: Double): Boolean {
+    /** Whether [a] and [b], a statistic of a pair with this [r2], agree to the tolerance, or to [slack] if larger. */
+    fun near(a: Double, b: Double, r2: Double, slack: Double = 0.0): Boolean {
         if (a.isNaN() || b.isNaN()) return a.isNaN() && b.isNaN()
         if (a == b) return true
-        return abs(a - b) <= max(RELATIVE, 4 * ROOT_ROUNDING / sqrt(r2)) * max(abs(a), abs(b))
+        // Any number is within a fraction of infinity of it.
+        if (a.isInfinite() || b.isInfinite()) return false
+        return abs(a - b) <= maxOf(RELATIVE, 4 * ROOT_ROUNDING / sqrt(r2), slack) * max(abs(a), abs(b))
     }
 
     /** What differs between [reference] and [actual], a line each; empty when they agree. */
@@ -102,10 +105,12 @@ internal object FastAssociationParity {
             if (identity(r) != identity(a)) add("$where: ${identity(r)} vs ${identity(a)}")
             val r2 = max(r.rSquared, a.rSquared)
             if (!near(r.rSquared, a.rSquared, r2)) add("$where r2: ${r.rSquared} vs ${a.rSquared}")
-            if (1 - r2 <= EXACT_FIT) return@zip
-            if (!near(r.statistic, a.statistic, r2)) add("$where F: ${r.statistic} vs ${a.statistic}")
-            if (!near(r.p, a.p, r2)) add("$where p: ${r.p} vs ${a.p}")
-            if (!near(r.log10P, a.log10P, r2)) add("$where log10 p: ${r.log10P} vs ${a.log10P}")
+            val left = 1 - r2
+            val slack = if (left > 0 && left <= NEAR_FIT) 4 * ROOT_ROUNDING / left else 0.0
+            if (!near(r.statistic, a.statistic, r2, slack)) add("$where F: ${r.statistic} vs ${a.statistic}")
+            // So near 1, p goes as (1 - r2)^(error df / 2).
+            if (!near(r.p, a.p, r2, slack * r.denominatorDf / 2)) add("$where p: ${r.p} vs ${a.p}")
+            if (!near(r.log10P, a.log10P, r2, slack)) add("$where log10 p: ${r.log10P} vs ${a.log10P}")
         }
     }
 
