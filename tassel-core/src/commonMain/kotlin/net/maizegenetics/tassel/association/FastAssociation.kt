@@ -182,9 +182,10 @@ internal class FastAssociationData private constructor(
  */
 internal enum class FastKernel {
     /**
-     * [FastWorker], the scan as first ported (tassel-6#245, tassel-6#248) and the only kernel so far: one marker at a time
-     * against every trait, each inner product added up in observation order. It is kept as the path other kernels are
-     * checked against (tassel-6#283), so change its arithmetic only to fix a bug: a test pins its `r2` bit for bit.
+     * [FastWorker], the scan as first ported (tassel-6#245, tassel-6#248) and the only kernel so far: one marker at a
+     * time against every trait, each inner product added up in observation order. It is kept as the path other kernels
+     * are checked against (tassel-6#283), so change its arithmetic only to fix a bug: a test pins its `r2` and `F` bit
+     * for bit.
      */
     Reference,
 }

@@ -31,11 +31,11 @@ import kotlin.time.Duration.Companion.minutes
 
 /**
  * The gate for FastAssociation kernels (tassel-6#283). Every [FastKernel] must make the decisions
- * [FastKernel.Reference] makes: the same pairs in the same order with the same df, counts, and thresholds, and `r2`, `F`,
- * and `p` within [FastAssociationParity]'s bounds. A new kernel is covered as soon as it is an entry of the enum.
+ * [FastKernel.Reference] makes: the same pairs in the same order with the same df, counts, and thresholds, and `r2`,
+ * `F`, and `p` within [FastAssociationParity]'s bounds. A new kernel is covered as soon as it is an entry of the enum.
  *
- * Kernels share the base model's QR, the marker coding, and the thresholds with the reference, so agreeing with it is not
- * enough: each is also held to [FastDesign]'s own fit of every pair, and in [FastAssociationTest] and
+ * Kernels share the base model's QR, the marker coding, and the thresholds with the reference, so agreeing with it is
+ * not enough: each is also held to [FastDesign]'s own fit of every pair, and in [FastAssociationTest] and
  * [FastAssociationDominanceTest] to the TASSEL 5 goldens and R's fits.
  */
 class FastAssociationParityTest {
@@ -163,7 +163,7 @@ class FastAssociationParityTest {
         }
     }
 
-    /** Rank reduction, missing calls, invariant and all-missing markers, and constant traits, against a separate fit. */
+    /** Rank reduction, missing calls, invariant and all-missing markers, and constant traits against a separate fit. */
     @Test
     fun everyKernelMatchesAnIndependentFit() = runTest(timeout = HEAVY) {
         for (seed in 1..3) {
@@ -260,8 +260,8 @@ class FastAssociationParityTest {
 
     /**
      * The reference's `r2` and `F` bit for bit, which use only operations IEEE 754 defines exactly, so the hash is the
-     * same on every platform. If a bug fix moves it, the failure prints the new hash; update it only after the golden and
-     * oracle suites pass. It was taken on the scan as it was before tassel-6#283.
+     * same on every platform. If a bug fix moves it, the failure prints the new hash; update it only after the golden
+     * and oracle suites pass. It was taken on the scan as it was before tassel-6#283.
      */
     @Test
     fun theReferenceKeepsItsArithmetic() = runTest {

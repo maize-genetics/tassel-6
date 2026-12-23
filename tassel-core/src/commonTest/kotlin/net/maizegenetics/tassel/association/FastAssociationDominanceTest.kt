@@ -26,8 +26,8 @@ import kotlin.time.Duration.Companion.minutes
 /**
  * `fast-association` with `encoding = additiveDominance` (#248) against TASSEL 5's `EqtlAssociationPlugin` goldens, with
  * the df departure F1 set aside cell by cell ([FastAssociationDepartures]), and against the independent fit of every
- * unfiltered pair (`testdata/oracle/models/fast-association-dominance.tests.tsv`), whose df each record must have. Every
- * [FastKernel] is checked against them (#283).
+ * unfiltered pair (`testdata/oracle/models/fast-association-dominance.tests.tsv`), whose df each record must have.
+ * Every [FastKernel] is checked against them (#283).
  */
 class FastAssociationDominanceTest {
     private class Inputs {

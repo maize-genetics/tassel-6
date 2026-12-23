@@ -54,9 +54,10 @@ internal suspend fun fastScan(
 /**
  * How far two FastAssociation results may differ (tassel-6#283). Pairs, order, df, counts, alleles, and the summary's
  * counts and thresholds must be equal. `r2`, `F`, `p`, and `log10 p` agree to the tolerance `testdata/oracle/MANIFEST`
- * declares for the independent OLS fits. An `r2` is the square of an inner product of unit vectors, whose rounding error
- * does not shrink with it, so near zero that inner product, `sqrt(r2)`, is held to [ROOT_ROUNDING] instead. Where the
- * marker fits the trait exactly, `1 - r2` is rounding, and so are `F` and `p`: only the pair, its df, and `r2` count.
+ * declares for the independent OLS fits. An `r2` is the square of an inner product of unit vectors, whose rounding
+ * error does not shrink with it, so near zero that inner product, `sqrt(r2)`, is held to [ROOT_ROUNDING] instead. Where
+ * the marker fits the trait exactly, `1 - r2` is rounding, and so are `F` and `p`: only the pair, its df, and `r2`
+ * count.
  */
 internal object FastAssociationParity {
     val RELATIVE: Double =
@@ -153,8 +154,8 @@ internal enum class FastMarkerKind {
  * [markers] markers go through [FastMarkerKind] in turn. Of [taxa] taxa, the last two have a phenotype and no genotype
  * and three more have a genotype and no phenotype, so a union join has observations with no call and allele frequencies
  * from taxa that are not tested. The base model has a factor and three covariates, the third the sum of the others, and
- * is rank deficient by one. Two of the traits, `flat` and `byLevel`, are constant given the base model. Every value is a
- * multiple of 1/64, so sums are exact as stored and the inputs are the same bits on every platform.
+ * is rank deficient by one. Two of the traits, `flat` and `byLevel`, are constant given the base model. Every value is
+ * a multiple of 1/64, so sums are exact as stored and the inputs are the same bits on every platform.
  */
 internal class FastDesign(seed: Int, taxa: Int = 61, private val markers: Int = 43, traits: Int = 11) {
     private val random = Random(seed)
@@ -240,7 +241,7 @@ internal class FastDesign(seed: Int, taxa: Int = 61, private val markers: Int = 
         val p: Double = fTestPValue(f, df.toDouble(), errorDf.toDouble())
     }
 
-    /** Fits every trait but the constant ones at every marker by ordinary least squares, coding calls as TASSEL 5 does. */
+    /** Fits every trait but the constant ones at every marker by least squares, coding calls as TASSEL 5 does. */
     fun fit(encoding: MarkerEncoding, join: JoinType): Fits {
         val phenotyped = values.getValue("flat").indices
         val observations = if (join == JoinType.union) phenotyped.toList() else phenotyped.filter { it in rows }

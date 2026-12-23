@@ -265,7 +265,7 @@ class FastAssociationOperationTest {
         assertEquals(ignored.records.toList(), run("maxP" to 1.0, "maxThreads" to 1).records.toList())
     }
 
-    /** Neither marker model tests replicated taxa or an incomplete phenotype, and a refused run writes no report (#283). */
+    /** Neither marker model tests replicated taxa or missing values, and a refused run writes no report (#283). */
     @Test
     fun bothMarkerModelsRefuseReplicatesAndMissingValues() = runTest {
         val lines = TestData.readText("association/fast_synthetic_traits.txt").trimEnd('\n').split('\n')
