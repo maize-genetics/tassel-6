@@ -213,7 +213,10 @@ class FastAssociationParityTest {
         }
     }
 
-    /** Traits that are a marker's dosage: `r2` is 1 to rounding, on either side of it, and must still be reported. */
+    /**
+     * Traits that are a marker's dosage: `r2` is 1 to rounding, on either side of it. Every kernel reports each as a
+     * perfect fit at any `maxP`, and at `maxP = 0` nothing else (tassel-6#321).
+     */
     @Test
     fun everyKernelKeepsExactFits() = runTest {
         val random = Random(9)
@@ -233,11 +236,15 @@ class FastAssociationParityTest {
             for (maxP in listOf(1.0, 1e-12, 0.0)) {
                 val options = FastAssociationOptions(maxP, encoding)
                 assertParity(input, options, "exact fits $encoding maxP $maxP")
-                // At maxP = 0 the threshold is 1 itself, which rounding decides.
-                if (maxP == 0.0) continue
-                val exact = fastScan(input, options).records.filter { it.markerIndex == input.traits.indexOf(it.trait) }
-                assertEquals(calls.size, exact.size, "$encoding maxP $maxP")
-                assertTrue(exact.all { abs(it.rSquared - 1) < 1e-14 }, "$encoding maxP $maxP")
+                for (kernel in FastKernel.entries) {
+                    val case = "$encoding $kernel maxP $maxP"
+                    val records = fastScan(input, options, kernel).records
+                    val (exact, others) = records.partition { it.markerIndex == input.traits.indexOf(it.trait) }
+                    assertEquals(input.traits, exact.map { it.trait }, case)
+                    exact.forEach { assertPerfectFit(it, case) }
+                    if (maxP == 0.0) assertEquals(emptyList(), others, case)
+                    assertTrue(others.all { it.rSquared < 1 && it.statistic.isFinite() && it.p > 0 }, case)
+                }
             }
         }
     }
@@ -298,6 +305,23 @@ class FastAssociationParityTest {
         differ("F") { records -> edit(records) { it.copy(statistic = it.statistic * (1 + 1e-9)) } }
         differ("p") { records -> edit(records) { it.copy(p = it.p * (1 + 1e-9)) } }
         differ("df") { records -> edit(records) { it.copy(numeratorDf = 3 - it.numeratorDf) } }
+        // An exact fit against what rounding used to make of one: r2 alone would pass.
+        val perfect = scan.records[strong].copy(
+            rSquared = 1.0,
+            statistic = Double.POSITIVE_INFINITY,
+            p = 0.0,
+            log10P = Double.NEGATIVE_INFINITY,
+        )
+        fun fromPerfect(record: AssociationRecord) = FastAssociationParity.differences(
+            FastScan(listOf(perfect), scan.summary),
+            FastScan(listOf(record), scan.summary),
+        )
+        assertEquals(emptyList(), fromPerfect(perfect))
+        assertEquals(emptyList(), fromPerfect(perfect.copy(rSquared = 1.0.nextDown())))
+        assertEquals(1, fromPerfect(perfect.copy(statistic = 1.7e17)).size, "a finite F")
+        assertEquals(1, fromPerfect(perfect.copy(p = 4.9e-299)).size, "a p above 0")
+        assertEquals(1, fromPerfect(perfect.copy(log10P = -298.3)).size, "a finite log10 p")
+        assertEquals(1, fromPerfect(perfect.copy(p = Double.NaN)).size, "no p")
         val other = fastScan(input, FastAssociationOptions(0.5, MarkerEncoding.additiveDominance)).summary
         assertNotEquals(emptyList(), FastAssociationParity.differences(scan, FastScan(scan.records, other)), "summary")
     }
