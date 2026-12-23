@@ -6,6 +6,194 @@ versions follow [Semantic Versioning](https://semver.org).
 
 For what a release can actually do, read the [README](README.md); this file lists what changed.
 
+## 6.0.0-alpha.3 - 2026-12-17
+
+### Features
+
+- **core:** Log-space tail probabilities and log10 p-values
+- **core:** Dense linear algebra kernels
+- **core:** Linear model specification, design matrices, fits, and tests
+- **core:** Kinship matrix input, subsetting, and validation
+- **core:** Marker encodings and the MarkerSource seam
+- **core:** Association results, sinks, TASSEL 5-compatible GLM reports, and provenance
+- **core:** GLM reference kernel and the glm spec
+- **core:** Phenotype-only GLM and BLUEs
+- **core:** GLM permutation test
+- **core:** Hold genotype tables past Int.MAX_VALUE genotypes in segments
+- **core:** REML null mixed model with diagnostics
+- **core:** MLM P3D marker tests, replicated taxa, and the mlm spec
+- **core:** MLM per-marker variance re-estimation and marker-parallel workers
+- **core:** Compressed MLM with Optimum and Custom levels
+- **core:** Register glm and mlm and expose their report parts
+- **cli:** Glm and mlm subcommands, kinship input, and association outputs
+- **core:** Blues operation for TASSEL 5's phenoOnly GLM
+- **cli:** Tassel blues writes the BLUEs and the phenotype ANOVA
+- **core:** Stream association reports to files as the scan runs (#209)
+- **cli:** Glm --save-to-file and mlm --output-file write as they run (#209)
+- **core:** Association reports as row-by-row tables for front ends (#201)
+- **core:** Report wrong association attributes on their parameters (#201)
+- **app:** Kinship datasets and association analyses in the shared UI (#201)
+- **core:** Parse model formulas to ModelSpec (#208)
+- **core:** Model parameter for glm and mlm (#208)
+- **core:** Association plot points and lambda GC (#202)
+- **app:** Manhattan and QQ plots with SVG export (#202)
+- **core:** Port the TASSEL 5 additive FastAssociation scan (#245)
+- **core:** Register fast-association and stream its compact report (#246)
+- **core:** Simulate genotypes and phenotypes with known effects (#203)
+- **cli:** Dev simulate writes traits, truth, subpopulations, and kinship (#203)
+- **app:** Title the fast-association report and give it Manhattan and QQ plots
+- **core:** Multiple-testing corrections and lambda GC (#207)
+- **app:** Show the run's lambda GC in the QQ caption (#207)
+- **core:** Additive + dominance model for fast-association (#248)
+- **cli:** Time association operations in memory with dev association-bench
+
+### Fixes
+
+- **core:** Deflate the symmetric QL iteration against the matrix's norm
+- **core:** End the REML search at a flat grid
+- **core:** Settle fast-association's constant traits and replicated taxa (#246)
+- **core:** Skip monomorphic markers in MLM under the additive encodings (#255)
+- **core:** Record a GLM marker with nothing to test as NotEstimable (#254)
+- **core:** Count a GLM residual within 1e-13 of Σy² as zero (#253)
+- **core:** Keep a GLM add test Ok when only the full model has no error df (#254)
+- **core:** Count a blues residual within 1e-13 of Σy² as zero (#261)
+- **core:** Size glm's blocks for the browser and index reports from columns (#242)
+- **app:** Prepare result tables in slices and free closed results (#242)
+- **core:** Size glm's wasm blocks by measured work per marker (#242)
+- **core:** Size mlm's wasm blocks by its work per marker (#269)
+
+### Performance
+
+- **core:** Skip pivoting norms in unpivoted Householder QR
+- **core:** GLM fast path (FWL, closed-form dropped rows, traits batched, workers)
+- **core:** Compute U'M in 2 x 4 register blocks
+- **core:** Apply Householder reflectors to four columns per pass
+- **core:** Eigenvalues and projections without eigenvectors
+- **core:** Fit compressed null models from their groups
+- **core:** Find the fewest round-trip digits by bisection
+
+### Refactoring
+
+- **core:** Share GLM record assembly behind GlmBlockFits
+- **core:** Share the GLM band runner and data alignment (#245)
+
+### Tests
+
+- **testdata:** TASSEL 5 GLM goldens
+- **testdata:** Move the GLM departure rules into the golden MANIFEST
+- **core:** Give the tutorial GLM golden tests a longer timeout
+- **testdata:** Phenotype-only GLM goldens (BLUEs and taxon ANOVA)
+- **testdata:** TASSEL 5 MLM goldens and the tutorial kinship input
+- **core:** Count the MLM golden outputs in the manifest
+- **testdata:** Independent R REML fixtures for the MLM null model
+- **testdata:** MLM departure rule for errordf in the golden MANIFEST
+- **testdata:** MLM EachMarker departure rules in the golden MANIFEST
+- **testdata:** TASSEL 5 compressed MLM goldens and departure rules
+- **testdata:** TASSEL 5 FastAssociation goldens (#244)
+- **testdata:** OLS oracle for FastAssociation (#244)
+- **core:** Check the FastAssociation reference results (#244)
+- **core:** Check FastAssociation against the TASSEL 5 goldens and OLS oracle (#245)
+- **core:** Check the fast-association operation, stream, and chunk bound (#246)
+- **cli:** Compare streamed and in-memory fast-association output (#246)
+- **core:** Compare PortableMath NaN results as NaN (#203)
+- **core:** Edge-case validation of GLM and MLM (#204)
+- **core:** Simulation validation with a long-run Gradle property (#204)
+- **core:** Cross-platform pins and bounded-memory stubs for association (#204)
+- **core:** Ignored tests for the association defects #253, #254, #255 (#204)
+- **testdata:** PLINK 2, GCTA, and GEMMA oracle fixtures (#205)
+- **testdata:** TASSEL 5 EqtlAssociationPlugin goldens and additive + dominance oracle (#248)
+- **app:** Keep ClosedResultMemoryTest off a Compose layout bug (#268)
+
+### Documentation
+
+- **adr:** Plan association mapping and propose ADR-0025 to ADR-0029
+- **adr:** Link the association plan to epic #181 and its issues
+- **adr:** Accept ADR-0025 to ADR-0029 and record answers to Q1-Q9
+- **docs:** Match the streaming issue's scope to decision Q4
+- **testdata:** Correct the collinear golden README (c3 is kept by TASSEL 5)
+- Cite #236 for the blues operation
+- Porting ledger rows for streamed association reports (#209)
+- Porting ledger rows for the association UI (#201)
+- Porting ledger row for model formulas (#208)
+- Ledger row, benchmark, and screenshots for Manhattan and QQ plots (#202)
+- Porting ledger row for the FastAssociation goldens (#244)
+- Porting ledger row for the FastAssociation port (#245)
+- Fast-association example and porting ledger row (#246)
+- Porting ledger notes for the settled #245 questions (#246)
+- Porting ledger row for the simulator (#203)
+- Association validation guide and porting ledger row (#204)
+- Glm at a million sites in the browser, before and after (#242)
+- Glm's wasm block model and final browser numbers (#242)
+- Mlm at a million sites in the browser, before and after (#269)
+- **docs:** GLM, MLM, and FastAssociation at HPC and eQTL scale (#206)
+
+### Build
+
+- **testdata:** Add independent oracle fixtures for statistics
+- Association benchmark runner for GLM, MLM, and FastAssociation
+
+### Continuous integration
+
+- Print full stack traces of failed app tests (temporary, #268)
+- Keep full stack traces of failed app tests (#268)
+
+## 6.0.0-alpha.2 - 2026-11-24
+
+### Features
+
+- **core:** Read a nameless CSI with caller-supplied contig names
+- **core:** Parse a BCF 2.2 header into its dictionaries
+- **core:** Decode one BCF record into the VCF site and calls
+- **core:** Read a whole BCF into the same genotype table as VCF
+- **core:** Read one CSI region of a BCF
+- **cli:** Read a BCF whole file or one CSI region
+- **app:** Open a BCF and load one CSI region
+- **core:** Write VCF text from a genotype table
+- **core:** Write BGZF as stored blocks
+- **core:** Write BCF 2.2 records as stored BGZF
+- **core:** Compress BGZF blocks with pure-Kotlin DEFLATE
+- **core:** Compress BGZF blocks on more than one worker
+- **cli:** Select VCF and BCF writers from the output suffix
+- **core:** Share the bgzipped VCF writer
+- **app:** Export genotypes as VCF or BCF
+- **core:** Typed phenotype model and <Phenotype> reader
+- **core:** Read <Trait>, <Covariate>, <Factor>, and <Header> phenotype files
+- **core:** Immutable phenotype filters
+- **core:** Phenotype summary and missingness
+- **core:** Phenotype trait transforms
+- **core:** Intersect and union joins of phenotype tables
+- **core:** Align genotypes with phenotypes
+- **core:** Special functions and the TASSEL 5 F-test p-value
+- **core:** F, Student's t, and chi-square distributions
+- **cli:** Phenotype input and phenotype operations
+- **app:** Open, join, and export phenotypes on desktop and web
+
+### Performance
+
+- **core:** Decode BCF GT without rebuilding the VCF text
+
+### Refactoring
+
+- **core:** Share the VCF allele and genotype rules
+
+### Tests
+
+- **testdata:** Add BCF fixtures from the htslib 1.25 oracle
+- **testdata:** Add TASSEL 5 VCF export goldens
+- **testdata:** Add htslib BCF encodings of the VCF-export goldens
+- **testdata:** TASSEL 5 <Phenotype> format goldens
+- **testdata:** TASSEL 5 legacy phenotype format goldens
+- **core:** Drop ill-conditioned rows from the Colt special-function golden
+
+### Documentation
+
+- **adr:** Decide BCF reading and writing
+- Add the genotype export screenshots
+- Inventory and phased plan for phenotype support
+- **adr:** Propose ADR-0023, the phenotype model
+- **adr:** Record legacy phenotype reading rules in ADR-0023
+- **adr:** Propose ADR-0024, multi-input DataSet and phenotype joins
+
 ## 6.0.0-alpha.1 - 2026-11-09
 
 ### Features

@@ -8,10 +8,13 @@ An analysis is written once, in `commonMain`, and the same code runs in a comman
 desktop application, and a browser tab with no server. Every ported analysis is tested against
 TASSEL 5's own output, byte for byte where the format allows it.
 
-> **Status: alpha (`6.0.0-alpha.1`).** Genotype summary, site and taxa filters, Centered IBS kinship,
-> and PCA are ported, and this release reads bgzipped VCF and one region of a CSI- or TBI-indexed VCF
-> on the command line, the desktop app, and in the browser. It is not a replacement for TASSEL 5 yet,
-> and the [known limits](docs/poc/benchmarks.md#known-limits) are written down rather than glossed over.
+> **Status: alpha (`6.0.0-alpha.3`).** Genotype summary, site and taxa filters, Centered IBS kinship,
+> and PCA are ported, and this release adds association mapping: GLM, MLM (P3D, per-marker variance
+> re-estimation, and compression), phenotype-only BLUEs, and TASSEL 5's FastAssociation, with
+> Manhattan and QQ plots in the app. It reads bgzipped VCF, BCF, and one region of a CSI- or
+> TBI-indexed file, writes VCF and BCF, and reads, summarizes, transforms, and joins TASSEL 5 phenotype
+> files, on the command line, the desktop app, and in the browser. It is not a replacement for TASSEL 5
+> yet, and the [known limits](docs/poc/benchmarks.md#known-limits) are written down rather than glossed over.
 
 ## What works today
 
@@ -19,10 +22,17 @@ TASSEL 5's own output, byte for byte where the format allows it.
 |---|---|---|---|
 | Read HapMap, plain or gzipped | yes | yes | yes |
 | Read VCF, the `GT` field only, plain or bgzipped | yes | yes | yes |
+| Read BCF, whole file or one `.csi` region | yes | yes | yes |
 | Read one region of an indexed VCF (`.csi`, then `.tbi`) | yes (`--region`) | yes | yes |
+| Write VCF or BCF (chosen by output suffix) | yes | yes | yes |
+| Phenotypes: read, summarize, transform, filter, join | yes | yes | yes |
 | `summary`, `filter-sites`, `filter-taxa` | yes | yes | yes |
 | `kinship` (Centered IBS) | yes | yes | yes |
 | `pca` (scores, eigenvalues, eigenvectors) | yes | yes | yes |
+| Read a kinship matrix (TASSEL square-matrix text) | yes | yes | yes |
+| `glm` and `mlm` (Bonferroni or BH corrections, lambda GC), and `blues` | yes | yes | yes |
+| `fast-association` (additive, or additive + dominance) | yes | yes | yes |
+| Manhattan and QQ plots, with SVG export | no | yes | yes |
 | Write TASSEL 5-readable output | yes | yes | yes |
 
 The desktop and browser apps are the same Compose Multiplatform code, and both compute locally. The
