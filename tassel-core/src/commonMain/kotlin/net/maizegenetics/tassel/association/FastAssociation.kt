@@ -175,6 +175,21 @@ internal class FastAssociationData private constructor(
     }
 }
 
+/**
+ * Which kernel [fastAssociation] tests markers with. Every kernel gives the same pairs in the same order, with the same
+ * df and counts, and the same statistics to rounding (ADR-0025, ADR-0029); `FastAssociationParityTest` runs each entry
+ * against [Reference]. A choice for code and tests, as [GlmKernel] is: no operation parameter sets it.
+ */
+internal enum class FastKernel {
+    /**
+     * [FastWorker], the scan as first ported (tassel-6#245, tassel-6#248) and the only kernel so far: one marker at a
+     * time against every trait, each inner product added up in observation order. It is kept as the path other kernels
+     * are checked against (tassel-6#283), so change its arithmetic only to fix a bug: a test pins its `r2` and `F` bit
+     * for bit.
+     */
+    Reference,
+}
+
 /** What a scan found besides its records, for the provenance and for tests. */
 internal class FastAssociationSummary(
     /** TASSEL 5's `errdf` of a 1-df test: observations less the base model's rank less the marker. */
@@ -250,7 +265,7 @@ internal fun traitList(names: List<String>, shown: Int = 10): String {
  * records, one chunk per run. The markers of a run are split into up to [workers] contiguous bands, each scanned by its
  * own worker from the shared, read-only site block ([runBands]); a marker's records depend on nothing another marker
  * does, and bands are joined in marker order, so any [workers] gives the same records in the same order. Progress is
- * per block and cancellation per run.
+ * per block and cancellation per run. Every [kernel] gives the same result to rounding.
  *
  * @throws IllegalArgumentException when no error degree of freedom is left, or no trait has variation outside the base
  *   model.
@@ -264,7 +279,8 @@ internal suspend fun fastAssociation(
     sink: AssociationSink,
     progress: ProgressReporter = ProgressReporter.None,
     workers: Int = associationWorkerCount(),
-): FastAssociationSummary = scanPlan(FastPlan(input, options), options, sink, progress, workers)
+    kernel: FastKernel = FastKernel.Reference,
+): FastAssociationSummary = scanPlan(FastPlan(input, options), options, sink, progress, workers, kernel)
 
 /** The scan of [fastAssociation], once [plan] has fitted the base model and adjusted the traits. */
 private suspend fun scanPlan(
@@ -273,6 +289,7 @@ private suspend fun scanPlan(
     sink: AssociationSink,
     progress: ProgressReporter,
     workers: Int,
+    kernel: FastKernel,
 ): FastAssociationSummary {
     require(workers > 0) { "workers must be positive: $workers" }
     val genotypes = plan.data.genotypes
@@ -282,7 +299,11 @@ private suspend fun scanPlan(
     // Off unless a benchmark asks for it (tassel-6#282).
     val profile = currentCoroutineContext()[FastScanProfile]
     val clocks = profile?.begin(workers, plan.traits.size, runLength)
-    val states = Array(workers) { FastWorker(plan, clocks?.get(it)) }
+    val states = Array(workers) {
+        when (kernel) {
+            FastKernel.Reference -> FastWorker(plan, clocks?.get(it))
+        }
+    }
     var done = 0L
     var sequence = 0
     progress.report(0L, total, FAST_ASSOCIATION)
@@ -333,6 +354,7 @@ internal suspend fun fastAssociationTable(
     progress: ProgressReporter = ProgressReporter.None,
     workers: Int = associationWorkerCount(),
     files: FastAssociationFiles? = null,
+    kernel: FastKernel = FastKernel.Reference,
 ): AssociationTable {
     val plan = FastPlan(input, options)
     // The scan reports by the R^2 threshold itself, so the collector keeps every record it is sent.
@@ -355,7 +377,7 @@ internal suspend fun fastAssociationTable(
     )
     var summary: FastAssociationSummary? = null
     return collector.collect(
-        scan = { summary = scanPlan(plan, options, collector, progress, workers) },
+        scan = { summary = scanPlan(plan, options, collector, progress, workers, kernel) },
         finish = {
             val scan = checkNotNull(summary)
             val excludedMarkers = mapOf(SkipReason.NotEstimable.name to scan.invariantMarkers).filterValues { it > 0 }
@@ -537,8 +559,8 @@ private class FastPlan(input: FastAssociationData, options: FastAssociationOptio
 }
 
 /**
- * One worker's buffers and counts. Scans a band of a block's markers into its own list of records, timing each phase of a
- * marker with [clock] when the scan is profiled (tassel-6#282).
+ * One worker's buffers and counts under [FastKernel.Reference]. Scans a band of a block's markers into its own list of
+ * records, timing each phase of a marker with [clock] when the scan is profiled (tassel-6#282).
  */
 private class FastWorker(private val plan: FastPlan, private val clock: FastScanProfile.Worker?) {
     private val site = ByteArray(plan.genotyped.size)

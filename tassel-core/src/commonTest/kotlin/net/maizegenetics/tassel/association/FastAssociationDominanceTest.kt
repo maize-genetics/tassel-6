@@ -27,6 +27,7 @@ import kotlin.time.Duration.Companion.minutes
  * `fast-association` with `encoding = additiveDominance` (#248) against TASSEL 5's `EqtlAssociationPlugin` goldens, with
  * the df departure F1 set aside cell by cell ([FastAssociationDepartures]), and against the independent fit of every
  * unfiltered pair (`testdata/oracle/models/fast-association-dominance.tests.tsv`), whose df each record must have.
+ * Every [FastKernel] is checked against them (#283).
  */
 class FastAssociationDominanceTest {
     private class Inputs {
@@ -102,7 +103,8 @@ class FastAssociationDominanceTest {
         input: FastAssociationData,
         options: FastAssociationOptions = UNFILTERED,
         workers: Int = associationWorkerCount(),
-    ): AssociationTable = fastAssociationTable(input, options, workers = workers)
+        kernel: FastKernel = FastKernel.Reference,
+    ): AssociationTable = fastAssociationTable(input, options, workers = workers, kernel = kernel)
 
     private suspend fun tutorial(genotypes: GenotypeTable) =
         FastAssociationData.of(DataSet.of(genotypes, inputs.traits(), inputs.structure()), tutorialSpec)
@@ -117,27 +119,36 @@ class FastAssociationDominanceTest {
     @Test
     fun tutorialWithoutMissingCalls() = runTest(timeout = HEAVY) {
         val input = tutorial(inputs.complete())
-        val all = run(input)
-        check("fast-association-dominance-tutorial/complete.max-p-1", all)
-        check("fast-association-dominance-tutorial/complete.default", run(input, DEFAULT))
-        // Inbreds without missing calls: most sites have three classes, and those with a heterozygote and one
-        // homozygote only, or no heterozygote, are tested with 1 df.
-        val df = markerDf(all).values.groupingBy { it }.eachCount()
-        assertEquals(setOf(1, 2), df.keys)
-        assertTrue("marker_df=2, or 1 at ${df[1]} markers" in all.provenance.model, all.provenance.model)
+        for (kernel in FastKernel.entries) {
+            val all = run(input, kernel = kernel)
+            check("fast-association-dominance-tutorial/complete.max-p-1", all)
+            check("fast-association-dominance-tutorial/complete.default", run(input, DEFAULT, kernel = kernel))
+            // Inbreds without missing calls: most sites have three classes, and those with a heterozygote and one
+            // homozygote only, or no heterozygote, are tested with 1 df.
+            val df = markerDf(all).values.groupingBy { it }.eachCount()
+            assertEquals(setOf(1, 2), df.keys)
+            assertTrue("marker_df=2, or 1 at ${df[1]} markers" in all.provenance.model, all.provenance.model)
+        }
     }
 
     @Test
     fun tutorialWithMissingCalls() = runTest(timeout = HEAVY) {
-        check("fast-association-dominance-tutorial/missing.max-p-1", run(tutorial(inputs.chr9and10())))
+        val input = tutorial(inputs.chr9and10())
+        for (kernel in FastKernel.entries) {
+            check("fast-association-dominance-tutorial/missing.max-p-1", run(input, kernel = kernel))
+        }
     }
 
     @Test
     fun syntheticJoinsAndEdgeSites() = runTest {
-        val intersect = run(synthetic())
+        for (kernel in FastKernel.entries) syntheticJoinsAndEdgeSites(kernel)
+    }
+
+    private suspend fun syntheticJoinsAndEdgeSites(kernel: FastKernel) {
+        val intersect = run(synthetic(), kernel = kernel)
         check("fast-association-dominance-synthetic/intersect.max-p-1", intersect)
-        check("fast-association-dominance-synthetic/intersect.default", run(synthetic(), DEFAULT))
-        val union = run(synthetic(JoinType.union))
+        check("fast-association-dominance-synthetic/intersect.default", run(synthetic(), DEFAULT, kernel = kernel))
+        val union = run(synthetic(JoinType.union), kernel = kernel)
         check("fast-association-dominance-synthetic/union.max-p-1", union)
         // A missing call takes the tested observations' mean, so the joins agree; only the frequencies differ.
         fun withoutCounts(table: AssociationTable) =
@@ -167,7 +178,7 @@ class FastAssociationDominanceTest {
             assertTrue(model.endsWith("; traits=y1,y2,y3"), model)
         }
 
-        val edges = run(synthetic(genotypes = inputs.edges()))
+        val edges = run(synthetic(genotypes = inputs.edges()), kernel = kernel)
         check("fast-association-dominance-synthetic/edges.max-p-1", edges)
         assertEquals(
             mapOf("half_calls" to 2, "two_class_missing" to 2, "hom_missing" to 1, "multiallelic_hets" to 1),

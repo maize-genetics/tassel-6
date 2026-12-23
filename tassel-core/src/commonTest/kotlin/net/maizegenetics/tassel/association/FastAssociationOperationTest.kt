@@ -265,6 +265,27 @@ class FastAssociationOperationTest {
         assertEquals(ignored.records.toList(), run("maxP" to 1.0, "maxThreads" to 1).records.toList())
     }
 
+    /** Neither marker model tests replicated taxa or missing values, and a refused run writes no report (#283). */
+    @Test
+    fun bothMarkerModelsRefuseReplicatesAndMissingValues() = runTest {
+        val lines = TestData.readText("association/fast_synthetic_traits.txt").trimEnd('\n').split('\n')
+        val incomplete = lines.take(3) + lines[3].replace("16.166", "NaN") + lines.drop(4)
+        val cases = mapOf(
+            "taxon 'S01' has 2 observations" to lines + lines[3],
+            "There is missing data in the phenotype y1 (1 of 36 observations" to incomplete,
+        )
+        for ((message, rows) in cases) {
+            val input = DataSet.of(genotypes(), phenotype(rows.joinToString("\n", postfix = "\n")))
+            for (encoding in listOf("additive", "additiveDominance")) {
+                val error = assertFailsWith<IllegalArgumentException>("$encoding: $message") {
+                    run("encoding" to encoding, "writeToFile" to true, "outputFile" to path("refused"), input = input)
+                }
+                assertContains(error.message.orEmpty(), message)
+                assertEquals(emptyList(), left())
+            }
+        }
+    }
+
     @Test
     fun aTraitWithNoVariationIsLeftOutOfTheStreamWithAWarning() = runTest {
         val streamed = run(
