@@ -1,0 +1,9 @@
+date	dataset	analysis	method	mode	threads	workers	heap	max_p	run	status	wall_s	model_s	test_s	read_s	rss_mib	rows	bytes	taxa	markers	traits	report
+2026-12-23T15:54:18Z	traits100k	fast-association	t5-fast	compute	64	64 testers + reader + writer	32g	1e-5	warmup	ok	38.495718173	NA	NA	NA	2944	18133	NA	1000	100000	2000	in-memory TableReport
+2026-12-23T15:54:18Z	traits100k	fast-association	t5-fast	compute	64	64 testers + reader + writer	32g	1e-5	1	ok	31.622115808	NA	NA	NA	2944	18133	NA	1000	100000	2000	in-memory TableReport
+2026-12-23T15:54:18Z	traits100k	fast-association	t5-fast	compute	64	64 testers + reader + writer	32g	1e-5	2	ok	28.355548313	NA	NA	NA	2944	18133	NA	1000	100000	2000	in-memory TableReport
+2026-12-23T15:54:18Z	traits100k	fast-association	t5-fast	compute	64	64 testers + reader + writer	32g	1e-5	3	ok	29.388943653	NA	NA	NA	2944	18133	NA	1000	100000	2000	in-memory TableReport
+2026-12-23T16:00:59Z	traits100k	fast-association	t6-fast	compute	64	64	32g	1e-5	warmup	ok	89.473410	0.317606	89.155803	4.068038	2261	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-23T16:00:59Z	traits100k	fast-association	t6-fast	compute	64	64	32g	1e-5	1	ok	89.639606	0.531088	89.108518	4.068038	2261	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-23T16:00:59Z	traits100k	fast-association	t6-fast	compute	64	64	32g	1e-5	2	ok	105.628762	0.105973	105.522789	4.068038	2261	18133	NA	1000	100000	2000	in-memory AssociationTable
+2026-12-23T16:00:59Z	traits100k	fast-association	t6-fast	compute	64	64	32g	1e-5	3	ok	111.327192	0.111864	111.215327	4.068038	2261	18133	NA	1000	100000	2000	in-memory AssociationTable

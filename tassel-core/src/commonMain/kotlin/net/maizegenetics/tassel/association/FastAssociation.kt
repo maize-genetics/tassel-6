@@ -276,10 +276,13 @@ private suspend fun scanPlan(
 ): FastAssociationSummary {
     require(workers > 0) { "workers must be positive: $workers" }
     val genotypes = plan.data.genotypes
-    val states = Array(workers) { FastWorker(plan) }
     val total = genotypes.numberOfSites.toLong()
     // At most chunkRecords records per chunk, unless one marker per worker is already more.
     val runLength = maxOf(options.chunkRecords / plan.traits.size, workers).coerceAtMost(options.blockSize)
+    // Off unless a benchmark asks for it (tassel-6#282).
+    val profile = currentCoroutineContext()[FastScanProfile]
+    val clocks = profile?.begin(workers, plan.traits.size, runLength)
+    val states = Array(workers) { FastWorker(plan, clocks?.get(it)) }
     var done = 0L
     var sequence = 0
     progress.report(0L, total, FAST_ASSOCIATION)
@@ -292,14 +295,19 @@ private suspend fun scanPlan(
             val offset = first + start
             val bands = bands(length, workers)
             val outputs = Array(bands.size) { ArrayList<AssociationRecord>() }
+            profile?.lap(FastScanSection.Blocks)
             runBands(bands) { w, band -> states[w].scan(block, offset, band, outputs[w]) }
+            profile?.endRun(bands.size, length)
             val records = ArrayList<AssociationRecord>(outputs.sumOf { it.size })
             outputs.forEach { records.addAll(it) }
+            profile?.lap(FastScanSection.Merge)
             sink.accept(AssociationChunk(sequence++, records))
+            profile?.lap(FastScanSection.Sink)
             start += length
         }
         done += count
         progress.report(done, total, FAST_ASSOCIATION)
+        profile?.lap(FastScanSection.Progress)
     }
     return FastAssociationSummary(
         plan.errorDf,
@@ -528,8 +536,11 @@ private class FastPlan(input: FastAssociationData, options: FastAssociationOptio
     }
 }
 
-/** One worker's buffers and counts. Scans a band of a block's markers into its own list of records. */
-private class FastWorker(private val plan: FastPlan) {
+/**
+ * One worker's buffers and counts. Scans a band of a block's markers into its own list of records, timing each phase of a
+ * marker with [clock] when the scan is profiled (tassel-6#282).
+ */
+private class FastWorker(private val plan: FastPlan, private val clock: FastScanProfile.Worker?) {
     private val site = ByteArray(plan.genotyped.size)
     private val x = DoubleArray(plan.n)
 
@@ -543,12 +554,15 @@ private class FastWorker(private val plan: FastPlan) {
         private set
 
     fun scan(block: SiteBlock, first: Int, band: IntRange, out: MutableList<AssociationRecord>) {
+        clock?.startBand()
         for (i in band) {
             val marker = first + i
             block.copySiteGenotypes(marker, site)
             val stats = AlleleStats.of(site)
+            clock?.lap(FastScanPhase.Decode)
             if (plan.dominance) scanDominance(marker, stats, out) else scanAdditive(marker, stats, out)
         }
+        clock?.endBand(band.last - band.first + 1)
     }
 
     /** The genotype of observation [i] at the copied site: [Genotype.UNKNOWN] when it has no genotype row. */
@@ -569,8 +583,10 @@ private class FastWorker(private val plan: FastPlan) {
             }
             x[i] = value
         }
+        clock?.lap(FastScanPhase.Code)
         plan.qr.applyQt(x)
         val norm = residualNorm(x)
+        clock?.lap(FastScanPhase.Rotate)
         if (norm < INVARIANT_NORM) {
             invariant++
             return
@@ -587,9 +603,14 @@ private class FastWorker(private val plan: FastPlan) {
             val r = dot * scale
             val r2 = r * r
             if (!(r2 >= plan.minR2)) continue
+            clock?.lap(FastScanPhase.Test)
             val at = shared ?: MarkerRecords(plan, marker, stats).also { shared = it }
             out += at.record(plan.traits[t], r2, 1)
+            clock?.countRecord()
+            clock?.lap(FastScanPhase.Record)
         }
+        clock?.countTests(plan.traits.size)
+        clock?.lap(FastScanPhase.Test)
     }
 
     /**
@@ -620,6 +641,7 @@ private class FastWorker(private val plan: FastPlan) {
             heterozygous += d[i]
         }
         if (called == 0) {
+            clock?.lap(FastScanPhase.Code)
             // Every call missing: TASSEL 5's mean is NaN, so is every r2, and nothing is reported.
             invariant++
             return
@@ -637,6 +659,7 @@ private class FastWorker(private val plan: FastPlan) {
             x[i] -= centered
             d[i] -= dominanceMean
         }
+        clock?.lap(FastScanPhase.Code)
         plan.qr.applyQt(x)
         plan.qr.applyQt(d)
         val rank = plan.rank
@@ -648,6 +671,7 @@ private class FastWorker(private val plan: FastPlan) {
         }
         val additiveNorm = sqrt(xx)
         if (additiveNorm < INVARIANT_NORM) {
+            clock?.lap(FastScanPhase.Rotate)
             // TASSEL 5 divides by the additive column's zero norm here and reports nothing for the marker.
             invariant++
             return
@@ -666,6 +690,7 @@ private class FastWorker(private val plan: FastPlan) {
         val dominanceScale = if (df == 2) 1.0 / dominanceNorm else 0.0
         val length = n - rank
         val residuals = plan.residuals.data
+        clock?.lap(FastScanPhase.Rotate)
         var shared: MarkerRecords? = null
         for (t in plan.traits.indices) {
             val offset = t * length
@@ -684,9 +709,14 @@ private class FastWorker(private val plan: FastPlan) {
                 r1 * r1
             }
             if (!(r2 >= threshold)) continue
+            clock?.lap(FastScanPhase.Test)
             val at = shared ?: MarkerRecords(plan, marker, stats).also { shared = it }
             out += at.record(plan.traits[t], r2, df)
+            clock?.countRecord()
+            clock?.lap(FastScanPhase.Record)
         }
+        clock?.countTests(plan.traits.size)
+        clock?.lap(FastScanPhase.Test)
     }
 
     /** The norm of [v]'s residual coordinates, its entries from the base model's rank on. */

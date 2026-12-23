@@ -10,13 +10,18 @@ import com.github.ajalt.clikt.parameters.types.choice
 import com.github.ajalt.clikt.parameters.types.int
 import com.github.ajalt.clikt.parameters.types.restrictTo
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import net.maizegenetics.tassel.association.AssociationTable
+import net.maizegenetics.tassel.association.FastScanProfile
 import net.maizegenetics.tassel.association.reportParts
 import net.maizegenetics.tassel.engine.LocalEngine
 import net.maizegenetics.tassel.engine.RunRequest
 import net.maizegenetics.tassel.ops.Progress
 import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.ops.TasselOperations
+import java.nio.file.Files
+import java.nio.file.Paths
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.TimeSource
 
 /**
@@ -33,6 +38,10 @@ import kotlin.time.TimeSource
  * marker scan, which holds the join, the design, the null model (MLM's kinship decomposition and REML), and the first
  * marker block. `test` is the rest. One line per run, warm-up first, then a summary with the median, so the script
  * keeps every timing and can flag spread.
+ *
+ * `--scan-profile FILE` splits each `fast-association` scan further with a [FastScanProfile] (tassel-6#282) and writes
+ * every run's measures to FILE, tab-separated: the run, `scan` or a worker, the measure, and its value. The clock
+ * reads slow the runs, so time a build without it.
  */
 class AssociationBench : CliktCommand(name = "association-bench") {
     override fun help(context: Context): String =
@@ -49,6 +58,11 @@ class AssociationBench : CliktCommand(name = "association-bench") {
     ).multiple()
     private val runs by option("--runs", help = "Timed runs after one discarded warm-up", metavar = "INT")
         .int().restrictTo(min = 1).default(3)
+    private val scanProfile by option(
+        "--scan-profile",
+        help = "Write each fast-association run's time by scan section, worker, and marker phase to this file (slower)",
+        metavar = "FILE",
+    )
 
     override fun run() = cliRun {
         val parameters = settings.associate { setting ->
@@ -58,6 +72,11 @@ class AssociationBench : CliktCommand(name = "association-bench") {
         }
         val streaming = parameters.keys.intersect(setOf("saveToFile", "outputFile", "writeToFile", "siteFile"))
         require(streaming.isEmpty()) { "association-bench does not write reports; drop ${streaming.joinToString()}" }
+        require(scanProfile == null || operation == "fast-association") {
+            "--scan-profile is for --operation fast-association"
+        }
+        val profile = scanProfile?.let { FastScanProfile() }
+        val profileText = StringBuilder("run\tscope\tmeasure\tvalue\n")
         val registry = TasselOperations.registry
         registry[operation]?.bind(parameters)
         val engine = LocalEngine(registry)
@@ -71,7 +90,9 @@ class AssociationBench : CliktCommand(name = "association-bench") {
             var rows = 0L
             repeat(runs + 1) { iteration ->
                 val stages = StageClock(operation)
-                val result = engine.get(engine.run(RunRequest(operation, handle, parameters), stages))
+                val result = withContext(profile ?: EmptyCoroutineContext) {
+                    engine.get(engine.run(RunRequest(operation, handle, parameters), stages))
+                }
                 val total = stages.finish()
                 val table = result as AssociationTable
                 rows = table.reportParts().firstOrNull()?.table?.rowCount?.toLong() ?: 0L
@@ -80,6 +101,9 @@ class AssociationBench : CliktCommand(name = "association-bench") {
                     "run=$label total=${seconds(total)} model=${seconds(stages.model)} " +
                         "test=${seconds(total - stages.model)} rows=$rows",
                 )
+                profile?.forEachMeasure { scope, measure, value ->
+                    profileText.append("$label\t$scope\t$measure\t$value\n")
+                }
                 if (iteration > 0) {
                     totals[iteration - 1] = total
                     models[iteration - 1] = stages.model
@@ -96,6 +120,7 @@ class AssociationBench : CliktCommand(name = "association-bench") {
                         .availableProcessors()} rows=$rows",
             )
         }
+        if (profile != null) Files.writeString(Paths.get(checkNotNull(scanProfile)), profileText)
     }
 }
 
