@@ -75,6 +75,46 @@ class PlotSvgTest {
     }
 
     @Test
+    fun exactFitsAreTrianglesInALabeledBand() = runTest {
+        val exact = TraitPoints(
+            trait = "EarHT",
+            chromosomes = listOf("1", "2"),
+            chromosome = intArrayOf(0, 0, 1, 1),
+            position = intArrayOf(100, 900, 50, 700),
+            minusLog10P = doubleArrayOf(0.5, Double.POSITIVE_INFINITY, 1.0, Double.POSITIVE_INFINITY),
+            marker = { "m$it" },
+        )
+        val plots = listOf(
+            PlotKind.Manhattan to exact,
+            PlotKind.QQ to exact,
+            PlotKind.Manhattan to TraitPoints(
+                exact.trait,
+                exact.chromosomes,
+                exact.chromosome,
+                exact.position,
+                exact.minusLog10P,
+                exact.marker,
+                maxP = 1e-3,
+            ),
+        )
+        for ((kind, points) in plots) {
+            val svg = svg(kind, points)
+            val triangles = Regex("<polygon points=\"([^\"]*)\"/>").findAll(svg).map { it.groupValues[1] }.toList()
+            assertEquals(2, triangles.size, "$kind")
+            // Three corners each: the top 4 pixels above the middle of the 24-pixel band, the others 2 below it.
+            for (triangle in triangles) {
+                val corners = triangle.split(' ').map { it.toDouble() }
+                assertEquals(6, corners.size, triangle)
+                assertEquals(listOf(8.0, 14.0, 14.0), listOf(corners[1], corners[3], corners[5]), triangle)
+            }
+            assertEquals(2, Regex("<circle ").findAll(svg).count(), "$kind")
+            assertEquals(1, Regex(">p = 0</text>").findAll(svg).count(), "$kind")
+            assertFalse("Infinity" in svg || "NaN" in svg, "$kind")
+        }
+        assertFalse("p = 0" in svg(PlotKind.Manhattan) || "<polygon" in svg(PlotKind.QQ), "no exact fit, no band")
+    }
+
+    @Test
     fun exportsAreNamedAfterTheReportAndTheTrait() {
         assertEquals(
             "g.glm.glm_stats.EarHT.manhattan.svg",

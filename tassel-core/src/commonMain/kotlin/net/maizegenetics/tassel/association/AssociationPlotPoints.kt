@@ -10,8 +10,9 @@ import kotlin.math.pow
  *
  * The main test of a (trait, marker) is its first record: the omnibus genotype test, which is TASSEL 5's `p` column,
  * or the dosage test of a reference-probability GLM. Additive and dominance tests are not points. A main test that
- * was skipped or failed, or whose `log10 p` is not finite, is not a point either; TASSEL 5 writes `NaN` for a
- * monomorphic marker's `p`, and its plots draw nothing there.
+ * was skipped or failed, or that has no `log10 p` (`NaN`), is not a point either; TASSEL 5 writes `NaN` for a
+ * monomorphic marker's `p`, and its plots draw nothing there. A marker that fits the trait exactly is a point, with
+ * `p = 0` and a `log10 p` of `-Infinity` (tassel-6#325): the points are the tests a `glm` or `mlm` summary counts.
  *
  * Points keep the table's order for the trait, which is marker order. Nothing is sorted, so markers that are not in
  * genome order stay as they are.
@@ -48,7 +49,10 @@ class AssociationPlotPoints internal constructor(
     /** Position of [point] on its chromosome, as the genotype table gives it. */
     fun position(point: Int): Int = positions[point]
 
-    /** `log10 p` of [point]'s main test, as the result holds it: finite, at most 0, and below `-308` past underflow. */
+    /**
+     * `log10 p` of [point]'s main test, as the result holds it: at most 0, below `-308` and still finite where `p`
+     * underflows, and `-Infinity` for a marker that fits the trait exactly, whose `p` is 0. Never NaN.
+     */
     fun log10P(point: Int): Double = log10Ps[point]
 
     /** The name of [point]'s marker. */
@@ -66,6 +70,7 @@ class AssociationPlotPoints internal constructor(
      * the lambda of the points, [pointInflation].
      *
      * NaN when the trait has no tested marker, or when a result without a summary lambda kept only `p <= maxP`.
+     * Infinite when the median `p` is 0, as when more than half of the tests are exact fits.
      */
     val genomicInflation: Double by lazy { runInflation?.lambda ?: pointInflation }
 
@@ -98,7 +103,7 @@ suspend fun AssociationTable.plotPoints(pause: suspend () -> Unit = {}): List<As
     // A record is a main test when it starts a (trait, marker) run in append order; see AssociationRecord.
     fun isPoint(row: Int, previousTrait: Int, previousMarker: Int): Boolean {
         val starts = columns.traitCode(row) != previousTrait || columns.markerIndexAt(row) != previousMarker
-        return starts && columns.isOkAt(row) && columns.log10PAt(row).isFinite()
+        return starts && columns.countedAt(row)
     }
 
     val counts = IntArray(traitNames.size)

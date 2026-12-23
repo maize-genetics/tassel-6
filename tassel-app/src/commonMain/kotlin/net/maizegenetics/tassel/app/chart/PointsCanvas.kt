@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
@@ -70,8 +71,8 @@ private const val LABEL_GAP = 4f
 private const val LABEL_SPACING = 6f
 
 /**
- * A [PlotScene] on one [Canvas]: grid lines, axis labels, the points, the scene's lines, and a label for the point
- * under the pointer.
+ * A [PlotScene] on one [Canvas]: grid lines, axis labels, the points (dots, and triangles for exact fits), the scene's
+ * lines, and a label for the point under the pointer.
  *
  * The points are painted once into a bitmap, [PAINT_SLICE] at a time with a yield between slices, so a plot of a
  * hundred thousand dots neither freezes the page while it fills nor redraws them all when the pointer moves. Until a
@@ -95,8 +96,8 @@ internal fun PointsCanvas(
 ) {
     val measurer = rememberTextMeasurer(cacheSize = 64)
     val style = MaterialTheme.typography.labelSmall.copy(color = colors.label)
-    // Points sit up to one radius outside the drawing area, so the bitmap has that much room on every side.
-    val pad = ceil(radius)
+    // A triangle reaches past the drawing area's edge, farther than a dot, so the bitmap has that much room all round.
+    val pad = ceil(EXACT_FIT_REACH * radius)
     val bitmap = remember(scene) {
         scene?.let { ImageBitmap(ceil(it.frame.width + 2 * pad).toInt(), ceil(it.frame.height + 2 * pad).toInt()) }
     }
@@ -138,7 +139,10 @@ internal fun PointsCanvas(
     }
 }
 
-/** Paints [scene]'s points into [bitmap], a slice at a time, reporting how many are painted after each. */
+/**
+ * Paints [scene]'s points into [bitmap], dots and the triangles of exact fits, a slice at a time, reporting how many are
+ * painted after each.
+ */
 private suspend fun paintPoints(
     scene: PlotScene,
     bitmap: ImageBitmap,
@@ -161,8 +165,14 @@ private suspend fun paintPoints(
     while (start < scene.size) {
         val end = min(scene.size, start + PAINT_SLICE)
         val counts = IntArray(palette.size)
+        val triangles = arrayOfNulls<Path>(palette.size)
         for (point in start until end) {
             val color = scene.colorIndex[point] % palette.size
+            if (scene.exactFit[point]) {
+                val path = triangles[color] ?: Path().also { triangles[color] = it }
+                path.addTriangle(exactFitTriangle(scene.pixelX[point] + pad, scene.pixelY[point] + pad, radius))
+                continue
+            }
             val buffer = buffers[color]
             buffer[2 * counts[color]] = scene.pixelX[point] + pad
             buffer[2 * counts[color] + 1] = scene.pixelY[point] + pad
@@ -172,6 +182,7 @@ private suspend fun paintPoints(
             if (counts[color] > 0) {
                 canvas.drawRawPoints(PointMode.Points, buffers[color].copyOf(2 * counts[color]), paints[color])
             }
+            triangles[color]?.let { canvas.drawPath(it, paints[color]) }
         }
         start = end
         onPainted(start)
@@ -179,7 +190,15 @@ private suspend fun paintPoints(
     }
 }
 
-/** Grid lines and labels for y, labels for x, and both axis titles. */
+/** Adds the triangle with [corners], x and y in turn ([exactFitTriangle]). */
+private fun Path.addTriangle(corners: FloatArray) {
+    moveTo(corners[0], corners[1])
+    lineTo(corners[2], corners[3])
+    lineTo(corners[4], corners[5])
+    close()
+}
+
+/** Grid lines and labels for y, the label of the band of exact fits, labels for x, and both axis titles. */
 @Suppress("LongParameterList")
 private fun DrawScope.drawAxes(
     scene: PlotScene,
@@ -194,12 +213,16 @@ private fun DrawScope.drawAxes(
     val left = margins.left
     val top = margins.top
     val bottom = top + frame.height
+    fun yLabel(text: String, y: Float) {
+        val label = measurer.measure(text, style, maxLines = 1)
+        drawText(label, topLeft = Offset(left - LABEL_GAP - label.size.width, y - label.size.height / 2f))
+    }
     for (tick in scene.yTicks) {
         val y = top + frame.pixelY(tick)
         drawLine(colors.grid, Offset(left, y), Offset(left + frame.width, y), strokeWidth = 1f)
-        val label = measurer.measure(decimals(tick, scene.yDigits), style, maxLines = 1)
-        drawText(label, topLeft = Offset(left - LABEL_GAP - label.size.width, y - label.size.height / 2f))
+        yLabel(decimals(tick, scene.yDigits), y)
     }
+    if (frame.band > 0f) yLabel(EXACT_FIT_TICK, top + frame.band / 2f)
     drawLine(colors.reference, Offset(left, top), Offset(left, bottom), strokeWidth = 1f)
     drawLine(colors.reference, Offset(left, bottom), Offset(left + frame.width, bottom), strokeWidth = 1f)
 
@@ -219,10 +242,10 @@ private fun DrawScope.drawAxes(
         xLabel,
         topLeft = Offset(left + (frame.width - xLabel.size.width) / 2f, bottom + 2 * LABEL_GAP + labelHeight),
     )
-    val yLabel = measurer.measure(yTitle, style, maxLines = 1)
-    val pivot = Offset(yLabel.size.height / 2f + 1f, top + frame.height / 2f)
+    val title = measurer.measure(yTitle, style, maxLines = 1)
+    val pivot = Offset(title.size.height / 2f + 1f, top + frame.height / 2f)
     rotate(degrees = -90f, pivot = pivot) {
-        drawText(yLabel, topLeft = Offset(pivot.x - yLabel.size.width / 2f, pivot.y - yLabel.size.height / 2f))
+        drawText(title, topLeft = Offset(pivot.x - title.size.width / 2f, pivot.y - title.size.height / 2f))
     }
 }
 
@@ -264,7 +287,8 @@ private fun DrawScope.drawHover(
     style: TextStyle,
 ) {
     val center = Offset(margins.left + scene.pixelX[shown], margins.top + scene.pixelY[shown])
-    drawCircle(colors.line, radius = radius * 2f, center = center, style = Stroke(width = 1.5f))
+    val ring = if (scene.exactFit[shown]) radius * (EXACT_FIT_REACH + 1f) else radius * 2f
+    drawCircle(colors.line, radius = ring, center = center, style = Stroke(width = 1.5f))
     val measured = lines.map { measurer.measure(it, style, maxLines = 1) }
     val padding = 6f
     val width = measured.maxOf { it.size.width } + 2 * padding
