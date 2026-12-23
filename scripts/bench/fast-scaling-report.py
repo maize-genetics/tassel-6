@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Markdown tables from the runs, scan profiles, and counters of scripts/bench/fast-scaling.sh (tassel-6#282).
 
-Usage: python3 -I scripts/bench/fast-scaling-report.py OUT
+Usage: python3 -I scripts/bench/fast-scaling-report.py OUT [--profile-summary FILE]
+
+--profile-summary writes profile.tsv, which has a line per worker and measure, as one row per run: the scan's measures,
+the workers' sums, and the least and most any worker had.
 
 Medians are of the measured runs, warm-ups left out; `!` marks a spread (max less min) over 10% of the median. Shares are
 of worker time, workers x wall, so a row's shares and its idle time add up to 100%.
@@ -44,6 +47,11 @@ def seconds(values):
     return f"{middle:.2f} s ({min(values):.2f} to {max(values):.2f}){flag}"
 
 
+def unit(profiles, seconds_name, count_name):
+    """Worker microseconds per test or record, over [profiles]."""
+    return 1e6 * sum(p[("worker", seconds_name)] for p in profiles) / sum(p[("worker", count_name)] for p in profiles)
+
+
 def table(title, header, rows):
     if not rows:
         return
@@ -54,12 +62,44 @@ def table(title, header, rows):
         print("| " + " | ".join(str(cell) for cell in row) + " |")
 
 
+def summarize_profile(rows, path):
+    """One row per profiled run of [rows], profile.tsv's lines, to [path]."""
+    keys = ["suite", "dataset", "max_p", "encoding", "traits", "workers", "run"]
+    runs, columns = [], []
+    for row in rows:
+        # A scan's first measure starts a run; the same cell may have been run by more than one process.
+        if row["scope"] == "scan" and row["measure"] == "workers":
+            runs.append(({key: row[key] for key in keys}, defaultdict(list)))
+        name = row["measure"] if row["scope"] == "scan" else "worker_" + row["measure"]
+        if name not in ("workers", "traits"):
+            runs[-1][1][name].append(float(row["value"]))
+            if name not in columns:
+                columns.append(name)
+    header = list(keys)
+    for name in columns:
+        header += [name] if not name.startswith("worker_") else [f"{name}_{kind}" for kind in ("sum", "min", "max")]
+    with open(path, "w") as file:
+        print(*header, sep="\t", file=file)
+        for key, values in runs:
+            cells = list(key.values())
+            for name in columns:
+                numbers = values[name]
+                cells += [f"{v:.9g}" for v in
+                          (numbers if not name.startswith("worker_") else (sum(numbers), min(numbers), max(numbers)))]
+            print(*cells, sep="\t", file=file)
+
+
 def main():
     out = sys.argv[1]
-    runs, counters = defaultdict(list), defaultdict(list)
+    if "--profile-summary" in sys.argv:
+        summarize_profile(load(f"{out}/profile.tsv"), sys.argv[sys.argv.index("--profile-summary") + 1])
+    runs, counters, processes = defaultdict(list), defaultdict(list), defaultdict(list)
     for row in load(f"{out}/runs.tsv"):
-        if row["run"] != "warmup":
+        if row["run"] == "warmup":
+            processes[run_key(row)].append([])  # each process starts with its warm-up
+        else:
             runs[run_key(row)].append(row)
+            processes[run_key(row)][-1].append(float(row["wall_s"]))
     for row in load(f"{out}/counters.tsv"):
         if row["run"] != "warmup":
             counters[counter_key(row["key"])].append(row)
@@ -97,6 +137,18 @@ def main():
         table(title, ["Workers", "Memory", "Kernel", "Tile", "Markers per run", "Wall", "vs shipped", "Busy CPUs",
                       "Instructions per cycle", "L2 fills, GB/s", "Fills, of matrix reads", "Pairs"], rows)
 
+    rows = []
+    for key in [k for k in runs if k[0] == "rounds"]:
+        medians = [statistics.median(times) for times in processes[key]]
+        base = key[:4] + ("shipped", 1, 65536) + key[7:]
+        moved = [int(r["pages_migrated"]) for r in counters[key]]
+        rows.append([key[3], key[4], key[5], runs[key][0]["run_markers"], seconds(medians),
+                     ", ".join(f"{m:.2f}" for m in medians), f"{statistics.median(map(statistics.median, processes[base])) / statistics.median(medians):.2f}x",
+                     *hardware(key), f"{statistics.median(moved):,.0f} ({min(moved):,} to {max(moved):,})"])
+    table("Run length against placement, one process per round", ["Memory", "Kernel", "Tile", "Markers per run",
+          "Median of the processes' medians", "Each process", "vs shipped, same memory", "Instructions per cycle",
+          "L2 fills, GB/s", "Fills, of matrix reads", "Pages migrated per run"], rows)
+
     for suite, title in (("sweep", "Traits, output, and workers"), ("extra", "Missing calls and dominance")):
         rows = []
         for key in [k for k in runs if k[0] == suite]:
@@ -117,11 +169,12 @@ def main():
             rows.append([key[7], f"{key[8]:g}", key[1].split("-first")[0] if suite == "extra" else key[9], key[2],
                          seconds([float(r["wall_s"]) for r in runs[key]]), speedup, f"{tests / 1e6:.2f}M",
                          f"{int(sample[('scan', 'max_run_markers')])} / {per_worker:.0f}", f"{band:.2f} ms",
+                         f"{unit(mine, 'test_s', 'tests'):.1f} µs", f"{unit(mine, 'record_s', 'records'):.1f} µs" if key[8] == 1 else "",
                          *(f"{b:.1f}" for b in busy), *(f"{w:.1f}" for w in waits), f"{100 - sum(busy) - sum(waits):.1f}"])
             if suite == "extra":
                 rows[-1][2] += f", {key[9]}"
         table(title, ["Traits", "maxP", "Panel" if suite == "extra" else "Model", "Workers", "Wall", "Speedup", "Tests/s",
-                      "Markers per run / worker", "Band", *(f"{p} %" for p in PHASES), "start wait %", "tail wait %",
+                      "Markers per run / worker", "Band", "Per test", "Per record", *(f"{p} %" for p in PHASES), "start wait %", "tail wait %",
                       "sink %", "other %"], rows)
 
     rows = []

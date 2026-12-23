@@ -1,0 +1,38 @@
+key	value
+date	2026-12-23T15:52:03Z
+cpu	AMD Opteron(TM) Processor 6272
+cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+affinity	0-63
+memory	503.4 GiB
+cgroup_memory_max	max
+numa	available: 8 nodes (0-7)
+os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+jdk.tassel6	openjdk version "25.0.5.1" 2026-11-17 LTS
+jdk.tassel5	openjdk version "25.0.5.1" 2026-11-17 LTS
+tassel6.commit	bc0c8e7d3ba995ea9560c34e416d7ed9304127ad
+tassel5	v5.2.98 standalone (52e7675aec4c7ab34bb6e0cfe94b26709f8fd8dd761b4d7892b3aa0e38df3c6e)
+wall_time_limit	unlimited (cpu seconds, ulimit -t)
+numa_balancing	1
+transparent_hugepage	always
+l3	6 MB per NUMA node (8)
+l2	2 MB per module of two cores (32)
+heap	-Xms16g -Xmx16g (suites, rounds); -Xms32g -Xmx32g (full, JFR, traits100k baseline)
+branch.commit	989b970 (profile and harness)
+sha256.traits100k/geno.hmp.txt	748a3ffe9b45f40cacf5b152713966665fa4b330993729e140942f21fb57a480
+sha256.traits100k/pheno.txt	adc13fd5dd9f063ecd49971ceea4800f1f621fd6d24452ac1c1824a2256a1b40
+sha256.traits100k/dataset.tsv	ea0c0478004ad5cfd2691670cd110ac8bb69688350a9e2490153d5de8bc7201b
+sha256.medium-missing/geno.hmp.txt	b8acc3a7ff0f2e71f5b9097f6a9b667103775f85b0e7c92bed5a41b17d0f4ebc
+sha256.medium-missing/pheno.txt	38126776268d3391131a16e9bfd31b1470cab7d2256e4c88f64199a0c8c3ce8f
+sha256.medium-missing/dataset.tsv	e0a3cfe421b002fafe4f0062f7bb5154f9c3b311e1153499f9c7b89b304f42ba
+sha256.traits100k-first4096/geno.hmp.txt	6fcd77bfbce98ddacaeb970df138ba1737d135d17146000d69402972ff949695
+sha256.traits100k-first4096/pheno.txt	adc13fd5dd9f063ecd49971ceea4800f1f621fd6d24452ac1c1824a2256a1b40
+sha256.traits100k-first16384/geno.hmp.txt	211da967ead7894362a007ce92feda06fece8302ef3899446bf69a1fcd066130
+sha256.traits100k-first16384/pheno.txt	adc13fd5dd9f063ecd49971ceea4800f1f621fd6d24452ac1c1824a2256a1b40
+sha256.medium-missing-first4096/geno.hmp.txt	0a8275a5290c122735e88d61fe376b1c2175b2d646145d5a6915ff4019310ab2
+sha256.medium-missing-first4096/pheno.txt	adc13fd5dd9f063ecd49971ceea4800f1f621fd6d24452ac1c1824a2256a1b40
+sha256.traits-check/geno.hmp.txt	b6fdc30e6cd0d5e689d42ed05eeed71feb9aadf6584c28913d64d90d947c2d5c
+sha256.traits-check/pheno.txt	79f47dcf7656dd5d893eeca983dd001f8579d5d31c6251d5a9e504cec59f93d3
+sha256.traits-check/dataset.tsv	762ccf92c3d36e2e2362e187a2b7c928d7aa52cfde7c33ea13533348cc329a26
+sha256.medium/geno.hmp.txt	748a3ffe9b45f40cacf5b152713966665fa4b330993729e140942f21fb57a480
+sha256.medium/pheno.txt	38126776268d3391131a16e9bfd31b1470cab7d2256e4c88f64199a0c8c3ce8f
+sha256.medium/dataset.tsv	1e9e8de99bf06f4a7eecfd199fe752f277e51c0bb1898eceb5d866586f0cc4ed

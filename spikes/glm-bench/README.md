@@ -12,6 +12,7 @@ part of the shipped program. Nothing here changes `tassel-core`, `tassel-cli`, o
 | `src/main/kotlin/.../bench/T6Bench.kt` | TASSEL 6 kernel timings (`t6-kernel`), files-to-reports runs (`t6-e2e`), and the optimization variants. |
 | `src/main/kotlin/.../bench/Accuracy.kt` | Full-precision TASSEL 6 dumps (`t6-dump`) and the independent 100-digit refit (`hp-refit`). |
 | `src/main/kotlin/.../bench/Chunked.kt` | Reads a HapMap past TASSEL 6's reader cap before PR #224 (`Int.MAX_VALUE` genotypes), 65,536 sites at a time with `HapMap.read`, for the 3,000 and 5,000 x 1M kernel runs. |
+| `src/main/kotlin/.../bench/FastScaling.kt` | `fast-scaling` (#282): the shipped FastAssociation scan against copies that change one thing at a time (tiles, cached columns, unrolling, run length). Driven by `scripts/bench/fast-scaling.sh`; results in [docs/poc/benchmarks.md](../../docs/poc/benchmarks.md#fastassociation-across-traits-and-workers-282). |
 | `src/main/kotlin/.../bench/Metrics.kt` | Wall time, process CPU time, GC time and count, allocated bytes, and peak heap, from the platform MX beans. |
 | `tassel5/Tassel5Bench.java` | The TASSEL 5 side: `kernel`, `e2e`, and `dump` modes against `sTASSEL.jar`. It is compiled by the driver script, not by Gradle. |
 | `qr-ablation/QrNormsAblationTest.kt` | The column-norm ablation. The driver copies it into two temporary worktrees. |

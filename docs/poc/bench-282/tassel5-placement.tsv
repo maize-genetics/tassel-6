@@ -1,0 +1,13 @@
+placement	dataset	variant	traits	phase	iteration	wall_s	cpu_s	gc_count	alloc_bytes
+default	traits100k-first4096	t5-fast@64	2000	warmup	1	3.049620686	162.81	0	293063808
+default	traits100k-first4096	t5-fast@64	2000	measured	1	2.50833348	136.67	0	284411464
+default	traits100k-first4096	t5-fast@64	2000	measured	2	1.56962997	83.38	0	282891256
+default	traits100k-first4096	t5-fast@64	2000	measured	3	1.663103311	83.39	0	282807368
+interleave	traits100k-first4096	t5-fast@64	2000	warmup	1	1.821551751	83.79	0	293345784
+interleave	traits100k-first4096	t5-fast@64	2000	measured	1	1.259676856	62.95	0	284413992
+interleave	traits100k-first4096	t5-fast@64	2000	measured	2	1.243440703	63.64	0	282885552
+interleave	traits100k-first4096	t5-fast@64	2000	measured	3	1.24085149	64.04	0	284360024
+one-node	traits100k-first4096	t5-fast@64	2000	warmup	1	4.181673747	226.47	0	293853640
+one-node	traits100k-first4096	t5-fast@64	2000	measured	1	3.497666763	201.4	0	284435768
+one-node	traits100k-first4096	t5-fast@64	2000	measured	2	2.646468107	147.38	0	282864536
+one-node	traits100k-first4096	t5-fast@64	2000	measured	3	2.730711564	152.84	0	282804632

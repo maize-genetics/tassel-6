@@ -1,0 +1,557 @@
+campaign	key	run	wall_s	cycles	instructions	l2_fills	pages_migrated
+suites	placement|traits100k-first4096|64|default|--kernel shipped	warmup	5.462	451040906791	41077074172	739647771	NA
+suites	placement|traits100k-first4096|64|default|--kernel shipped	1	3.988	340623236229	39510229604	662212411	NA
+suites	placement|traits100k-first4096|64|default|--kernel shipped	2	3.796	338491198082	37887638241	626505523	NA
+suites	placement|traits100k-first4096|64|default|--kernel shipped	3	3.956	346647617978	38536687386	651750362	NA
+suites	placement|traits100k-first4096|64|default|--kernel shipped --chunk-records 1024000	warmup	5.181	506694408146	41039673613	743366400	NA
+suites	placement|traits100k-first4096|64|default|--kernel shipped --chunk-records 1024000	1	4.487	380701725131	38693666147	737138441	NA
+suites	placement|traits100k-first4096|64|default|--kernel shipped --chunk-records 1024000	2	2.286	255933051348	38085465998	600290480	NA
+suites	placement|traits100k-first4096|64|default|--kernel shipped --chunk-records 1024000	3	2.099	244558133303	37365387504	587678867	NA
+suites	placement|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	warmup	1.832	208462528065	36624400091	125007388	NA
+suites	placement|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	1	0.699	67045687246	33816885203	79358732	NA
+suites	placement|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	2	0.684	66646055745	33587941570	83042363	NA
+suites	placement|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	3	0.674	65741085197	32984331642	77369685	NA
+suites	placement|traits100k-first4096|64|interleave|--kernel shipped	warmup	3.136	311880990928	41620660648	652420914	NA
+suites	placement|traits100k-first4096|64|interleave|--kernel shipped	1	2.169	220804200334	40229386759	610062401	NA
+suites	placement|traits100k-first4096|64|interleave|--kernel shipped	2	2.141	220907990171	37670359629	583465733	NA
+suites	placement|traits100k-first4096|64|interleave|--kernel shipped	3	2.179	225285998204	37594810710	580786485	NA
+suites	placement|traits100k-first4096|64|interleave|--kernel shipped --chunk-records 1024000	warmup	2.605	315912767371	41067107819	674862853	NA
+suites	placement|traits100k-first4096|64|interleave|--kernel shipped --chunk-records 1024000	1	1.335	150331049844	38612792310	550593683	NA
+suites	placement|traits100k-first4096|64|interleave|--kernel shipped --chunk-records 1024000	2	1.320	160715549867	38104055069	558107197	NA
+suites	placement|traits100k-first4096|64|interleave|--kernel shipped --chunk-records 1024000	3	1.276	153103202362	37324240342	544532408	NA
+suites	placement|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	warmup	1.766	196059263315	36685276480	138470798	NA
+suites	placement|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	1	0.635	59747042124	33505102031	75980690	NA
+suites	placement|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	2	0.616	62138850077	33652508049	70613002	NA
+suites	placement|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	3	0.591	61296616559	33432748394	74185596	NA
+suites	placement|traits100k-first4096|64|one-node|--kernel shipped	warmup	5.376	431369052867	41436916686	764085733	NA
+suites	placement|traits100k-first4096|64|one-node|--kernel shipped	1	4.146	325393787660	40165994261	703199497	NA
+suites	placement|traits100k-first4096|64|one-node|--kernel shipped	2	3.920	319986190609	37976946784	638668984	NA
+suites	placement|traits100k-first4096|64|one-node|--kernel shipped	3	3.965	320942026020	38659228037	649983004	NA
+suites	placement|traits100k-first4096|64|one-node|--kernel shipped --chunk-records 1024000	warmup	5.671	548364485074	41466997932	760615203	NA
+suites	placement|traits100k-first4096|64|one-node|--kernel shipped --chunk-records 1024000	1	4.262	372304951590	38440803938	707174520	NA
+suites	placement|traits100k-first4096|64|one-node|--kernel shipped --chunk-records 1024000	2	3.863	342228579830	37895979452	676479968	NA
+suites	placement|traits100k-first4096|64|one-node|--kernel shipped --chunk-records 1024000	3	4.136	353881725941	38227563834	700612437	NA
+suites	placement|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	warmup	1.509	150463421197	36377406395	125958012	NA
+suites	placement|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	1	0.706	66696146673	34308673360	82986473	NA
+suites	placement|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	2	0.674	65512621889	33525356690	75775763	NA
+suites	placement|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	3	0.636	66373459571	33570493601	78439146	NA
+suites	variants|traits100k-first4096|1|default|--kernel shipped	warmup	23.125	50567331244	41101841313	1035756088	NA
+suites	variants|traits100k-first4096|1|default|--kernel shipped	1	20.798	48749494578	38548729486	1032823554	NA
+suites	variants|traits100k-first4096|1|default|--kernel shipped	2	18.778	47222733289	37112924551	1025841707	NA
+suites	variants|traits100k-first4096|1|default|--kernel shipped	3	18.213	47813771496	37491062053	1027196320	NA
+suites	variants|traits100k-first4096|1|default|--kernel scalar	warmup	17.286	50049391647	36118951031	1033202277	NA
+suites	variants|traits100k-first4096|1|default|--kernel scalar	1	16.542	48287614820	34425822837	1029194223	NA
+suites	variants|traits100k-first4096|1|default|--kernel scalar	2	16.450	47857523173	34110434996	1027093486	NA
+suites	variants|traits100k-first4096|1|default|--kernel scalar	3	17.126	47912892348	34006002528	1029860846	NA
+suites	variants|traits100k-first4096|1|default|--kernel cached	warmup	15.414	45373143557	36535909388	6304099	NA
+suites	variants|traits100k-first4096|1|default|--kernel cached	1	14.732	43538998302	34722085743	3092389	NA
+suites	variants|traits100k-first4096|1|default|--kernel cached	2	14.677	43376671523	34046828459	5423624	NA
+suites	variants|traits100k-first4096|1|default|--kernel cached	3	14.312	42416659590	33300062690	1044744	NA
+suites	variants|traits100k-first4096|1|default|--kernel none	warmup	1.242	3503516509	3901796535	5728914	NA
+suites	variants|traits100k-first4096|1|default|--kernel none	1	0.494	1406561708	1721020895	2490958	NA
+suites	variants|traits100k-first4096|1|default|--kernel none	2	0.407	1198306546	1340572639	2296498	NA
+suites	variants|traits100k-first4096|1|default|--kernel none	3	0.350	1011841856	966353564	3249820	NA
+suites	variants|traits100k-first4096|1|default|--kernel unroll	warmup	15.040	42104884197	59060501893	1032455492	NA
+suites	variants|traits100k-first4096|1|default|--kernel unroll	1	14.896	41840042847	58001322577	1029756699	NA
+suites	variants|traits100k-first4096|1|default|--kernel unroll	2	14.646	41021299967	56597978443	1025491396	NA
+suites	variants|traits100k-first4096|1|default|--kernel unroll	3	14.317	40181814095	56502349148	1025259534	NA
+suites	variants|traits100k-first4096|1|default|--kernel shipped --chunk-records 65536	warmup	17.348	50737797223	40831917097	1034759262	NA
+suites	variants|traits100k-first4096|1|default|--kernel shipped --chunk-records 65536	1	16.661	49087385637	38482349781	1032280391	NA
+suites	variants|traits100k-first4096|1|default|--kernel shipped --chunk-records 65536	2	16.039	47427390229	37132917703	1025847702	NA
+suites	variants|traits100k-first4096|1|default|--kernel shipped --chunk-records 65536	3	16.157	47739980818	37500936902	1026984373	NA
+suites	variants|traits100k-first4096|1|default|--kernel cached --chunk-records 65536	warmup	15.163	44996985763	35962151273	5548814	NA
+suites	variants|traits100k-first4096|1|default|--kernel cached --chunk-records 65536	1	14.787	43765309898	34819785152	4939530	NA
+suites	variants|traits100k-first4096|1|default|--kernel cached --chunk-records 65536	2	14.447	42581905630	33422872052	1243590	NA
+suites	variants|traits100k-first4096|1|default|--kernel cached --chunk-records 65536	3	14.368	42416874593	33310843976	1015222	NA
+suites	variants|traits100k-first4096|1|default|--kernel shipped --chunk-records 8192000	warmup	17.276	50760255883	40832425953	1034421913	NA
+suites	variants|traits100k-first4096|1|default|--kernel shipped --chunk-records 8192000	1	16.718	49150095467	38477146062	1032686224	NA
+suites	variants|traits100k-first4096|1|default|--kernel shipped --chunk-records 8192000	2	16.124	47458038371	37130941843	1026221093	NA
+suites	variants|traits100k-first4096|1|default|--kernel shipped --chunk-records 8192000	3	16.488	47745456549	37509483246	1027514837	NA
+suites	variants|traits100k-first4096|1|default|--kernel scalar --chunk-records 65536 --tile 8	warmup	15.445	45412940857	35507378214	134633228	NA
+suites	variants|traits100k-first4096|1|default|--kernel scalar --chunk-records 65536 --tile 8	1	14.841	43752185542	34051314478	131140331	NA
+suites	variants|traits100k-first4096|1|default|--kernel scalar --chunk-records 65536 --tile 8	2	14.904	43727061335	33601983453	133971145	NA
+suites	variants|traits100k-first4096|1|default|--kernel scalar --chunk-records 65536 --tile 8	3	14.472	42561375468	32701897160	129092578	NA
+suites	variants|traits100k-first4096|1|default|--kernel unroll --chunk-records 65536 --tile 8	warmup	9.071	24049181316	58700489462	134484048	NA
+suites	variants|traits100k-first4096|1|default|--kernel unroll --chunk-records 65536 --tile 8	1	8.546	22608585766	57174897544	131199589	NA
+suites	variants|traits100k-first4096|1|default|--kernel unroll --chunk-records 65536 --tile 8	2	8.662	22938961211	56650058124	133617161	NA
+suites	variants|traits100k-first4096|1|default|--kernel unroll --chunk-records 65536 --tile 8	3	8.003	20940906118	55918585631	129090287	NA
+suites	variants|traits100k-first4096|4|default|--kernel shipped	warmup	6.215	53811299420	40471583651	1048087189	NA
+suites	variants|traits100k-first4096|4|default|--kernel shipped	1	5.428	48657182903	38923328505	1033385708	NA
+suites	variants|traits100k-first4096|4|default|--kernel shipped	2	5.286	48400132470	38227614210	1034239560	NA
+suites	variants|traits100k-first4096|4|default|--kernel shipped	3	5.047	46808263935	37370492402	1028310390	NA
+suites	variants|traits100k-first4096|4|default|--kernel scalar	warmup	5.794	50404857256	36480030186	1041138141	NA
+suites	variants|traits100k-first4096|4|default|--kernel scalar	1	5.345	48255888576	35073071581	1033823183	NA
+suites	variants|traits100k-first4096|4|default|--kernel scalar	2	5.129	46985489885	33840622773	1028888962	NA
+suites	variants|traits100k-first4096|4|default|--kernel scalar	3	5.063	46724690954	33698198850	1028047801	NA
+suites	variants|traits100k-first4096|4|default|--kernel cached	warmup	5.260	46142842786	36263882392	14047188	NA
+suites	variants|traits100k-first4096|4|default|--kernel cached	1	4.835	44173752058	35146362845	5429792	NA
+suites	variants|traits100k-first4096|4|default|--kernel cached	2	4.765	43867439320	34478032233	7313335	NA
+suites	variants|traits100k-first4096|4|default|--kernel cached	3	4.605	42971715036	33761079204	2777643	NA
+suites	variants|traits100k-first4096|4|default|--kernel none	warmup	0.622	4641335836	3586225325	13806233	NA
+suites	variants|traits100k-first4096|4|default|--kernel none	1	0.196	1172256317	1185616260	2843955	NA
+suites	variants|traits100k-first4096|4|default|--kernel none	2	0.150	980936857	940800641	2527210	NA
+suites	variants|traits100k-first4096|4|default|--kernel none	3	0.223	1386506716	1467455492	3104444	NA
+suites	variants|traits100k-first4096|4|default|--kernel unroll	warmup	5.276	44338316052	59759191870	1042525498	NA
+suites	variants|traits100k-first4096|4|default|--kernel unroll	1	4.782	41581394432	57346567451	1029629598	NA
+suites	variants|traits100k-first4096|4|default|--kernel unroll	2	4.646	40896525463	56945828248	1028261075	NA
+suites	variants|traits100k-first4096|4|default|--kernel unroll	3	4.720	41487015273	57434863519	1028718152	NA
+suites	variants|traits100k-first4096|4|default|--kernel shipped --chunk-records 65536	warmup	6.089	53693258978	40512207693	1050597278	NA
+suites	variants|traits100k-first4096|4|default|--kernel shipped --chunk-records 65536	1	5.392	48584839502	38848507788	1033642577	NA
+suites	variants|traits100k-first4096|4|default|--kernel shipped --chunk-records 65536	2	5.290	48431975197	38260976179	1034700772	NA
+suites	variants|traits100k-first4096|4|default|--kernel shipped --chunk-records 65536	3	5.078	46807983168	37381105671	1028411072	NA
+suites	variants|traits100k-first4096|4|default|--kernel cached --chunk-records 65536	warmup	5.215	46545721490	36667960202	15173637	NA
+suites	variants|traits100k-first4096|4|default|--kernel cached --chunk-records 65536	1	4.843	44272595386	35055801497	8070058	NA
+suites	variants|traits100k-first4096|4|default|--kernel cached --chunk-records 65536	2	4.621	43001476857	33744446752	2974325	NA
+suites	variants|traits100k-first4096|4|default|--kernel cached --chunk-records 65536	3	4.608	42985569867	33750523637	2683160	NA
+suites	variants|traits100k-first4096|4|default|--kernel shipped --chunk-records 8192000	warmup	5.582	51032134768	40042990837	1038776893	NA
+suites	variants|traits100k-first4096|4|default|--kernel shipped --chunk-records 8192000	1	5.263	48348560161	38687497869	1031201673	NA
+suites	variants|traits100k-first4096|4|default|--kernel shipped --chunk-records 8192000	2	5.301	48352833076	38165558680	1032768891	NA
+suites	variants|traits100k-first4096|4|default|--kernel shipped --chunk-records 8192000	3	4.989	46706728561	37174141991	1026327274	NA
+suites	variants|traits100k-first4096|4|default|--kernel scalar --chunk-records 65536 --tile 8	warmup	5.415	47625988351	35947125725	145587721	NA
+suites	variants|traits100k-first4096|4|default|--kernel scalar --chunk-records 65536 --tile 8	1	4.976	44957828312	34457162698	137365401	NA
+suites	variants|traits100k-first4096|4|default|--kernel scalar --chunk-records 65536 --tile 8	2	4.705	43136940872	33219942342	132595095	NA
+suites	variants|traits100k-first4096|4|default|--kernel scalar --chunk-records 65536 --tile 8	3	4.595	42800613796	32983981047	131729109	NA
+suites	variants|traits100k-first4096|4|default|--kernel unroll --chunk-records 65536 --tile 8	warmup	3.361	26098819186	59049333945	145145031	NA
+suites	variants|traits100k-first4096|4|default|--kernel unroll --chunk-records 65536 --tile 8	1	2.900	23051789048	57274614865	134334715	NA
+suites	variants|traits100k-first4096|4|default|--kernel unroll --chunk-records 65536 --tile 8	2	2.844	23122454723	57059011815	136298596	NA
+suites	variants|traits100k-first4096|4|default|--kernel unroll --chunk-records 65536 --tile 8	3	2.656	21937902461	56166579953	131497553	NA
+suites	variants|traits100k-first4096|64|default|--kernel shipped	warmup	6.021	524491035701	42087631080	687791954	NA
+suites	variants|traits100k-first4096|64|default|--kernel shipped	1	4.369	354543423150	39756357684	653305637	NA
+suites	variants|traits100k-first4096|64|default|--kernel shipped	2	2.447	252340228623	38014499896	600841009	NA
+suites	variants|traits100k-first4096|64|default|--kernel shipped	3	2.587	256527028867	37912788414	601442544	NA
+suites	variants|traits100k-first4096|64|default|--kernel scalar	warmup	4.501	364046034448	36740211887	689249008	NA
+suites	variants|traits100k-first4096|64|default|--kernel scalar	1	4.119	305943456964	34527002432	687769938	NA
+suites	variants|traits100k-first4096|64|default|--kernel scalar	2	3.908	290665681554	29899053456	667209714	NA
+suites	variants|traits100k-first4096|64|default|--kernel scalar	3	2.842	268458862534	30026983105	638489478	NA
+suites	variants|traits100k-first4096|64|default|--kernel cached	warmup	1.343	114094948210	37265312430	56707182	NA
+suites	variants|traits100k-first4096|64|default|--kernel cached	1	0.652	46795175045	34406649986	22208350	NA
+suites	variants|traits100k-first4096|64|default|--kernel cached	2	0.623	44428168528	30536337375	15373570	NA
+suites	variants|traits100k-first4096|64|default|--kernel cached	3	0.564	44294063021	30340605416	15604655	NA
+suites	variants|traits100k-first4096|64|default|--kernel none	warmup	0.874	64291203253	3920990240	55109410	NA
+suites	variants|traits100k-first4096|64|default|--kernel none	1	0.193	5336557825	1857046204	10443439	NA
+suites	variants|traits100k-first4096|64|default|--kernel none	2	0.193	6572308043	2513875465	10758324	NA
+suites	variants|traits100k-first4096|64|default|--kernel none	3	0.205	5355122450	1710349158	8874723	NA
+suites	variants|traits100k-first4096|64|default|--kernel unroll	warmup	5.234	439553431086	59812761871	661909450	NA
+suites	variants|traits100k-first4096|64|default|--kernel unroll	1	4.727	383826184945	52757823496	637486315	NA
+suites	variants|traits100k-first4096|64|default|--kernel unroll	2	3.063	293308202788	40835181430	618254289	NA
+suites	variants|traits100k-first4096|64|default|--kernel unroll	3	2.782	283884683175	40953275531	624607197	NA
+suites	variants|traits100k-first4096|64|default|--kernel shipped --chunk-records 1024000	warmup	5.587	514646181507	41618878217	743345561	NA
+suites	variants|traits100k-first4096|64|default|--kernel shipped --chunk-records 1024000	1	4.040	319631737941	38358146433	729475991	NA
+suites	variants|traits100k-first4096|64|default|--kernel shipped --chunk-records 1024000	2	1.870	215127674328	37291381904	579475964	NA
+suites	variants|traits100k-first4096|64|default|--kernel shipped --chunk-records 1024000	3	1.880	215135950160	37912080257	574890916	NA
+suites	variants|traits100k-first4096|64|default|--kernel cached --chunk-records 1024000	warmup	1.359	135038948886	36849883342	39720427	NA
+suites	variants|traits100k-first4096|64|default|--kernel cached --chunk-records 1024000	1	0.566	44810012463	34282972468	5449712	NA
+suites	variants|traits100k-first4096|64|default|--kernel cached --chunk-records 1024000	2	0.522	44061307280	33627242185	3863890	NA
+suites	variants|traits100k-first4096|64|default|--kernel cached --chunk-records 1024000	3	0.585	45179787506	34729163221	8177832	NA
+suites	variants|traits100k-first4096|64|default|--kernel shipped --chunk-records 8192000	warmup	5.098	485623035938	40914354469	770947037	NA
+suites	variants|traits100k-first4096|64|default|--kernel shipped --chunk-records 8192000	1	3.698	302427784275	38046881532	740822378	NA
+suites	variants|traits100k-first4096|64|default|--kernel shipped --chunk-records 8192000	2	3.283	312774032183	37926055015	721011383	NA
+suites	variants|traits100k-first4096|64|default|--kernel shipped --chunk-records 8192000	3	1.701	219529355345	38125883467	580936537	NA
+suites	variants|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	warmup	1.851	209537615275	36301243770	134124348	NA
+suites	variants|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	1	0.767	69790591069	34245734055	80960940	NA
+suites	variants|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	2	0.666	68949466019	32931361046	72196662	NA
+suites	variants|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	3	0.741	69037535403	33596839845	75633078	NA
+suites	variants|traits100k-first4096|64|default|--kernel unroll --chunk-records 1024000 --tile 8	warmup	1.659	175586985063	59470375022	127542666	NA
+suites	variants|traits100k-first4096|64|default|--kernel unroll --chunk-records 1024000 --tile 8	1	0.749	61472615808	57396893475	81113094	NA
+suites	variants|traits100k-first4096|64|default|--kernel unroll --chunk-records 1024000 --tile 8	2	0.768	62276186361	57211221040	78726243	NA
+suites	variants|traits100k-first4096|64|default|--kernel unroll --chunk-records 1024000 --tile 8	3	0.652	60149312677	56947561405	82708996	NA
+suites	sweep|traits100k-first100000|1|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	8.061	17826373859	23034277802	18327307	NA
+suites	sweep|traits100k-first100000|1|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	5.508	12690531835	17392820904	7472835	NA
+suites	sweep|traits100k-first100000|1|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	5.356	12587776833	17303045029	6780455	NA
+suites	sweep|traits100k-first100000|1|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	5.275	12514484855	17306885630	7272357	NA
+suites	sweep|traits100k-first100000|4|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	2.189	17462272187	16204848831	33795218	NA
+suites	sweep|traits100k-first100000|4|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	1.355	10519172005	12611044898	10430155	NA
+suites	sweep|traits100k-first100000|4|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	1.350	10443060146	12530744723	10182522	NA
+suites	sweep|traits100k-first100000|4|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	1.329	10385463907	12545904334	9538789	NA
+suites	sweep|traits100k-first100000|64|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	2.109	192224398203	16844275691	106417150	NA
+suites	sweep|traits100k-first100000|64|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	0.448	12779699841	12825564397	15257255	NA
+suites	sweep|traits100k-first100000|64|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	0.423	12069979637	12417152569	13480656	NA
+suites	sweep|traits100k-first100000|64|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	0.467	12570248384	12730569857	14485798	NA
+suites	sweep|traits100k-first100000|1|default|--traits 30 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	11.046	30070242722	30896299864	20286751	NA
+suites	sweep|traits100k-first100000|1|default|--traits 30 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	8.804	25014458517	25048492409	11206035	NA
+suites	sweep|traits100k-first100000|1|default|--traits 30 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	8.783	25054404998	24956741842	10847481	NA
+suites	sweep|traits100k-first100000|1|default|--traits 30 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	8.787	25088362134	25123069328	12662892	NA
+suites	sweep|traits100k-first100000|4|default|--traits 30 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	4.097	35195032564	28719172515	43270169	NA
+suites	sweep|traits100k-first100000|4|default|--traits 30 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	2.855	24673168580	24573348158	11892048	NA
+suites	sweep|traits100k-first100000|4|default|--traits 30 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	2.814	24580962891	24513941917	11928903	NA
+suites	sweep|traits100k-first100000|4|default|--traits 30 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	2.901	25140746804	25001292242	13222453	NA
+suites	sweep|traits100k-first100000|64|default|--traits 30 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	2.953	320403462135	29556931087	91693572	NA
+suites	sweep|traits100k-first100000|64|default|--traits 30 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	0.617	27858706402	25457058525	25484454	NA
+suites	sweep|traits100k-first100000|64|default|--traits 30 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	0.629	27682096355	25701262316	24543302	NA
+suites	sweep|traits100k-first100000|64|default|--traits 30 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	0.598	26850857450	25109107624	21937564	NA
+suites	sweep|traits100k-first16384|1|default|--traits 200 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	8.094	22285723966	20612404940	18910846	NA
+suites	sweep|traits100k-first16384|1|default|--traits 200 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	6.616	19385926263	17247920372	6243512	NA
+suites	sweep|traits100k-first16384|1|default|--traits 200 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	6.580	19308159523	17140929378	7465236	NA
+suites	sweep|traits100k-first16384|1|default|--traits 200 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	6.239	18473937014	16484343904	2406004	NA
+suites	sweep|traits100k-first16384|4|default|--traits 200 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	3.041	25438204894	20171622402	34107920	NA
+suites	sweep|traits100k-first16384|4|default|--traits 200 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	2.248	19533544900	17302322875	12319409	NA
+suites	sweep|traits100k-first16384|4|default|--traits 200 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	2.066	18653258643	16759208245	8881789	NA
+suites	sweep|traits100k-first16384|4|default|--traits 200 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	2.169	19258800117	17240798633	12325675	NA
+suites	sweep|traits100k-first16384|64|default|--traits 200 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	2.894	360876226673	21721703968	155654005	NA
+suites	sweep|traits100k-first16384|64|default|--traits 200 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	0.552	48203392048	19614113259	81985772	NA
+suites	sweep|traits100k-first16384|64|default|--traits 200 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	0.335	21544262236	17817875002	65113310	NA
+suites	sweep|traits100k-first16384|64|default|--traits 200 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	0.302	20098434608	16777502901	49726119	NA
+suites	sweep|traits100k-first4096|1|default|--traits 1000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	9.297	26201560481	22037309498	524408554	NA
+suites	sweep|traits100k-first4096|1|default|--traits 1000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	8.333	24413403880	20167166554	521656972	NA
+suites	sweep|traits100k-first4096|1|default|--traits 1000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	7.709	22806710556	18877644350	515228933	NA
+suites	sweep|traits100k-first4096|1|default|--traits 1000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	7.799	23063407840	19115504087	515989947	NA
+suites	sweep|traits100k-first4096|4|default|--traits 1000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	3.463	28936008666	21715844204	536110973	NA
+suites	sweep|traits100k-first4096|4|default|--traits 1000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	2.998	25623489971	20607001912	524713335	NA
+suites	sweep|traits100k-first4096|4|default|--traits 1000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	2.707	23880218897	19054801857	517282925	NA
+suites	sweep|traits100k-first4096|4|default|--traits 1000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	2.643	23614997299	18901135141	516802841	NA
+suites	sweep|traits100k-first4096|64|default|--traits 1000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	2.364	225333949618	23143245955	360210802	NA
+suites	sweep|traits100k-first4096|64|default|--traits 1000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	1.243	105717203994	22331205326	319053873	NA
+suites	sweep|traits100k-first4096|64|default|--traits 1000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	1.201	96198995018	20269212143	291519375	NA
+suites	sweep|traits100k-first4096|64|default|--traits 1000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	1.143	94300497655	19344718595	289808252	NA
+suites	sweep|traits100k-first4096|1|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	18.367	51462830357	41304767362	1037040475	NA
+suites	sweep|traits100k-first4096|1|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	17.039	50092739483	38572280284	1033135185	NA
+suites	sweep|traits100k-first4096|1|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	16.488	48476126017	37105012828	1026054480	NA
+suites	sweep|traits100k-first4096|1|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	16.344	47990488872	37127560094	1026023685	NA
+suites	sweep|traits100k-first4096|4|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	6.197	53906308860	40587903115	1050530215	NA
+suites	sweep|traits100k-first4096|4|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	5.466	48666460420	39038497514	1035160263	NA
+suites	sweep|traits100k-first4096|4|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	5.278	48128233005	38372048487	1035182429	NA
+suites	sweep|traits100k-first4096|4|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	5.087	47064313732	37240376300	1028354585	NA
+suites	sweep|traits100k-first4096|64|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	5.771	483335938097	41889239302	711691611	NA
+suites	sweep|traits100k-first4096|64|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	4.954	382205695359	40648685050	677661820	NA
+suites	sweep|traits100k-first4096|64|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	4.944	363843630080	38419945793	668004244	NA
+suites	sweep|traits100k-first4096|64|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	4.718	351894291793	38409793863	665365629	NA
+suites	sweep|traits100k-first100000|1|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	8.248	22261022224	26108395409	27299066	NA
+suites	sweep|traits100k-first100000|1|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	5.049	13999784303	17460163147	8450780	NA
+suites	sweep|traits100k-first100000|1|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	5.002	14002596422	17376769911	8766472	NA
+suites	sweep|traits100k-first100000|1|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	4.974	13893036806	17386902178	8841454	NA
+suites	sweep|traits100k-first100000|4|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	2.699	22512560284	19744260882	46548036	NA
+suites	sweep|traits100k-first100000|4|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	1.539	12419519442	13957614528	12553610	NA
+suites	sweep|traits100k-first100000|4|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	1.500	12285673928	13849260458	11741862	NA
+suites	sweep|traits100k-first100000|4|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	1.494	12297551839	13862290159	11913652	NA
+suites	sweep|traits100k-first100000|64|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	2.371	235328112094	19572881224	125032102	NA
+suites	sweep|traits100k-first100000|64|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	0.455	15226895885	14160956119	17755358	NA
+suites	sweep|traits100k-first100000|64|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	0.499	14281231106	13699862366	15661437	NA
+suites	sweep|traits100k-first100000|64|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	0.458	15139051509	14370193035	17971350	NA
+suites	sweep|traits100k-first100000|1|default|--traits 30 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	16.176	47277148489	43794672473	32760762	NA
+suites	sweep|traits100k-first100000|1|default|--traits 30 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	14.411	42632071377	39316258919	24251902	NA
+suites	sweep|traits100k-first100000|1|default|--traits 30 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	14.440	42625099884	39266423720	23775135	NA
+suites	sweep|traits100k-first100000|1|default|--traits 30 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	14.389	42591968545	39376209081	25286699	NA
+suites	sweep|traits100k-first100000|4|default|--traits 30 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	6.573	56064511033	45798674432	72151887	NA
+suites	sweep|traits100k-first100000|4|default|--traits 30 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	4.784	42687749210	38893326255	27484268	NA
+suites	sweep|traits100k-first100000|4|default|--traits 30 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	4.729	42583492078	38815743028	28155506	NA
+suites	sweep|traits100k-first100000|4|default|--traits 30 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	4.790	43274438189	39447652501	30784011	NA
+suites	sweep|traits100k-first100000|64|default|--traits 30 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	2.659	277596978220	44174457009	125625138	NA
+suites	sweep|traits100k-first100000|64|default|--traits 30 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	0.963	51984968352	39460899332	45909263	NA
+suites	sweep|traits100k-first100000|64|default|--traits 30 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	0.889	52287315682	40420535816	43932838	NA
+suites	sweep|traits100k-first100000|64|default|--traits 30 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	0.900	50688614887	39273468974	41397088	NA
+suites	sweep|traits100k-first16384|1|default|--traits 200 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	14.248	41804924328	35543678380	47058826	NA
+suites	sweep|traits100k-first16384|1|default|--traits 200 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	13.022	38436581561	32260479735	33299071	NA
+suites	sweep|traits100k-first16384|1|default|--traits 200 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	13.027	38389524435	32196717102	32632014	NA
+suites	sweep|traits100k-first16384|1|default|--traits 200 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	12.747	37503074816	31539451419	28689344	NA
+suites	sweep|traits100k-first16384|4|default|--traits 200 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	5.293	46572671553	36127522422	82475863	NA
+suites	sweep|traits100k-first16384|4|default|--traits 200 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	4.496	39560514453	32998723392	49797162	NA
+suites	sweep|traits100k-first16384|4|default|--traits 200 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	4.281	39025086564	32790923576	47762983	NA
+suites	sweep|traits100k-first16384|4|default|--traits 200 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	4.187	38373029284	32194283564	42363204	NA
+suites	sweep|traits100k-first16384|64|default|--traits 200 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	3.549	426922633477	39023672925	213909187	NA
+suites	sweep|traits100k-first16384|64|default|--traits 200 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	0.842	64408964797	35398829844	131705833	NA
+suites	sweep|traits100k-first16384|64|default|--traits 200 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	0.600	46567185488	32606537201	88254762	NA
+suites	sweep|traits100k-first16384|64|default|--traits 200 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	0.629	46929320068	32886332226	94089700	NA
+suites	sweep|traits100k-first4096|1|default|--traits 1000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	17.852	52504701455	42117948658	553229046	NA
+suites	sweep|traits100k-first4096|1|default|--traits 1000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	17.155	49949787453	39245470611	549236630	NA
+suites	sweep|traits100k-first4096|1|default|--traits 1000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	17.527	49321098552	37974504107	542565463	NA
+suites	sweep|traits100k-first4096|1|default|--traits 1000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	16.422	48352992222	37869296281	542903506	NA
+suites	sweep|traits100k-first4096|4|default|--traits 1000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	6.230	55338801513	41919891404	571129899	NA
+suites	sweep|traits100k-first4096|4|default|--traits 1000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	5.710	50744499578	39991637422	553992642	NA
+suites	sweep|traits100k-first4096|4|default|--traits 1000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	5.396	48692971311	38278625471	545556940	NA
+suites	sweep|traits100k-first4096|4|default|--traits 1000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	5.346	48536695932	38153355298	545443293	NA
+suites	sweep|traits100k-first4096|64|default|--traits 1000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	3.595	365608814719	43846841663	412089522	NA
+suites	sweep|traits100k-first4096|64|default|--traits 1000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	2.095	155410229738	42316599436	349039793	NA
+suites	sweep|traits100k-first4096|64|default|--traits 1000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	1.956	145638694049	39634851450	335183456	NA
+suites	sweep|traits100k-first4096|64|default|--traits 1000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	1.695	136536172351	38535470908	325202203	NA
+suites	sweep|traits100k-first4096|1|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	34.181	100151518144	79621679453	1087874274	NA
+suites	sweep|traits100k-first4096|1|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	32.723	96863323412	75981438693	1083048050	NA
+suites	sweep|traits100k-first4096|1|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	32.493	95560111137	74515450407	1075668119	NA
+suites	sweep|traits100k-first4096|1|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	33.329	95995661887	74913781183	1077002750	NA
+suites	sweep|traits100k-first4096|4|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	11.331	102613099174	80261558567	1112632508	NA
+suites	sweep|traits100k-first4096|4|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	10.732	97710854938	77741976236	1092501840	NA
+suites	sweep|traits100k-first4096|4|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	10.557	97613972491	76924731804	1092665511	NA
+suites	sweep|traits100k-first4096|4|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	10.280	95971078401	75822113173	1085912554	NA
+suites	sweep|traits100k-first4096|64|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	6.753	662805122781	83942709263	816002059	NA
+suites	sweep|traits100k-first4096|64|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	4.190	354118840963	79276069757	730165028	NA
+suites	sweep|traits100k-first4096|64|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	4.004	341605116949	77083062402	714675449	NA
+suites	sweep|traits100k-first4096|64|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	4.079	349747510677	77186043466	709816225	NA
+suites	extra|medium-missing-first100000|1|default|--traits 3 --scan-profile build/bench/bench-282/profile.tsv	warmup	7.106	18457645680	23392204980	18882806	NA
+suites	extra|medium-missing-first100000|1|default|--traits 3 --scan-profile build/bench/bench-282/profile.tsv	1	5.468	13989216900	17458225727	7274110	NA
+suites	extra|medium-missing-first100000|1|default|--traits 3 --scan-profile build/bench/bench-282/profile.tsv	2	4.976	13090266530	17368992472	7015360	NA
+suites	extra|medium-missing-first100000|1|default|--traits 3 --scan-profile build/bench/bench-282/profile.tsv	3	4.719	12734738992	17363566015	7292727	NA
+suites	extra|medium-missing-first4096|1|default|--scan-profile build/bench/bench-282/profile.tsv	warmup	17.299	50799444557	40904372407	1036165796	NA
+suites	extra|medium-missing-first4096|1|default|--scan-profile build/bench/bench-282/profile.tsv	1	16.787	49170923771	38504761986	1032814891	NA
+suites	extra|medium-missing-first4096|1|default|--scan-profile build/bench/bench-282/profile.tsv	2	16.827	47360380823	37109476199	1026130551	NA
+suites	extra|medium-missing-first4096|1|default|--scan-profile build/bench/bench-282/profile.tsv	3	16.173	47840377813	37537268078	1027441878	NA
+suites	extra|traits100k-first4096|1|default|--encoding additiveDominance --scan-profile build/bench/bench-282/profile.tsv	warmup	20.814	58304111609	75475666591	1041277562	NA
+suites	extra|traits100k-first4096|1|default|--encoding additiveDominance --scan-profile build/bench/bench-282/profile.tsv	1	20.040	53872425166	72749984500	1032913635	NA
+suites	extra|traits100k-first4096|1|default|--encoding additiveDominance --scan-profile build/bench/bench-282/profile.tsv	2	18.672	52496638056	71390570081	1026312214	NA
+suites	extra|traits100k-first4096|1|default|--encoding additiveDominance --scan-profile build/bench/bench-282/profile.tsv	3	18.708	52269093564	71766740092	1027492522	NA
+suites	extra|medium-missing-first100000|4|default|--traits 3 --scan-profile build/bench/bench-282/profile.tsv	warmup	2.500	20398901066	16701504791	50011047	NA
+suites	extra|medium-missing-first100000|4|default|--traits 3 --scan-profile build/bench/bench-282/profile.tsv	1	1.337	10600538769	12721729163	10559814	NA
+suites	extra|medium-missing-first100000|4|default|--traits 3 --scan-profile build/bench/bench-282/profile.tsv	2	1.319	10448581073	12616160654	10183702	NA
+suites	extra|medium-missing-first100000|4|default|--traits 3 --scan-profile build/bench/bench-282/profile.tsv	3	1.304	10420636995	12630610004	9652784	NA
+suites	extra|medium-missing-first4096|4|default|--scan-profile build/bench/bench-282/profile.tsv	warmup	6.267	53965643645	40651935732	1050741045	NA
+suites	extra|medium-missing-first4096|4|default|--scan-profile build/bench/bench-282/profile.tsv	1	5.408	48261924339	38965944315	1034101945	NA
+suites	extra|medium-missing-first4096|4|default|--scan-profile build/bench/bench-282/profile.tsv	2	5.278	47826723911	38331505313	1035041010	NA
+suites	extra|medium-missing-first4096|4|default|--scan-profile build/bench/bench-282/profile.tsv	3	5.038	46671977237	37235058529	1028328207	NA
+suites	extra|traits100k-first4096|4|default|--encoding additiveDominance --scan-profile build/bench/bench-282/profile.tsv	warmup	7.070	59674231901	71205881448	1058620980	NA
+suites	extra|traits100k-first4096|4|default|--encoding additiveDominance --scan-profile build/bench/bench-282/profile.tsv	1	6.016	51881158658	71187582041	1034304490	NA
+suites	extra|traits100k-first4096|4|default|--encoding additiveDominance --scan-profile build/bench/bench-282/profile.tsv	2	5.886	51546409673	70506036540	1035408385	NA
+suites	extra|traits100k-first4096|4|default|--encoding additiveDominance --scan-profile build/bench/bench-282/profile.tsv	3	5.686	50213447138	69532586247	1028810758	NA
+suites	extra|medium-missing-first100000|64|default|--traits 3 --scan-profile build/bench/bench-282/profile.tsv	warmup	2.493	238948904208	18583795563	110953759	NA
+suites	extra|medium-missing-first100000|64|default|--traits 3 --scan-profile build/bench/bench-282/profile.tsv	1	0.419	13012591153	13115819752	15369711	NA
+suites	extra|medium-missing-first100000|64|default|--traits 3 --scan-profile build/bench/bench-282/profile.tsv	2	0.394	12283730319	12726440749	13225840	NA
+suites	extra|medium-missing-first100000|64|default|--traits 3 --scan-profile build/bench/bench-282/profile.tsv	3	0.432	13121469621	13419697019	14944325	NA
+suites	extra|medium-missing-first4096|64|default|--scan-profile build/bench/bench-282/profile.tsv	warmup	5.269	461124018497	41691837448	746593722	NA
+suites	extra|medium-missing-first4096|64|default|--scan-profile build/bench/bench-282/profile.tsv	1	4.025	325676752558	42143688133	682690807	NA
+suites	extra|medium-missing-first4096|64|default|--scan-profile build/bench/bench-282/profile.tsv	2	3.722	303850681617	38671405516	657661709	NA
+suites	extra|medium-missing-first4096|64|default|--scan-profile build/bench/bench-282/profile.tsv	3	2.596	275943401898	37742153879	590384025	NA
+suites	extra|traits100k-first4096|64|default|--encoding additiveDominance --scan-profile build/bench/bench-282/profile.tsv	warmup	6.473	575425679929	72854646631	728545783	NA
+suites	extra|traits100k-first4096|64|default|--encoding additiveDominance --scan-profile build/bench/bench-282/profile.tsv	1	4.339	370972547836	73349326002	648692796	NA
+suites	extra|traits100k-first4096|64|default|--encoding additiveDominance --scan-profile build/bench/bench-282/profile.tsv	2	2.588	289302120449	70906368188	604489711	NA
+suites	extra|traits100k-first4096|64|default|--encoding additiveDominance --scan-profile build/bench/bench-282/profile.tsv	3	2.579	284492421120	69704680893	602950890	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1e-5	warmup	7.104	17762605936	23333198897	17426933	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1e-5	1	5.075	12540527921	17398927459	7265035	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1e-5	2	4.939	12510713118	17367400427	6729384	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1e-5	3	4.888	12473075198	17346753638	7261412	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	6.548	17189154103	22196365144	16077577	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	4.646	12495818005	17188832008	7401096	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	4.598	12397127366	17102503867	6688395	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	4.516	12390827603	17106392886	7283123	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1e-5	warmup	1.691	150736044052	16282864284	70610088	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1e-5	1	0.417	11879086122	12352443922	13711192	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1e-5	2	0.408	11799027657	12185030236	12999153	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1e-5	3	0.428	12014995084	12510553251	13360482	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	2.307	213750102821	17474468898	127558525	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	0.432	12888872957	13058564471	15627961	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	0.423	11975319826	12630388667	13252091	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	0.462	12907748489	13340268128	16214925	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1	warmup	7.169	19633448795	24509224460	20359342	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1	1	4.900	13683525323	18215839224	8305090	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1	2	4.895	13698626437	18164499623	8741237	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1	3	4.888	13686765900	18185315619	8857741	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	7.770	21569231646	26255975091	25036989	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	5.670	15014565550	18463007035	8667989	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	5.487	14712148174	18374022313	8788865	NA
+suites	overhead|traits100k-first100000|1|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	5.041	14078648996	18391893942	8866959	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1	warmup	2.457	240120451915	19259978465	129968608	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1	1	0.433	13917561508	13460450648	15967406	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1	2	0.422	13686024666	13223618380	15074025	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1	3	0.493	14342340400	13825400392	16138124	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	2.937	293927432748	22798051189	137513726	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	0.451	14932131233	14120077112	17244723	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	0.432	14110309069	13671850654	15455370	NA
+suites	overhead|traits100k-first100000|64|default|--traits 3 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	0.498	15629118639	14753682534	19083391	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1e-5	warmup	17.257	50869966474	40968355200	1034905247	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1e-5	1	16.612	49132104651	38490929377	1032467995	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1e-5	2	16.098	47409350361	37120386081	1025869639	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1e-5	3	16.227	47723479917	37475829329	1027040375	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	17.594	50777555806	41166744063	1036159101	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	16.762	49148970161	38500202336	1032770093	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	16.161	47543878198	37127168430	1026137469	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	16.504	47843977813	37481729252	1027316559	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1e-5	warmup	5.328	447925904441	41091775511	711641555	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1e-5	1	4.193	316726727130	41029871678	668183802	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1e-5	2	3.598	297144213896	37289272752	633108217	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1e-5	3	2.701	276440107272	37356542170	616751365	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	warmup	5.849	489518915677	41781397742	721746130	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	1	4.665	342448398867	40689550890	672820106	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	2	4.189	334017266147	38313971018	657322489	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1e-5 --scan-profile build/bench/bench-282/profile.tsv	3	3.538	311215802828	38372510373	659330200	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1	warmup	32.660	95581998373	76970919817	1085154022	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1	1	31.514	93025848674	73897742877	1082017621	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1	2	30.972	91266434668	72469136128	1075271940	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1	3	30.972	91760114434	72495498110	1075435257	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	34.099	100318076714	79508341049	1086613519	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	32.775	96635770234	75938651458	1082204726	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	32.215	95571875672	74521915904	1075582124	NA
+suites	overhead|traits100k-first4096|1|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	32.594	95801394725	74864853718	1076849676	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1	warmup	5.973	531470631138	80711056400	803905403	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1	1	4.793	365282483833	76636518892	743900640	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1	2	3.723	342879479798	74355408196	688997666	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1	3	3.776	334956539664	73620372660	702596131	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	warmup	5.676	493766812266	82368875688	809362749	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	1	3.497	311380934710	79949620977	723768448	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	2	2.733	283690469921	76947495561	654246494	NA
+suites	overhead|traits100k-first4096|64|default|--traits 2000 --max-p 1 --scan-profile build/bench/bench-282/profile.tsv	3	2.825	290324761946	76886333429	670411798	NA
+rounds	rounds|traits100k-first4096|64|default|	warmup	6.486	575585934670	43012487464	707535312	35644
+rounds	rounds|traits100k-first4096|64|default|	1	4.599	389207552897	40899147975	664522602	15175
+rounds	rounds|traits100k-first4096|64|default|	2	3.663	368530346213	37312501061	614105769	4198
+rounds	rounds|traits100k-first4096|64|default|	3	3.758	375070131362	37268837060	610324450	1722
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 1024000	warmup	5.878	533249442278	41292501569	754100964	72
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 1024000	1	4.578	360758821319	38410877879	691226458	33949
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 1024000	2	4.383	340179878783	37812295299	711598723	13047
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 1024000	3	1.744	189427057183	38241396268	611506628	464
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 8192000	warmup	5.285	471865682761	40702396558	786947764	627
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 8192000	1	3.957	318031658527	37902297735	764066693	33873
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 8192000	2	2.711	268586974000	37859872878	715500501	7658
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 8192000	3	2.526	233049451597	38171333880	720989631	7904
+rounds	rounds|traits100k-first4096|64|default|--kernel cached	warmup	1.494	130923284652	36976255924	59422951	535
+rounds	rounds|traits100k-first4096|64|default|--kernel cached	1	0.680	46781762865	34178560685	21710496	0
+rounds	rounds|traits100k-first4096|64|default|--kernel cached	2	0.656	44874014932	30791919983	16291733	0
+rounds	rounds|traits100k-first4096|64|default|--kernel cached	3	0.616	45011563325	30692533113	18970568	2414
+rounds	rounds|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	warmup	1.759	195061569749	36307523565	131761268	530
+rounds	rounds|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	1	0.729	70146998266	34105686440	79364025	0
+rounds	rounds|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	2	0.675	67967843420	32943083947	73937066	1
+rounds	rounds|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	3	0.735	68510984386	33579446852	75980401	0
+rounds	rounds|traits100k-first4096|64|one-node|	warmup	5.247	405653309106	41834750805	816025288	55
+rounds	rounds|traits100k-first4096|64|one-node|	1	4.150	313698187486	41349705765	742504537	2
+rounds	rounds|traits100k-first4096|64|one-node|	2	3.847	319258799564	38146596292	636521626	526
+rounds	rounds|traits100k-first4096|64|one-node|	3	3.884	317526786650	37309440802	634379430	2
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 1024000	warmup	5.590	546013840661	42105875824	757650762	14
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 1024000	1	3.997	347512443856	37885908878	676562246	76
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 1024000	2	4.034	359314589040	38482775537	678674842	1034
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 1024000	3	3.943	350481197532	37290012461	683193131	1
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 8192000	warmup	5.215	465193717924	47932115567	781061333	1034
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 8192000	1	3.924	310070353099	38597962602	750664301	3670
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 8192000	2	3.872	319161741420	38232139691	787630612	12
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 8192000	3	3.827	315309832794	37273797148	762093358	24
+rounds	rounds|traits100k-first4096|64|one-node|--kernel cached	warmup	1.358	120366583226	37233656228	56291924	1
+rounds	rounds|traits100k-first4096|64|one-node|--kernel cached	1	0.666	46948269597	34573816882	22848474	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel cached	2	0.532	44931614988	30805627556	13561779	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel cached	3	0.620	45607319832	31035996326	21201834	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	warmup	1.404	138346172545	36234611052	130263112	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	1	0.672	66902880343	33598230018	77062316	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	2	0.646	67191325983	33539550638	78889443	1
+rounds	rounds|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	3	0.651	66982360538	33590778452	81558277	0
+rounds	rounds|traits100k-first4096|64|interleave|	warmup	3.857	434731835610	41543455700	660369900	0
+rounds	rounds|traits100k-first4096|64|interleave|	1	2.154	213368070743	40502374726	614584071	0
+rounds	rounds|traits100k-first4096|64|interleave|	2	2.170	220561688717	38045520867	583442543	1
+rounds	rounds|traits100k-first4096|64|interleave|	3	2.136	215819081323	38160261352	597586762	514
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 1024000	warmup	2.443	295163320736	40864394837	645340990	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 1024000	1	1.291	149378403261	37928363905	556510182	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 1024000	2	1.375	159198028527	37934033774	552063412	2227
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 1024000	3	1.266	152235593420	37854929320	541790385	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 8192000	warmup	2.663	341344491946	41126989598	639778078	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 8192000	1	1.135	136765430013	38317596142	575887827	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 8192000	2	1.062	127277563721	37839193950	552334596	1
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 8192000	3	1.105	130452146141	38108037616	577657503	1
+rounds	rounds|traits100k-first4096|64|interleave|--kernel cached	warmup	1.422	122938936520	37186437567	56816290	1
+rounds	rounds|traits100k-first4096|64|interleave|--kernel cached	1	0.657	47191171168	34639870976	22981804	1
+rounds	rounds|traits100k-first4096|64|interleave|--kernel cached	2	0.515	44641642503	30626367802	16082574	0
+rounds	rounds|traits100k-first4096|64|interleave|--kernel cached	3	0.576	44655533354	30583016994	18566006	1
+rounds	rounds|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	warmup	1.588	173578353087	36724028544	123938421	0
+rounds	rounds|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	1	0.659	61503070077	34446915843	81562044	0
+rounds	rounds|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	2	0.578	60923499958	32907662562	69846892	0
+rounds	rounds|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	3	0.557	61185479947	32905254294	69944320	0
+rounds	rounds|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	warmup	1.659	175031702337	36237023245	134870853	18
+rounds	rounds|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	1	0.730	67666526612	34318085231	84335377	0
+rounds	rounds|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	2	0.701	66715155202	33623068934	75527502	0
+rounds	rounds|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	3	0.665	66315786103	33256481415	75684260	0
+rounds	rounds|traits100k-first4096|64|one-node|	warmup	5.587	453023732031	41856195691	760041576	4
+rounds	rounds|traits100k-first4096|64|one-node|	1	4.242	338916048416	40518293066	687524340	8
+rounds	rounds|traits100k-first4096|64|one-node|	2	3.994	316874026174	38084800458	659369948	1
+rounds	rounds|traits100k-first4096|64|one-node|	3	3.947	326509299485	38242742301	641252190	19
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 1024000	warmup	5.502	540692042549	41703455564	758400247	574
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 1024000	1	4.340	372929485366	38666220054	693710089	1243
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 1024000	2	4.047	359244398702	38085661818	695111311	4
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 1024000	3	3.926	345516788711	37320474953	658724047	59
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 8192000	warmup	5.156	519764989149	42408356386	826442694	2
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 8192000	1	4.094	336545779838	38559482108	762836283	20
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 8192000	2	4.021	334065701327	38094203255	757549291	14
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 8192000	3	4.194	356354748590	37289860725	797101267	3
+rounds	rounds|traits100k-first4096|64|one-node|--kernel cached	warmup	1.486	130580142366	37269280058	57600561	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel cached	1	0.663	46999735574	34561233048	22652304	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel cached	2	0.501	43996935713	30080083892	13005282	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel cached	3	0.623	44361088439	30527511563	16001417	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	warmup	1.707	186417866501	36388953135	126759654	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	1	0.751	65331549940	34581407444	83685072	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	2	0.631	63346909648	33601813936	81398697	1
+rounds	rounds|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	3	0.630	64965864424	32908521809	74779406	0
+rounds	rounds|traits100k-first4096|64|interleave|	warmup	3.514	375904693819	41604224651	653931297	1389
+rounds	rounds|traits100k-first4096|64|interleave|	1	2.234	225970080012	39936025886	610187416	143
+rounds	rounds|traits100k-first4096|64|interleave|	2	2.181	219447935388	38026019126	595868218	126
+rounds	rounds|traits100k-first4096|64|interleave|	3	2.194	226073304594	38237117045	600726861	3574
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 1024000	warmup	2.621	327192882601	41222000111	625783172	1
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 1024000	1	1.416	153683245295	39247259345	566583215	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 1024000	2	1.236	145865256439	37226136442	555456756	1
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 1024000	3	1.180	148053939888	37334509147	536438813	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 8192000	warmup	2.313	294022920713	41417596624	600287504	1
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 8192000	1	1.092	135089509831	38296719942	555174852	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 8192000	2	0.952	122271402232	37552449499	541038805	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 8192000	3	0.935	121223434352	37534561786	536743936	0
+rounds	rounds|traits100k-first4096|64|interleave|--kernel cached	warmup	1.569	139956785460	37404748607	64139605	1
+rounds	rounds|traits100k-first4096|64|interleave|--kernel cached	1	0.681	47288235675	35079171757	23634885	0
+rounds	rounds|traits100k-first4096|64|interleave|--kernel cached	2	0.589	44791226273	30681808048	19150401	1
+rounds	rounds|traits100k-first4096|64|interleave|--kernel cached	3	0.489	43798849902	29969755848	12264240	0
+rounds	rounds|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	warmup	1.482	149493424275	36114895230	130102127	0
+rounds	rounds|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	1	0.683	60293459696	33962276381	82934250	6
+rounds	rounds|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	2	0.632	59860523309	33526631504	73201068	1
+rounds	rounds|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	3	0.597	60903040624	33594277194	77810383	0
+rounds	rounds|traits100k-first4096|64|default|	warmup	5.339	474303951554	41106799673	699558416	19
+rounds	rounds|traits100k-first4096|64|default|	1	4.172	335248036105	40304885448	654300040	39473
+rounds	rounds|traits100k-first4096|64|default|	2	4.064	301987568594	37865367947	661744377	7483
+rounds	rounds|traits100k-first4096|64|default|	3	2.518	253919825403	38209540493	613542228	5575
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 1024000	warmup	5.193	504376101435	41618995820	722862303	529
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 1024000	1	3.987	333519995341	38600427197	674867897	38128
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 1024000	2	4.044	314323311611	38116643930	704549436	555
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 1024000	3	3.165	264971425593	37343191692	681343934	8646
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 8192000	warmup	5.308	518633784160	45713736272	791049022	523
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 8192000	1	3.795	293438667279	38462936418	753594203	32761
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 8192000	2	3.325	278152194449	37885429459	784003066	11733
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 8192000	3	2.974	253634554316	38118589960	725960400	955
+rounds	rounds|traits100k-first4096|64|default|--kernel cached	warmup	1.358	117162670676	37220722983	56152854	530
+rounds	rounds|traits100k-first4096|64|default|--kernel cached	1	0.662	47933938217	36069030227	26099991	0
+rounds	rounds|traits100k-first4096|64|default|--kernel cached	2	0.586	45001973348	30684847070	17776219	0
+rounds	rounds|traits100k-first4096|64|default|--kernel cached	3	0.592	44986145613	30647787144	18733944	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel cached	warmup	1.576	142147684723	37240024449	64399356	2
+rounds	rounds|traits100k-first4096|64|one-node|--kernel cached	1	0.686	47532373787	34846565238	25384220	416
+rounds	rounds|traits100k-first4096|64|one-node|--kernel cached	2	0.504	43859278102	29973725660	12844543	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel cached	3	0.642	44702619367	30856529909	15632403	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	warmup	2.096	239441843119	36688177465	136496609	954
+rounds	rounds|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	1	0.678	64091101694	34078541057	81284758	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	2	0.629	61866499785	33587329991	81579205	0
+rounds	rounds|traits100k-first4096|64|one-node|--kernel scalar --chunk-records 1024000 --tile 8	3	0.611	62335391386	33001870174	75167182	0
+rounds	rounds|traits100k-first4096|64|interleave|	warmup	3.708	394885186847	41671686727	659771581	0
+rounds	rounds|traits100k-first4096|64|interleave|	1	2.218	220915486780	39836346610	604195653	0
+rounds	rounds|traits100k-first4096|64|interleave|	2	2.164	222490963462	38330426305	584559153	0
+rounds	rounds|traits100k-first4096|64|interleave|	3	2.202	223380061436	38695250697	585792026	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 1024000	warmup	2.681	335293214802	41828203412	637659637	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 1024000	1	1.347	156225718564	38590938923	560786368	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 1024000	2	1.302	153721393694	37867628761	536078217	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 1024000	3	1.355	154468009559	37934937518	557612313	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 8192000	warmup	2.291	298229376206	40921922292	598420827	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 8192000	1	1.131	129087766749	38672238748	555354153	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 8192000	2	1.123	137243347433	38172854747	559548615	0
+rounds	rounds|traits100k-first4096|64|interleave|--chunk-records 8192000	3	1.181	142004413054	37234385807	563041909	0
+rounds	rounds|traits100k-first4096|64|interleave|--kernel cached	warmup	1.609	145728844878	37081675454	62798909	1
+rounds	rounds|traits100k-first4096|64|interleave|--kernel cached	1	0.660	47949970616	35191768257	25357923	1
+rounds	rounds|traits100k-first4096|64|interleave|--kernel cached	2	0.517	43943668725	30041205730	13666810	0
+rounds	rounds|traits100k-first4096|64|interleave|--kernel cached	3	0.578	44024661534	30063401642	15665226	0
+rounds	rounds|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	warmup	1.661	189868360138	36300441676	127019761	0
+rounds	rounds|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	1	0.740	61850923908	34567274076	81565311	0
+rounds	rounds|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	2	0.597	59825893673	33004839215	71567164	442
+rounds	rounds|traits100k-first4096|64|interleave|--kernel scalar --chunk-records 1024000 --tile 8	3	0.605	59871853672	32912821600	72203321	0
+rounds	rounds|traits100k-first4096|64|default|	warmup	6.142	549764225415	42714575239	707745455	28724
+rounds	rounds|traits100k-first4096|64|default|	1	4.621	367971293252	40124159254	655384300	16368
+rounds	rounds|traits100k-first4096|64|default|	2	3.855	308261598096	38078488428	636750128	7044
+rounds	rounds|traits100k-first4096|64|default|	3	3.907	310496724588	38121335531	647306703	5937
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 1024000	warmup	4.996	476398748223	42016871656	724889552	1044
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 1024000	1	4.094	329574452987	38396524161	673193526	35904
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 1024000	2	3.882	325145371609	37815258559	669014750	9316
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 1024000	3	3.131	300266334404	38185824024	656388659	1754
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 8192000	warmup	4.932	466914243252	41842292463	789696142	18
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 8192000	1	3.756	311167220574	37890900597	763326233	36066
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 8192000	2	2.969	274317908021	37912646561	760870507	4646
+rounds	rounds|traits100k-first4096|64|default|--chunk-records 8192000	3	2.521	243133812515	38155962598	709392882	983
+rounds	rounds|traits100k-first4096|64|default|--kernel cached	warmup	1.348	114799229281	37044655937	56229278	535
+rounds	rounds|traits100k-first4096|64|default|--kernel cached	1	0.735	47793163222	35603923757	24523999	0
+rounds	rounds|traits100k-first4096|64|default|--kernel cached	2	0.548	44750413607	30677822168	17890623	1666
+rounds	rounds|traits100k-first4096|64|default|--kernel cached	3	0.468	43752503118	29909058029	12204285	0
+rounds	rounds|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	warmup	1.473	151373984477	36188815536	123555271	20
+rounds	rounds|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	1	0.760	67917368792	34395337439	81022204	4
+rounds	rounds|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	2	0.667	67053554488	33597396382	79823786	0
+rounds	rounds|traits100k-first4096|64|default|--kernel scalar --chunk-records 1024000 --tile 8	3	0.680	65992469442	32906589471	77786103	0
+rounds	rounds|traits100k-first4096|64|one-node|	warmup	5.451	429333865806	43181899731	765410034	24
+rounds	rounds|traits100k-first4096|64|one-node|	1	4.059	325057516146	40555023675	686901786	6
+rounds	rounds|traits100k-first4096|64|one-node|	2	4.022	325386782617	37983760909	643442129	13
+rounds	rounds|traits100k-first4096|64|one-node|	3	3.940	325908475341	38168228584	628997637	0
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 1024000	warmup	5.727	557544975282	41660138821	762778593	4
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 1024000	1	4.027	351027444120	38400568747	692635608	4610
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 1024000	2	3.958	346615574463	37838532677	674374305	573
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 1024000	3	4.141	363772244655	38238983620	686478555	4136
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 8192000	warmup	5.090	486662258465	41503252151	786771478	3081
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 8192000	1	3.672	297567035533	38318267103	771759315	0
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 8192000	2	3.920	325300165919	37861683966	746141420	96
+rounds	rounds|traits100k-first4096|64|one-node|--chunk-records 8192000	3	3.878	330934162144	38153425199	742940070	2

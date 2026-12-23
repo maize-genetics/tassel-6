@@ -2290,6 +2290,146 @@ An empty field is written `-`. No file holds a host name or a local path.
 - **Many traits, more taxa and the `--output` path.** `traits100k`, the 5,000- to 25,000-taxon
   cohorts, and in-memory results written with `--output` were not rerun.
 
+## FastAssociation across traits and workers (#282)
+
+With 2,000 traits, FastAssociation is slower than TASSEL 5 at 64 threads (#206), and more workers
+barely help. This section finds out why before #284 to #288 change the scan. Nothing here changes
+the shipped arithmetic, order or output.
+
+### Ranked causes
+
+"Gain" is what a controlled variant recovered on 2,000 traits x 4,096 markers x 996 observations,
+sparse output, unless it says otherwise.
+
+| # | Cause | Evidence | Gain | Confidence |
+|---|---|---|---|---|
+| 1 | **Memory traffic on the trait matrix.** Every marker reads all 16 MB of residuals, on every worker | Time per test goes from 2.0 to 19 µs between 1 and 64 workers, and instructions per cycle from 0.79 to 0.12. Reusing 32 cached columns under the same schedule, or testing 8 markers per pass over the matrix, removes it | 5.6x (tile of 8) to 6.6x (cached columns) at 64 workers; 1.1x to 1.2x at 1 and 4 | High |
+| 2 | **Where the matrix lives.** It behaves as if it sat on one of the 8 NUMA nodes | Default placement (3.91 s) matches memory bound to one node (3.99 s); interleaved pages take 2.19 s. TASSEL 5 gains from interleaving too (1.66 to 1.24 s) | 1.8x as shipped; 1.2x once tiled | High that placement matters, medium on why: page locations were not read |
+| 3 | **Scalar arithmetic.** Each dot product is one chain of dependent additions | At 1 worker 98% of worker time is the test phase, and removing the memory traffic alone gains little. Unrolling plus a tile of 8 reaches 2.55 instructions per cycle | 2.0x at 1 worker, 1.9x at 4, nothing beyond the tile at 64 | High on this CPU, which has no AVX2 |
+| 4 | **Records, when every pair is reported.** p-value, F and allocation | 38% to 48% of worker time at 1 and 4 workers from 30 traits up: 1.9 µs a record at 1 worker, as long as the test itself. JFR puts at least 12% of all samples at 64 workers in the p-value functions and 3.5% in building records | Not isolated by a variant | High on the cost, medium on the split |
+| 5 | **Genotype blocks copied by one coroutine, with few traits.** The scan always names its taxa, so `siteBlocks` takes the generic path, one `genotype()` call per byte | 3 traits, 100,000 markers, 64 workers: 0.27 to 0.30 s of a 0.42 to 0.46 s scan is spent there, while the workers wait | Not isolated by a variant; it caps the 3-trait speedup near 12x | High |
+| 6 | **Barriers after short runs.** 64 markers a run at 2,000 traits is one marker per worker | Workers wait 48% of the time, but mostly because of cause 1. With no tests at all, the same schedule takes 0.19 s, decoding included, against 3.91 s. Runs 8x longer gain nothing by default | 0.98x by default, 1.7x with interleaved memory | High that hand-off is cheap, medium on the rest |
+| 7 | **Formatting and writing the complete report.** The scan waits for the sink | `traits-check` at `maxP` 1, end to end: 1.25 s formatting and 0.70 s writing against 2.29 s of analysis (stage profile, 3 runs). Sparse output: 0.05 s | Not isolated here; see #281 | High |
+
+Decode, coding and rotation (`Q'`) are not on the list with many traits: together about 1% of worker
+time or less at 2,000 traits. At 3 traits they are 60% of it at 1 worker, and they scale.
+
+What this suggests for the follow-ups:
+
+- **#284 (tiles)** addresses the largest cause, and makes placement (cause 2) nearly irrelevant.
+  At 64 workers it is the tile that matters; unrolling adds nothing there but doubles 1 to 4 workers.
+- **#285 (scheduling)** gains little on its own. It is needed so that a tile fits in a worker's share:
+  one marker per worker leaves nothing to tile. `runLength` also ignores divisibility: 1,000 traits
+  give runs of 65 markers for 64 workers, so one worker gets two markers and 63 wait for it. That is
+  read off the formula; no variant isolates it.
+- **#287 (kernel choice)** should keep the 3-trait case, where the matrix fits in cache and cause 5
+  dominates.
+
+### Throughput
+
+Median of 3, profiled, sparse output (`maxP` 1e-5), millions of tests a second:
+
+| Traits | Matrix | 1 worker | 4 workers | 64 workers | Speedup at 64 | Markers per run, 64 workers |
+|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 0.02 MB | 0.06 | 0.22 | 0.67 | 12.0x | 4,096 |
+| 30 | 0.2 MB | 0.34 | 1.05 | 4.86 | 14.2x | 2,184 |
+| 200 | 1.6 MB | 0.50 | 1.51 | 9.77 | 19.6x | 327 |
+| 1,000 | 8 MB | 0.53 | 1.51 | 3.41 | 6.5x | 65 |
+| 2,000 | 16 MB | 0.50 | 1.55 | 1.66 | 3.3x | 64 |
+
+Two cores share 2 MB of L2 and eight share 6 MB of L3, so the fall starts where the matrix stops
+fitting. Complete output, missing calls and dominance have the same shape
+([`report.md`](bench-282/report.md)).
+
+### Run length against placement
+
+64 workers. Each cell is three separate processes in rotated order, 3 timed runs each: the median of
+the processes' medians, and their range.
+
+| Kernel | Markers per run | Default | One node | Interleaved |
+|---|---:|---:|---:|---:|
+| shipped | 64 | 3.91 s (3.76 to 4.06) | 3.99 s (3.88 to 4.02) | 2.19 s (2.15 to 2.20) |
+| shipped | 512 | 3.99 s (3.88 to 4.38) | 4.03 s (4.00 to 4.05) | 1.29 s (1.24 to 1.35) |
+| shipped | 4,096 | 2.97 s (2.71 to 3.32) | 3.88 s (3.87 to 4.09) | 1.10 s (0.95 to 1.13) |
+| 32 cached columns | 64 | 0.59 s (0.55 to 0.66) | 0.62 s (0.62 to 0.64) | 0.58 s (0.58 to 0.59) |
+| tile of 8 | 512 | 0.70 s (0.68 to 0.73) | 0.63 s (0.63 to 0.65) | 0.60 s (0.58 to 0.63) |
+
+The cached kernel reads the wrong columns for most traits on purpose, so its results are not
+associations. It only shows what the same schedule costs without the traffic.
+
+### Full size
+
+`traits100k` (1,000 taxa x 100,000 markers x 2,000 traits), 64 workers, 3 runs. Every row reports
+18,133 pairs.
+
+| Scan | Median |
+|---|---:|
+| TASSEL 5, 64 testers | 29.4 s (28.4 to 31.6) |
+| TASSEL 6 as shipped (`bc0c8e7`) | 105.6 s (89.6 to 111.3) |
+| Shipped scan, interleaved memory | 49.7 s (49.5 to 49.8) |
+| Spike kernel, tile of 8, 512 markers a run | 14.8 s (14.6 to 15.0) |
+
+The first two come from the benchmark harness and the last two from the spike, which counts records
+instead of keeping them. The tiled kernel is a measurement, not an implementation: #284 has to show
+its statistical agreement.
+
+### Uncertainty
+
+- **Processes differ more than runs.** 18 timed runs of the shipped scan, same input, 64 workers,
+  default placement, span 2.45 to 4.62 s (median 3.88 s). An early suite put 8x longer runs at 1.4x to
+  1.7x; the rotated rounds do not support that. Use the rounds table for 64-worker ratios, not the
+  single-process suites.
+- **Whole-block runs at default placement are not settled.** They were 1.3x faster in all three
+  rounds (2.97 s) but slower in the variants suite (3.28 s against 2.59 s).
+- **Placement is inferred** from the match between default and one-node timings. Under default
+  placement slower runs also migrated more pages (Spearman 0.63 to 0.87, 9 runs a cell), so automatic
+  NUMA balancing may add to the spread. One-node runs hardly migrate and are just as slow, so
+  migration is not the main cost.
+- **The counter cannot tell L3 from memory.** "L2 fills" are lines that entered a core's L2 from
+  anywhere else.
+- **One machine.** A 2011 Opteron with 8 NUMA nodes, two cores to an FPU, and no AVX2. The order of
+  causes 2 and 3 may well change on a current CPU with one or two nodes.
+
+### The instrument
+
+`FastScanProfile` is a coroutine-context element, absent unless a caller adds one.
+`tassel dev association-bench --operation fast-association --scan-profile FILE` adds it and writes the time per phase and
+worker. With it on, records are identical (`FastScanProfileTest`), and a scan took 0.93x to 1.12x as
+long at 1 worker. At 64 workers with 2,000 traits the ratio is lost in the noise.
+
+With it off, the branch matches the baseline `bc0c8e7`:
+
+| Case | Baseline | Branch | Ratio | p |
+|---|---:|---:|---:|---:|
+| `medium`, 1 thread, 9 runs | 4.302 s | 4.533 s | 1.05 | 0.6 |
+| `medium`, 64 threads, 25 runs | 0.843 s | 0.842 s | 1.00 | 0.49 |
+| 2,000 traits, 4 threads, 9 runs | 5.498 s | 5.484 s | 1.00 | 0.93 |
+| 2,000 traits, 64 threads, interleaved, 9 runs | 2.122 s | 2.091 s | 0.99 | 0.55 |
+| `traits-check` to files, `maxP` 1, 3 runs | 5.81 s | 6.16 s | 1.06 | 0.4 |
+| 2,000 traits to files, `maxP` 1e-5, 3 runs | 9.06 s | 8.79 s | 0.97 | 0.4 |
+
+No difference is separated from noise. The two 1.05 to 1.06 cells could hide a cost of a few percent.
+The report files are byte-identical in both end-to-end cases.
+
+### Protocol and data
+
+Same node as #206: 4x Opteron 6272, 64 cores, 8 NUMA nodes, 503 GiB, JDK 25.0.5.1, idle, pinned with
+`taskset`. `-Xms` = `-Xmx` = 16 GB for the suites and rounds, 32 GB for the full-size runs. Every process
+discards a warm-up scan. "1", "4" and "64 workers" also set the JVM's processor count.
+
+```bash
+scripts/bench/run-benchmarks.sh --analysis fast-association --datasets traits100k   # writes the inputs
+./gradlew -Ptassel.spikes=true :tassel-cli:installDist :spikes:glm-bench:writeClasspath
+scripts/bench/fast-scaling.sh --data build/bench/association/data --out OUT placement variants sweep extra overhead
+scripts/bench/fast-scaling.sh --data build/bench/association/data --out OUT-ROUNDS rounds
+python3 -I scripts/bench/fast-scaling-report.py OUT --profile-summary OUT/profile-summary.tsv
+```
+
+In [`bench-282/`](bench-282/): `report.md` (every generated table), `runs.tsv` (every timed run and
+warm-up), `counters.tsv`, `profile.tsv` (one row per profiled run), `jfr.tsv` (top frames),
+`baseline-compute.tsv` and `baseline-e2e.tsv`, `tassel5-placement.tsv`, `traits100k-baseline.tsv`, and
+`environment.tsv` with the input hashes.
+
 ## What is not here
 
 - **1,000 x 1,000,000 sites.** Behind `--million`. TASSEL 5's PCA will not fit in a reasonable heap
