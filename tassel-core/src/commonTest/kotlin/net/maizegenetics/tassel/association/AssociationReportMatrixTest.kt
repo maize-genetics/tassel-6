@@ -171,7 +171,7 @@ class AssociationReportMatrixTest {
         AssociationChunk(
             1,
             listOf(
-                // The marker explains the trait exactly: F is infinite and p is 0, which no correction counts.
+                // The marker explains the trait exactly: F is infinite, and p and its adjusted value are 0 (#324).
                 record("t1", 2).copy(
                     observations = 90, minorObs = 5, statistic = Double.POSITIVE_INFINITY, numeratorDf = 1.0,
                     denominatorDf = 85.0, p = 0.0, log10P = Double.NEGATIVE_INFINITY, rSquared = 1.0,
@@ -287,8 +287,8 @@ class AssociationReportMatrixTest {
             modern(
                 "t1", "2", "m3", "2", "50", "glm", "genotype", "observations" to "90", "minor_obs" to "5",
                 "statistic" to "Infinity", "df1" to "1.0", "df2" to "85.0", "p" to "0.0", "log10_p" to "-Infinity",
-                "r_squared" to "1.0", "marker_ms" to "6.0", "error_ms" to "0.0", "model_df" to "2.0",
-                "model_ms" to "7.0",
+                "p_adjusted" to "0.0", "log10_p_adjusted" to "-Infinity", "r_squared" to "1.0", "marker_ms" to "6.0",
+                "error_ms" to "0.0", "model_df" to "2.0", "model_ms" to "7.0",
             ),
             modern(
                 "t2", "2", "m3", "2", "50", "glm", "genotype", "observations" to "88", "minor_obs" to "7",

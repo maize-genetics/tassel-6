@@ -181,6 +181,27 @@ open class AssociationFilesTest {
         assertEquals(memory.mixedModels.map { it.trait }, streamed.mixedModels.map { it.trait })
     }
 
+    /** A marker that fits its trait exactly has adjusted cells in a streamed report too, `0.0` and `-Infinity` (#324). */
+    @Test
+    fun streamedExactFitsHaveTheInMemoryAdjustedCells() = runTest(writing) {
+        val data = AssociationData.of(exactFitDesign())
+        val source = GenotypeMarkerSource.of(data.data)
+        for (correction in listOf(PValueCorrection.bh, PValueCorrection.bonferroni)) {
+            val options = GlmOptions(correction = correction, blockSize = 4)
+            val parameters = mapOf("report" to "modern", "correction" to correction.name)
+            val memory = glmTable(data, source, options, parameters)
+            val files = GlmFiles(path("exact-$correction"), report = AssociationReport.modern)
+            val streamed = glmTable(data, source, options, parameters, files = files)
+            assertEquals(memory.summary, streamed.summary)
+            val written = read(streamed.files.single())
+            assertEquals(buildString { memory.writeModernStatistics(this) }, written)
+            val adjusted = MODERN_COLUMNS.indexOf("p_adjusted")
+            val zeros = written.lines().map { it.split('\t') }.filter { it.getOrNull(adjusted) == "0.0" }
+            assertTrue(zeros.size >= 3, "$correction: ${zeros.size} exact fits")
+            assertTrue(zeros.all { it[adjusted + 1] == "-Infinity" }, "$correction")
+        }
+    }
+
     @Test
     fun aStreamedTableDoesNotGrowWithTheMarkers() = runTest(writing) {
         suspend fun bytes(markers: Int, name: String): Long {

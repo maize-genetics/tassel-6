@@ -65,13 +65,57 @@ class MultipleTestingTest {
     }
 
     @Test
+    fun anExactFitIsATestWhoseAdjustedPIsZero() {
+        // The family of tassel-6#324, m = 5. BH from the largest p down: 0.6987; min(0.6987, 0.5897 * 5/4) = 0.6987;
+        // 0.3834 * 5/3 = 0.639; min(0.639, 0.2582 * 5/2) = 0.639; 0. Without the 0, both 0.639 would be 0.6987.
+        assertCloseTo(
+            listOf(0.6987, 0.639, 0.0, 0.639, 0.6987),
+            adjustedP(PValueCorrection.bh, 0.6987, 0.2582, 0.0, 0.3834, 0.5897),
+        )
+        // Under Bonferroni the 0 makes the multiplier 5, which shows below the cap.
+        assertCloseTo(
+            listOf(0.05, 1.0, 0.0, 0.1, 1.0),
+            adjustedP(PValueCorrection.bonferroni, 0.01, 0.2582, 0.0, 0.02, 0.5897),
+        )
+        for (correction in listOf(PValueCorrection.bh, PValueCorrection.bonferroni)) {
+            val adjustment = Log10PAdjustment.of(log10s(0.3, 0.0), correction)
+            assertEquals(2, adjustment.size)
+            assertEquals(Double.NEGATIVE_INFINITY, adjustment[Double.NEGATIVE_INFINITY])
+        }
+    }
+
+    @Test
+    fun severalExactFitsAllCount() {
+        // Two zeros take ranks 1 and 2, so the 0.01 has rank 3 of 4: p.adjust(c(0, 0.01, 0, 0.9), "BH").
+        assertCloseTo(listOf(0.0, 0.01 * 4 / 3, 0.0, 0.9), adjustedP(PValueCorrection.bh, 0.0, 0.01, 0.0, 0.9))
+        assertCloseTo(listOf(0.0, 0.04, 0.0, 1.0), adjustedP(PValueCorrection.bonferroni, 0.0, 0.01, 0.0, 0.9))
+        // A family of exact fits only, and of one.
+        for (correction in listOf(PValueCorrection.bh, PValueCorrection.bonferroni)) {
+            assertEquals(listOf(0.0, 0.0, 0.0), adjustedP(correction, 0.0, 0.0, 0.0))
+            assertEquals(listOf(0.0), adjustedP(correction, 0.0))
+        }
+        // An exact fit ranks below every p that only underflows.
+        val bh = Log10PAdjustment.of(
+            doubleArrayOf(-400.0, Double.NEGATIVE_INFINITY, -2.0),
+            PValueCorrection.bh,
+        )
+        assertEquals(-400.0 + log10(3.0 / 2.0), bh[-400.0])
+        assertEquals(Double.NEGATIVE_INFINITY, bh[Double.NEGATIVE_INFINITY])
+    }
+
+    @Test
     fun aValueOutsideTheFamilyIsNotAdjusted() {
         val bh = Log10PAdjustment.of(log10s(0.01, 0.2), PValueCorrection.bh)
-        assertTrue(bh[Double.NaN].isNaN())
-        assertTrue(bh[Double.NEGATIVE_INFINITY].isNaN())
+        val bonferroni = Log10PAdjustment.bonferroni(2)
+        for (notAPValue in listOf(Double.NaN, 0.5, Double.POSITIVE_INFINITY)) {
+            assertTrue(bh[notAPValue].isNaN() && bonferroni[notAPValue].isNaN(), "$notAPValue")
+            assertFailsWith<IllegalArgumentException> {
+                Log10PAdjustment.of(doubleArrayOf(-1.0, notAPValue), PValueCorrection.bh)
+            }
+        }
         assertFailsWith<IllegalArgumentException> { bh[log10(0.05)] }
+        assertFailsWith<IllegalArgumentException>("this family has no exact fit") { bh[Double.NEGATIVE_INFINITY] }
         assertTrue(Log10PAdjustment.of(log10s(0.01), PValueCorrection.none)[log10(0.01)].isNaN())
-        assertFailsWith<IllegalArgumentException> { Log10PAdjustment.of(doubleArrayOf(0.5), PValueCorrection.bh) }
     }
 
     @Test

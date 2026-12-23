@@ -349,6 +349,9 @@ internal class RecordColumns {
 
     fun log10PAt(row: Int): Double = log10P[row]
 
+    /** [AssociationRecord.counted] for [row]'s record, without building it. */
+    fun countedAt(row: Int): Boolean = isOkAt(row) && !log10P[row].isNaN()
+
     /** [log10PAdjusted], made with `NaN` for every row so far if it was not there. */
     private fun adjustedColumn(): DoubleColumn = log10PAdjusted ?: DoubleColumn().also { column ->
         repeat(size) { column.add(Double.NaN) }
@@ -443,13 +446,13 @@ internal class RecordColumns {
         message = strings[message[row]],
     )
 
-    /** Sets every counted record's `log10PAdjusted` from [testing] ([counted]: tested, with a finite `log10 p`). */
+    /** Sets every counted record's `log10PAdjusted` from [testing] ([countedAt]). */
     fun adjust(testing: MultipleTesting, strings: StringDictionary) {
         val column = adjustedColumn()
         for (row in 0 until size) {
-            val value = log10P[row]
-            if (status[row] != AssociationStatus.Ok.ordinal || !value.isFinite()) continue
-            column[row] = testing.log10Adjusted(strings[trait[row]], AssociationTestKind.entries[test[row]], value)
+            if (!countedAt(row)) continue
+            column[row] =
+                testing.log10Adjusted(strings[trait[row]], AssociationTestKind.entries[test[row]], log10P[row])
         }
     }
 

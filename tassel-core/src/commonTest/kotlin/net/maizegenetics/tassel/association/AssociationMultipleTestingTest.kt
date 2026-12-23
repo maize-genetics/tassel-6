@@ -1,15 +1,57 @@
 package net.maizegenetics.tassel.association
 
 import kotlinx.coroutines.test.runTest
+import net.maizegenetics.tassel.dataset.DataSet
+import net.maizegenetics.tassel.genotype.InMemoryGenotypeTable
+import net.maizegenetics.tassel.genotype.Nucleotide
+import net.maizegenetics.tassel.phenotype.AttributeType
+import net.maizegenetics.tassel.phenotype.NumericAttribute
+import net.maizegenetics.tassel.phenotype.PhenotypeTable
+import net.maizegenetics.tassel.position.Chromosome
+import net.maizegenetics.tassel.position.Position
+import net.maizegenetics.tassel.position.PositionList
 import net.maizegenetics.tassel.stats.PValueCorrection
+import net.maizegenetics.tassel.taxa.TaxaList
 import net.maizegenetics.tassel.testing.SuspendLazy
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+
+/**
+ * 40 taxa and 9 markers for traits that a marker's dosage fits exactly (tassel-6#324): `m0` to `m5` are random, `m6`
+ * is `m2` again, `m7` is `m2` with two calls changed, and `m8` is monomorphic, so it is not tested. The trait `one` is
+ * the dosage of `m4`, `two` is that of `m2` and so of `m6`, and `noise` is no marker's.
+ */
+internal fun exactFitDesign(): DataSet {
+    val random = Random(324)
+    val calls = MutableList(6) { MutableList(40) { listOf("AA", "AC", "CC")[random.nextInt(3)] } }
+    calls += calls[2].toMutableList()
+    calls += calls[2].toMutableList().also { near -> for (t in 0..1) near[t] = if (near[t] == "AA") "AC" else "AA" }
+    calls += MutableList(40) { "AA" }
+    val taxa = List(40) { "t$it" }
+    val genotypes = InMemoryGenotypeTable.of(
+        TaxaList.of(taxa),
+        PositionList(calls.indices.map { Position(Chromosome.of(1), (it + 1) * 100, "m$it") }),
+    ) { taxon, site -> Nucleotide.genotype(calls[site][taxon]) }
+    fun dosage(marker: Int) = FloatArray(40) { taxon -> calls[marker][taxon].count { it == 'A' }.toFloat() }
+    fun trait(name: String, values: FloatArray) = NumericAttribute(name, AttributeType.data, values)
+    return DataSet.of(
+        genotypes,
+        PhenotypeTable(
+            listOf(
+                PhenotypeTable.taxa(taxa),
+                trait("one", dosage(4)),
+                trait("two", dosage(2)),
+                trait("noise", FloatArray(40) { random.nextGaussian().toFloat() }),
+            ),
+        ),
+    )
+}
 
 /**
  * Multiple-testing corrections and lambda GC in association results (tassel-6#207): each trait and test kind adjusted
@@ -142,6 +184,78 @@ class AssociationMultipleTestingTest {
         assertTrue(adjusted[1] < adjusted[2] && adjusted[2] < adjusted[0] && adjusted[0] < adjusted[3], "$adjusted")
         assertEquals(-400.0 + log10(5.0 / 2.0), adjusted[1])
         assertEquals(0.0, table.records.toList()[1].pAdjusted)
+    }
+
+    /**
+     * A marker that fits a trait exactly has `p = 0` and is a test like any other (tassel-6#324): its adjusted p is 0,
+     * and it counts in the family's size, in lambda GC, and in lambda's number of tests. Under `genotype` the exact
+     * fits' dominance tests have no statistic and are `Ok` with `NaN`; those stay out.
+     */
+    @Test
+    fun anExactFitCountsInItsFamilyAndInLambda() = runTest {
+        val data = AssociationData.of(exactFitDesign())
+        for (encoding in listOf(MarkerEncoding.additive, MarkerEncoding.genotype)) {
+            for (correction in listOf(PValueCorrection.bh, PValueCorrection.bonferroni)) {
+                val options = GlmOptions(marker = MarkerOptions(encoding = encoding), correction = correction)
+                val table = glmTable(data, GenotypeMarkerSource.of(data.data), options)
+                val main = table.records.toList().distinctBy { it.trait to it.markerIndex }.groupBy { it.trait }
+                fun exact(trait: String) = main.getValue(trait).filter { it.p == 0.0 }.map { it.marker }
+                assertEquals(listOf("m4"), exact("one"), "$encoding")
+                assertEquals(listOf("m2", "m6"), exact("two"), "$encoding")
+                assertEquals(emptyList(), exact("noise"), "$encoding")
+
+                val families = table.records.filter { it.status == AssociationStatus.Ok && !it.p.isNaN() }.toList()
+                    .groupBy { it.trait to it.test }
+                for ((family, tests) in families) {
+                    val p = tests.map { it.p }
+                    val expected = when (correction) {
+                        PValueCorrection.bh -> naiveBh(p)
+                        else -> p.map { minOf(1.0, it * p.size) }
+                    }
+                    tests.zip(expected).forEach { (record, adjusted) ->
+                        val where = "$encoding $correction $family ${record.marker}"
+                        val actual = record.pAdjusted
+                        assertTrue(abs(actual - adjusted) <= 1e-12 * adjusted, "$where: $actual vs $adjusted")
+                        if (record.p == 0.0) assertEquals(Double.NEGATIVE_INFINITY, record.log10PAdjusted, where)
+                    }
+                }
+                val near = main.getValue("two").single { it.marker == "m7" }
+                assertTrue(near.p > 0 && near.pAdjusted < 0.01, "m7 is below Bonferroni's cap: ${near.pAdjusted}")
+                val left = table.records.filter { it.status == AssociationStatus.Ok && it.p.isNaN() }.toList()
+                assertEquals(encoding == MarkerEncoding.genotype, left.isNotEmpty(), "$encoding: Ok without a p")
+                assertTrue(left.all { it.log10PAdjusted.isNaN() }, "$encoding: a test without a p is not adjusted")
+
+                assertEquals(listOf("one", "two", "noise"), table.summary.inflation.map { it.trait })
+                for (inflation in table.summary.inflation) {
+                    // Eight of the nine markers vary. The median p of eight tests is the mean of the 4th and 5th.
+                    val p = main.getValue(inflation.trait).filter { it.marker != "m8" }.map { it.p }.sorted()
+                    assertEquals(8, inflation.tests, "$encoding ${inflation.trait}")
+                    val expected = genomicInflation((p[3] + p[4]) / 2)
+                    assertTrue(abs(inflation.lambda - expected) <= 1e-9 * expected, "$encoding $inflation, $expected")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aTraitWithOnlyExactFitsHasZerosAndAnInfiniteLambda() = runTest {
+        for (correction in listOf(PValueCorrection.bh, PValueCorrection.bonferroni)) {
+            val collector = AssociationCollector(correction = correction, traits = listOf("y"))
+            val exact = List(3) {
+                AssociationRecord("y", it, "m$it", "1", it, p = 0.0, log10P = Double.NEGATIVE_INFINITY)
+            }
+            val untested = AssociationRecord("y", 3, "m3", "1", 3)
+            collector.accept(AssociationChunk(0, exact + untested))
+            val table = collector.finish(AnalysisProvenance("glm", parameters = mapOf("report" to "modern")))
+            assertEquals(listOf(0.0, 0.0, 0.0, Double.NaN), table.records.map { it.pAdjusted }.toList())
+            assertEquals(listOf(GenomicInflation("y", 3, Double.POSITIVE_INFINITY)), table.summary.inflation)
+            assertEquals(listOf("glm: y: lambda GC = Infinity over 3 markers"), table.notes)
+            val lines = buildString { table.writeModernStatistics(this) }.lines()
+            assertContains(lines, "##lambda_gc.y=Infinity")
+            val cells = lines.first { "\tm0\t" in it }.split('\t')
+            assertEquals("0.0", cells[MODERN_COLUMNS.indexOf("p_adjusted")])
+            assertEquals("-Infinity", cells[MODERN_COLUMNS.indexOf("log10_p_adjusted")])
+        }
     }
 
     @Test
