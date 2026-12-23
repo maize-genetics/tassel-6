@@ -1,0 +1,86 @@
+run	key	value
+20261222-081128	date	2026-12-22T13:11:28Z
+20261222-081128	cpu	AMD Opteron(TM) Processor 6272
+20261222-081128	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+20261222-081128	affinity	0-63
+20261222-081128	memory	503.4 GiB
+20261222-081128	cgroup_memory_max	max
+20261222-081128	numa	available: 8 nodes (0-7)
+20261222-081128	scratch	local scratch (ext4, 14T free)
+20261222-081128	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+20261222-081128	jdk.tassel6	openjdk version "25.0.5.1" 2026-11-17 LTS
+20261222-081128	jdk.tassel5	openjdk version "25.0.5.1" 2026-11-17 LTS
+20261222-081128	tassel6.commit	5078c47ff5f8c11389261d873685aa61a0947813 (with local changes)
+20261222-081128	tassel5	v5.2.98 standalone (52e7675aec4c7ab34bb6e0cfe94b26709f8fd8dd761b4d7892b3aa0e38df3c6e)
+20261222-081128	plink2	PLINK v2.0.0-b.1.6LM 64-bit Intel (8 Dec 2026)
+20261222-081128	gcta	version v1.94.1 Linux
+20261222-081128	gemma	GEMMA 0.98.5 (2021-08-25) by Xiang Zhou, Pjotr Prins and team (C) 2012-2021
+20261222-081128	wall_time_limit	unlimited (cpu seconds, ulimit -t)
+20261222-105444	date	2026-12-22T15:54:44Z
+20261222-105444	cpu	AMD Opteron(TM) Processor 6272
+20261222-105444	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+20261222-105444	affinity	0-63
+20261222-105444	memory	503.4 GiB
+20261222-105444	cgroup_memory_max	max
+20261222-105444	numa	available: 8 nodes (0-7)
+20261222-105444	scratch	local scratch (ext4, 14T free)
+20261222-105444	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+20261222-105444	jdk.tassel6	openjdk version "25.0.5.1" 2026-11-17 LTS
+20261222-105444	jdk.tassel5	openjdk version "25.0.5.1" 2026-11-17 LTS
+20261222-105444	tassel6.commit	5078c47ff5f8c11389261d873685aa61a0947813 (with local changes)
+20261222-105444	tassel5	v5.2.98 standalone (52e7675aec4c7ab34bb6e0cfe94b26709f8fd8dd761b4d7892b3aa0e38df3c6e)
+20261222-105444	plink2	PLINK v2.0.0-b.1.6LM 64-bit Intel (8 Dec 2026)
+20261222-105444	gcta	version v1.94.1 Linux
+20261222-105444	gemma	GEMMA 0.98.5 (2021-08-25) by Xiang Zhou, Pjotr Prins and team (C) 2012-2021
+20261222-105444	wall_time_limit	unlimited (cpu seconds, ulimit -t)
+20261222-110150	date	2026-12-22T16:01:50Z
+20261222-110150	cpu	AMD Opteron(TM) Processor 6272
+20261222-110150	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+20261222-110150	affinity	0-63
+20261222-110150	memory	503.4 GiB
+20261222-110150	cgroup_memory_max	max
+20261222-110150	numa	available: 8 nodes (0-7)
+20261222-110150	scratch	local scratch (ext4, 14T free)
+20261222-110150	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+20261222-110150	jdk.tassel6	openjdk version "25.0.5.1" 2026-11-17 LTS
+20261222-110150	jdk.tassel5	openjdk version "25.0.5.1" 2026-11-17 LTS
+20261222-110150	tassel6.commit	5078c47ff5f8c11389261d873685aa61a0947813 (with local changes)
+20261222-110150	tassel5	v5.2.98 standalone (52e7675aec4c7ab34bb6e0cfe94b26709f8fd8dd761b4d7892b3aa0e38df3c6e)
+20261222-110150	plink2	PLINK v2.0.0-b.1.6LM 64-bit Intel (8 Dec 2026)
+20261222-110150	gcta	version v1.94.1 Linux
+20261222-110150	gemma	GEMMA 0.98.5 (2021-08-25) by Xiang Zhou, Pjotr Prins and team (C) 2012-2021
+20261222-110150	wall_time_limit	unlimited (cpu seconds, ulimit -t)
+20261222-135936	date	2026-12-22T18:59:36Z
+20261222-135936	cpu	AMD Opteron(TM) Processor 6272
+20261222-135936	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+20261222-135936	affinity	0-63
+20261222-135936	memory	503.4 GiB
+20261222-135936	cgroup_memory_max	max
+20261222-135936	numa	available: 8 nodes (0-7)
+20261222-135936	scratch	local scratch (ext4, 14T free)
+20261222-135936	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+20261222-135936	jdk.tassel6	openjdk version "25.0.5.1" 2026-11-17 LTS
+20261222-135936	jdk.tassel5	openjdk version "25.0.5.1" 2026-11-17 LTS
+20261222-135936	tassel6.commit	5078c47ff5f8c11389261d873685aa61a0947813 (with local changes)
+20261222-135936	tassel5	v5.2.98 standalone (52e7675aec4c7ab34bb6e0cfe94b26709f8fd8dd761b4d7892b3aa0e38df3c6e)
+20261222-135936	plink2	PLINK v2.0.0-b.1.6LM 64-bit Intel (8 Dec 2026)
+20261222-135936	gcta	version v1.94.1 Linux
+20261222-135936	gemma	GEMMA 0.98.5 (2021-08-25) by Xiang Zhou, Pjotr Prins and team (C) 2012-2021
+20261222-135936	wall_time_limit	unlimited (cpu seconds, ulimit -t)
+20261222-211235	date	2026-12-23T02:12:35Z
+20261222-211235	cpu	AMD Opteron(TM) Processor 6272
+20261222-211235	cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+20261222-211235	affinity	0-63
+20261222-211235	memory	503.4 GiB
+20261222-211235	cgroup_memory_max	max
+20261222-211235	numa	available: 8 nodes (0-7)
+20261222-211235	scratch	local scratch (ext4, 14T free)
+20261222-211235	os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+20261222-211235	jdk.tassel6	openjdk version "25.0.5.1" 2026-11-17 LTS
+20261222-211235	jdk.tassel5	openjdk version "25.0.5.1" 2026-11-17 LTS
+20261222-211235	tassel6.commit	5078c47ff5f8c11389261d873685aa61a0947813 (with local changes)
+20261222-211235	tassel5	v5.2.98 standalone (52e7675aec4c7ab34bb6e0cfe94b26709f8fd8dd761b4d7892b3aa0e38df3c6e)
+20261222-211235	plink2	PLINK v2.0.0-b.1.6LM 64-bit Intel (8 Dec 2026)
+20261222-211235	gcta	version v1.94.1 Linux
+20261222-211235	gemma	GEMMA 0.98.5 (2021-08-25) by Xiang Zhou, Pjotr Prins and team (C) 2012-2021
+20261222-211235	wall_time_limit	unlimited (cpu seconds, ulimit -t)
