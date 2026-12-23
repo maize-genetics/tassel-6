@@ -5,14 +5,28 @@ import kotlin.math.min
 
 /**
  * The pixel rectangle a plot draws in and the data ranges it shows: x from [xLow] to [xHigh] across [width] pixels,
- * y from 0 at the bottom to [yHigh] at the top of [height] pixels. Screen y grows downward.
+ * y from 0 at the bottom of [height] pixels to [yHigh], [band] pixels below the top. Screen y grows downward.
+ *
+ * @property band height in pixels of the strip above [yHigh] for markers that fit the trait exactly ([isExactFit]), or
+ *   0, which is no strip, when the plot has none.
  */
-class PlotFrame(val width: Float, val height: Float, val xLow: Double, val xHigh: Double, val yHigh: Double) {
+class PlotFrame(
+    val width: Float,
+    val height: Float,
+    val xLow: Double,
+    val xHigh: Double,
+    val yHigh: Double,
+    val band: Float = 0f,
+) {
     /** Pixels from the left edge for data [x]; a flat range puts everything in the middle. */
     fun pixelX(x: Double): Float = if (xHigh <= xLow) width / 2f else ((x - xLow) / (xHigh - xLow) * width).toFloat()
 
-    /** Pixels from the top edge for data [y]. */
-    fun pixelY(y: Double): Float = if (yHigh <= 0.0) height else (height - y / yHigh * height).toFloat()
+    /** Pixels from the top edge for data [y]; an exact fit ([isExactFit]) is in the middle of the [band]. */
+    fun pixelY(y: Double): Float = when {
+        isExactFit(y) -> band / 2f
+        yHigh <= 0.0 -> height
+        else -> (height - y / yHigh * (height - band)).toFloat()
+    }
 }
 
 /** Points [selectPoints] looks at between two calls of its `pause`. */
@@ -24,9 +38,9 @@ const val SELECT_SLICE: Int = 131_072
  *
  * Two points in one 3-pixel square are one dot on screen, so drawing both is work with nothing to show for it, and a
  * million markers on a plot 1,500 pixels wide would otherwise be a million draws. Points at or above [cutoff] are the
- * ones a user hovers and exports ([alwaysDrawnAbove]), so they are never dropped, however many share a square. This
- * is [scatterSample]'s rule with that exception, and with a flag per square instead of a hash set so a million points
- * box nothing.
+ * ones a user hovers and exports ([alwaysDrawnAbove]), so they are never dropped, however many share a square; exact
+ * fits, whose [y] is infinite, are always among them. This is [scatterSample]'s rule with that exception, and with a
+ * flag per square instead of a hash set so a million points box nothing.
  *
  * [pause] is called every [SELECT_SLICE] points, so a caller on the browser's one thread can let it paint.
  */
@@ -149,7 +163,7 @@ const val SORT_SLICE: Int = 65_536
  * QQ plot does not hold the browser's one thread for the whole sort.
  *
  * Runs of [slice] values are sorted in place, then merged pairwise, a pass at a time, into a second array of the same
- * size. NaN is not expected; the plots take only finite `log10 p`.
+ * size. NaN is not expected: no point has one. The `-Infinity` of an exact fit sorts first.
  */
 suspend fun sortSliced(values: DoubleArray, pause: suspend () -> Unit = {}, slice: Int = SORT_SLICE) {
     require(slice > 0) { "slice $slice" }

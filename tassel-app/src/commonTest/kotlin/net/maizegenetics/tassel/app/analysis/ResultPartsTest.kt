@@ -4,8 +4,10 @@ import kotlinx.coroutines.test.runTest
 import net.maizegenetics.tassel.analysis.genotypeSummary
 import net.maizegenetics.tassel.analysis.principalComponents
 import net.maizegenetics.tassel.app.chart.TraitPoints
+import net.maizegenetics.tassel.app.chart.isExactFit
 import net.maizegenetics.tassel.app.chart.keptOnlyMessage
 import net.maizegenetics.tassel.app.chart.lambdaLabel
+import net.maizegenetics.tassel.app.chart.manhattanLabel
 import net.maizegenetics.tassel.app.data.readGenotypes
 import net.maizegenetics.tassel.app.data.readPhenotype
 import net.maizegenetics.tassel.app.testing.TextGenotypeFile
@@ -300,6 +302,33 @@ class ResultPartsTest {
         val lambda = lambdaLabel(TraitPoints.of(all))!!
         assertEquals(lambda, lambdaLabel(TraitPoints.of(kept)))
         assertTrue(keptOnlyMessage(TraitPoints.of(kept)).endsWith("Over every tested marker, $lambda."))
+    }
+
+    /** A marker that fits a trait exactly is on the plots of both scans, and counts as a test (tassel-6#325). */
+    @Test
+    fun anExactFitIsAPointOfAGlmAndAFastAssociationResult() = runTest {
+        val taxa = List(12) { "t$it" }
+        val genotypes = TextGenotypeFile(
+            "g.hmp.txt",
+            hapMapText(taxa, listOf("AAAAAACCCCCC", "ACACACACACAC", "AAAACCCCACAC")),
+        ).readGenotypes()
+        // The first site's dosage.
+        val values = List(12) { if (it < 6) "3.0" else "1.0" }
+        val phenotype = TextGenotypeFile("p.txt", phenotypeText(mapOf("EarHT" to values), taxa)).readPhenotype()
+        val engine = testEngine()
+        val handle = engine.put(DataSet.of(genotypes, phenotype))
+        val runs = listOf("glm" to emptyMap(), "fast-association" to mapOf("maxP" to "1.0"))
+        for ((operation, parameters) in runs) {
+            val result = engine.result(
+                engine.run(RunRequest(operation, handle, parameters), ProgressReporter.None),
+            ) as AssociationTable
+            val plots = assertIs<Chart.Manhattan>(resultParts(result, "g").first().charts[0]).plots
+            val points = TraitPoints.of(plots.traits().single())
+            assertEquals(3, points.size, operation)
+            val exact = (0 until points.size).filter { isExactFit(points.minusLog10P[it]) }
+            assertEquals(listOf(0), exact, operation)
+            assertEquals("p = 0 (exact fit)", manhattanLabel(points, 0).last(), operation)
+        }
     }
 
     @Test

@@ -10,7 +10,8 @@ import kotlin.math.max
  * @property chromosomes chromosome names in order of first appearance.
  * @property chromosome each point's index in [chromosomes].
  * @property position each point's position on its chromosome.
- * @property minusLog10P each point's `-log10 p`, the negated `log10 p` the result holds (ADR-0027).
+ * @property minusLog10P each point's `-log10 p`, the negated `log10 p` the result holds (ADR-0027): infinite for a
+ *   marker that fits the trait exactly ([isExactFit]), never NaN.
  * @property marker the marker name of a point, looked up only for the point under the pointer.
  * @property maxP the run's `maxP`; below 1 the points are only the tests the run kept.
  * @property genomicInflation lambda GC over every marker the run tested, from the core
@@ -153,9 +154,10 @@ class ManhattanLayout(points: TraitPoints) {
  *
  * TASSEL 5 maps `p = 0` to `Double.MIN_VALUE` and expects `p_i = i / n` (`TableReportQQDataset`); this plots the stored
  * `log10 p` (finite past underflow) and expects `(i - 0.5) / n` ([expectedMinusLog10P]), a display departure that
- * keeps the last point off `-log10 1 = 0`.
+ * keeps the last point off `-log10 1 = 0`. Markers that fit the trait exactly ([isExactFit]) are tests too and take the
+ * first ranks.
  *
- * @property observed `-log10 p` in descending order.
+ * @property observed `-log10 p` in descending order, the infinite ones of exact fits first.
  * @property expected `-log10` of the uniform quantile at each rank, also descending.
  * @see net.maizegenetics.analysis.chart.TableReportQQDataset
  */
@@ -177,6 +179,20 @@ class QqPoints(val observed: DoubleArray, val expected: DoubleArray) {
             return QqPoints(sorted, DoubleArray(n) { expectedMinusLog10P(it + 1, n) })
         }
     }
+}
+
+/**
+ * Whether a `-log10 p` is that of a marker that fits its trait exactly, `p = 0` (tassel-6#325). It has no place on an
+ * axis, so the plots draw it as a triangle in a band above the axis ([PlotFrame.band]). A `p` that only underflows is
+ * not one: its `-log10 p` is finite, past 308.
+ */
+fun isExactFit(minusLog10P: Double): Boolean = minusLog10P == Double.POSITIVE_INFINITY
+
+/** The highest `-log10 p` of [values] that an axis can show, or 0 when every one is an exact fit or there are none. */
+internal fun highestFinite(values: DoubleArray): Double {
+    var highest = 0.0
+    for (value in values) if (value > highest && !isExactFit(value)) highest = value
+    return highest
 }
 
 /** `-log10((rank - 0.5) / n)`: where the [rank]-th smallest of [n] uniform p-values is expected (rank from 1). */

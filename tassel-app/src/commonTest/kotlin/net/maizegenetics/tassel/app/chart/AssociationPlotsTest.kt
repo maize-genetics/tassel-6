@@ -222,6 +222,152 @@ class AssociationPlotsTest {
         assertEquals("5.0e-8", scientific(0.05 / 1_000_000))
     }
 
+    // ---- Markers that fit the trait exactly, p = 0 (tassel-6#325) ----
+
+    private val exact = Double.POSITIVE_INFINITY
+
+    /** Points on chromosomes of 100 markers each, a position apart, with the `-log10 p` in [values]. */
+    private fun onGenome(values: DoubleArray, maxP: Double = 1.0) = TraitPoints(
+        trait = "EarHT",
+        chromosomes = values.indices.map { (it / 100 + 1).toString() }.distinct(),
+        chromosome = IntArray(values.size) { it / 100 },
+        position = IntArray(values.size) { it % 100 + 1 },
+        minusLog10P = values,
+        marker = { "m$it" },
+        maxP = maxP,
+    )
+
+    private suspend fun manhattan(points: TraitPoints) =
+        manhattanScene(points, ManhattanLayout(points), 600f, 300f, cellSize = 2f, exactFitBand = 24f)
+
+    private suspend fun qq(points: TraitPoints) =
+        qqScene(QqPoints.of(points.minusLog10P), 300f, 300f, cellSize = 2f, exactFitBand = 24f)
+
+    private fun PlotScene.exactFits() = (0 until size).filter { exactFit[it] }
+
+    @Test
+    fun exactFitsAreInABandAboveAnAxisScaledToTheOtherPoints() = runTest {
+        val finite = DoubleArray(300) { if (it == 7) 9.0 else (it % 50) / 10.0 }
+        val without = manhattan(onGenome(finite))
+        val points = onGenome(DoubleArray(300) { if (it == 20 || it == 150) exact else finite[it] })
+        val scene = manhattan(points)
+
+        assertContentEquals(without.yTicks, scene.yTicks)
+        assertTrue(scene.yTicks.last() in 9.0..12.0, "the axis ends at ${scene.yTicks.last()}")
+        assertEquals(24f, scene.frame.band)
+        // The top tick is at the band's lower edge, and 0 stays at the bottom.
+        assertEquals(24f, scene.frame.pixelY(scene.yTicks.last()))
+        assertEquals(300f, scene.frame.pixelY(0.0))
+
+        val layout = ManhattanLayout(points)
+        assertEquals(listOf(20, 150), scene.exactFits().map { scene.points[it] })
+        for (drawn in scene.exactFits()) {
+            val point = scene.points[drawn]
+            assertEquals(scene.frame.pixelX(layout.x[point]), scene.pixelX[drawn], "its own x")
+            assertEquals(12f, scene.pixelY[drawn], "the middle of the band")
+            assertEquals(points.chromosome[point] % PALETTE_SIZE, scene.colorIndex[drawn].toInt(), "its color")
+        }
+        // Every other point is below the band.
+        assertTrue((0 until scene.size).all { scene.exactFit[it] || scene.pixelY[it] >= 24f })
+        // The line is for every test, the exact fits among them.
+        assertEquals(bonferroniLine(300), scene.lines.single().y1)
+    }
+
+    @Test
+    fun aPlotWithoutExactFitsHasNoBand() = runTest {
+        val points = onGenome(DoubleArray(300) { (it % 50) / 10.0 })
+        for (scene in listOf(manhattan(points), qq(points))) {
+            assertEquals(0f, scene.frame.band)
+            assertEquals(0f, scene.frame.pixelY(scene.yTicks.last()))
+            assertTrue(scene.exactFits().isEmpty())
+            for (drawn in 0 until scene.size) assertTrue(scene.pixelY[drawn] in 0f..300f)
+        }
+    }
+
+    @Test
+    fun exactFitsTakeTheFirstRanksOfAQqPlot() = runTest {
+        val points = onGenome(doubleArrayOf(0.5, exact, 3.0, 0.1, exact, 1.0))
+        val qq = QqPoints.of(points.minusLog10P)
+        assertContentEquals(doubleArrayOf(exact, exact, 3.0, 1.0, 0.5, 0.1), qq.observed)
+        // The highest other point is third of six tests, not first of four.
+        assertClose(-log10(2.5 / 6), qq.expected[2])
+
+        val scene = qq(points)
+        assertEquals(listOf(0, 1), scene.exactFits().map { scene.points[it] })
+        for (rank in 0..1) {
+            assertEquals(12f, scene.pixelY[rank])
+            assertEquals(scene.frame.pixelX(qq.expected[rank]), scene.pixelX[rank])
+        }
+        assertTrue((1 until scene.size).all { scene.pixelX[it] <= scene.pixelX[0] }, "exact fits are at the far right")
+        assertTrue(scene.yTicks.last() in 3.0..4.0, "the axis ends at ${scene.yTicks.last()}")
+        // The y = x line stays below the band.
+        assertTrue(scene.frame.pixelY(scene.lines.single().y2) >= scene.frame.band)
+    }
+
+    @Test
+    fun exactFitsAreNeverThinnedOut() = runTest {
+        // 5,000 markers, 2,000 of them exact fits, on a plot 600 pixels wide thinned to a point per 2-pixel square.
+        val points = onGenome(DoubleArray(5000) { if (it % 5 < 2) exact else 0.25 })
+        for (scene in listOf(manhattan(points), qq(points))) {
+            assertEquals(2000, scene.exactFits().size)
+            assertTrue(scene.size < 3000, "the other points are thinned: ${scene.size} drawn")
+        }
+    }
+
+    @Test
+    fun aTraitOfOnlyExactFitsHasFiniteAxes() = runTest {
+        for (maxP in listOf(1.0, 1e-3)) {
+            for (count in listOf(1, 3)) {
+                val points = onGenome(DoubleArray(count) { exact }, maxP)
+                val scenes = if (points.complete) listOf(manhattan(points), qq(points)) else listOf(manhattan(points))
+                for (scene in scenes) {
+                    val where = "$count exact fits, maxP $maxP"
+                    assertTrue(scene.yTicks.size >= 2 && scene.yTicks.all { it.isFinite() }, "$where: ${scene.yTicks}")
+                    assertTrue(scene.frame.yHigh.isFinite() && scene.frame.yHigh > 0.0, where)
+                    assertTrue(scene.xTicks.all { it.at.isFinite() }, where)
+                    assertEquals(count, scene.exactFits().size, where)
+                    assertTrue((0 until count).all { scene.pixelX[it].isFinite() && scene.pixelY[it] == 12f }, where)
+                    assertTrue(scene.lines.all { it.y1.isFinite() && it.y2.isFinite() }, where)
+                }
+                // A run that kept only some tests has no Bonferroni line, with exact fits as without.
+                assertEquals(if (points.complete) 1 else 0, scenes[0].lines.size)
+            }
+        }
+    }
+
+    @Test
+    fun theBandIsAtMostAQuarterOfALowPlot() = runTest {
+        val points = onGenome(doubleArrayOf(exact, 1.0))
+        val scene = manhattanScene(points, ManhattanLayout(points), 600f, 40f, cellSize = 2f, exactFitBand = 24f)
+        assertEquals(10f, scene.frame.band)
+    }
+
+    @Test
+    fun hoveringAnExactFitSaysSo() = runTest {
+        val points = onGenome(doubleArrayOf(2.0, exact))
+        assertEquals(listOf("m1", "Chr 1: 2", "p = 0 (exact fit)"), manhattanLabel(points, 1))
+        assertEquals(listOf("m0", "Chr 1: 1", "-log10 p 2.000"), manhattanLabel(points, 0))
+        val qq = QqPoints.of(points.minusLog10P)
+        assertEquals(listOf("Rank 1 of 2", "Expected 0.602", "Observed p = 0 (exact fit)"), qqLabel(qq, 0))
+        assertEquals(listOf("Rank 2 of 2", "Expected 0.125", "Observed 2.000"), qqLabel(qq, 1))
+
+        // The pointer finds it where it is drawn.
+        val scene = manhattan(points)
+        val index = PointIndex(scene.pixelX, scene.pixelY, scene.frame.width, scene.frame.height)
+        val drawn = scene.exactFits().single()
+        assertEquals(drawn, index.nearest(scene.pixelX[drawn] + 2f, 12f))
+    }
+
+    @Test
+    fun aTriangleIsEquilateralAndPointsUp() {
+        val (top, right, left) = exactFitTriangle(10f, 20f, radius = 2f).toList().chunked(2)
+        assertEquals(listOf(10f, 16f), top)
+        assertEquals(22f, right[1])
+        assertEquals(22f, left[1])
+        assertEquals(10f, (left[0] + right[0]) / 2f)
+        assertEquals(4f * 0.8660254f * 2f, right[0] - left[0], 1e-5f)
+    }
+
     private fun kept(size: Int, maxP: Double = 1e-3, genomicInflation: Double = Double.NaN) = TraitPoints(
         trait = "EarHT",
         chromosomes = if (size == 0) emptyList() else listOf("1"),

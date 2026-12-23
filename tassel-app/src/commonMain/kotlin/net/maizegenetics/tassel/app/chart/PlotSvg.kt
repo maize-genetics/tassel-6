@@ -27,6 +27,8 @@ private const val WRITE_SLICE = 16_384
  * [qqScene]) at a fixed size, in [colors], with the trait's name on top and, on a QQ plot, lambda GC ([lambdaLabel]):
  * the run's own over every tested marker when the core has one (tassel-6#207), else that of the points.
  *
+ * A marker that fits the trait exactly is a triangle, a `polygon`, where every other point is a `circle`.
+ *
  * Text is placed by anchor rather than measured, so an SVG viewer's font decides its exact width. [pause] runs while
  * the scene is built and every [WRITE_SLICE] points, so a large export does not hold the browser's thread.
  */
@@ -46,8 +48,24 @@ suspend fun writePlotSvg(
     val plotHeight = height - margins.vertical
     val scene = when (kind) {
         PlotKind.Manhattan ->
-            manhattanScene(points, ManhattanLayout(points), plotWidth, plotHeight, EXPORT_RADIUS, pause)
-        PlotKind.QQ -> qqScene(QqPoints.of(points.minusLog10P, pause), plotWidth, plotHeight, EXPORT_RADIUS, pause)
+            manhattanScene(
+                points,
+                ManhattanLayout(points),
+                plotWidth,
+                plotHeight,
+                EXPORT_RADIUS,
+                EXACT_FIT_BAND,
+                pause,
+            )
+        PlotKind.QQ ->
+            qqScene(
+                QqPoints.of(points.minusLog10P, pause),
+                plotWidth,
+                plotHeight,
+                EXPORT_RADIUS,
+                EXACT_FIT_BAND,
+                pause,
+            )
     }
     val (xTitle, yTitle) = when (kind) {
         PlotKind.Manhattan -> CHROMOSOME to MINUS_LOG10_P
@@ -97,6 +115,7 @@ private fun writeAxes(
     for (tick in scene.yTicks) {
         text(out, left - 4f, top + frame.pixelY(tick) + 4f, decimals(tick, scene.yDigits), label, anchor = "end")
     }
+    if (frame.band > 0f) text(out, left - 4f, top + frame.band / 2f + 4f, EXACT_FIT_TICK, label, anchor = "end")
     out.append("""<g stroke="${hex(colors.reference)}" stroke-width="1">""").append('\n')
     line(out, left, top, left, bottom)
     line(out, left, bottom, right, bottom)
@@ -128,8 +147,13 @@ private suspend fun writePoints(
         out.append("""<g fill="${hex(colors.points[color])}">""").append('\n')
         for (point in 0 until scene.size) {
             if (scene.colorIndex[point] % colors.points.size != color) continue
-            out.append("""<circle cx="${px(scene.pixelX[point])}" cy="${px(scene.pixelY[point])}" """)
-            out.append("""r="${px(EXPORT_RADIUS)}"/>""").append('\n')
+            if (scene.exactFit[point]) {
+                val corners = exactFitTriangle(scene.pixelX[point], scene.pixelY[point], EXPORT_RADIUS)
+                out.append("""<polygon points="${corners.joinToString(" ", transform = ::px)}"/>""").append('\n')
+            } else {
+                out.append("""<circle cx="${px(scene.pixelX[point])}" cy="${px(scene.pixelY[point])}" """)
+                out.append("""r="${px(EXPORT_RADIUS)}"/>""").append('\n')
+            }
             if (++written % WRITE_SLICE == 0) pause()
         }
         out.append("</g>\n")

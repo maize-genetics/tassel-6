@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import net.maizegenetics.tassel.app.theme.PlotColors
 import net.maizegenetics.tassel.app.yieldToEventLoop
 
@@ -21,10 +22,34 @@ internal const val CHROMOSOME = "Chromosome"
 internal const val EXPECTED = "Expected -log10 p"
 internal const val OBSERVED = "Observed -log10 p"
 
+/** What a hovered marker that fits the trait exactly shows in place of its `-log10 p`, which is infinite. */
+internal const val EXACT_FIT = "p = 0 (exact fit)"
+
+/** The hover label of [point] on a Manhattan plot, as TASSEL 5 labels it, but for an exact fit's [EXACT_FIT]. */
+internal fun manhattanLabel(points: TraitPoints, point: Int): List<String> {
+    val value = points.minusLog10P[point]
+    return listOf(
+        points.marker(point),
+        "Chr ${points.chromosomes[points.chromosome[point]]}: ${grouped(points.position[point].toLong())}",
+        if (isExactFit(value)) EXACT_FIT else "$MINUS_LOG10_P ${decimals(value, 3)}",
+    )
+}
+
+/** The hover label of the point at [rank], from 0, on a QQ plot. */
+internal fun qqLabel(qq: QqPoints, rank: Int): List<String> {
+    val value = qq.observed[rank]
+    return listOf(
+        "Rank ${grouped(rank + 1L)} of ${grouped(qq.size.toLong())}",
+        "Expected ${decimals(qq.expected[rank], 3)}",
+        "Observed ${if (isExactFit(value)) EXACT_FIT else decimals(value, 3)}",
+    )
+}
+
 /**
  * A Manhattan plot of one trait: every tested marker's `-log10 p` along the genome, chromosomes in alternating colors,
  * the Bonferroni line when the result holds every test, and the marker under the pointer labeled as TASSEL 5 labels
- * it (marker, chromosome and position, `-log10 p` to three decimals).
+ * it (marker, chromosome and position, `-log10 p` to three decimals). A marker that fits the trait exactly, `p = 0`, is
+ * a triangle in a band above the axis ([manhattanScene]).
  *
  * @see net.maizegenetics.analysis.chart.ManhattanDisplayPlugin
  */
@@ -33,10 +58,11 @@ internal fun ManhattanPlot(points: TraitPoints, colors: PlotColors, modifier: Mo
     val density = LocalDensity.current
     val margins = remember(density) { PlotMargins.of(density) }
     val radius = with(density) { PLOT_POINT_RADIUS.toPx() }
+    val band = with(density) { EXACT_FIT_BAND.dp.toPx() }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val scene = rememberScene(points, viewport, margins) { width, height ->
         val layout = ManhattanLayout(points)
-        manhattanScene(points, layout, width, height, radius) { yieldToEventLoop() }
+        manhattanScene(points, layout, width, height, radius, band) { yieldToEventLoop() }
     }
     PointsCanvas(
         scene = scene,
@@ -46,13 +72,7 @@ internal fun ManhattanPlot(points: TraitPoints, colors: PlotColors, modifier: Mo
         xTitle = CHROMOSOME,
         yTitle = MINUS_LOG10_P,
         placeholder = "Drawing ${grouped(points.size.toLong())} markers…",
-        hoverText = { point ->
-            listOf(
-                points.marker(point),
-                "Chr ${points.chromosomes[points.chromosome[point]]}: ${grouped(points.position[point].toLong())}",
-                "$MINUS_LOG10_P ${decimals(points.minusLog10P[point], 3)}",
-            )
-        },
+        hoverText = { point -> manhattanLabel(points, point) },
         onViewport = { viewport = it },
         modifier = modifier,
     )
@@ -69,6 +89,7 @@ internal fun QqPlot(points: TraitPoints, colors: PlotColors, modifier: Modifier 
     val density = LocalDensity.current
     val margins = remember(density) { PlotMargins.of(density) }
     val radius = with(density) { PLOT_POINT_RADIUS.toPx() }
+    val band = with(density) { EXACT_FIT_BAND.dp.toPx() }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val qq by produceState<QqPoints?>(null, points) {
         value = null
@@ -76,7 +97,7 @@ internal fun QqPlot(points: TraitPoints, colors: PlotColors, modifier: Modifier 
     }
     val sorted = qq
     val scene = rememberScene(sorted, viewport, margins) { width, height ->
-        qqScene(checkNotNull(sorted), width, height, radius) { yieldToEventLoop() }
+        qqScene(checkNotNull(sorted), width, height, radius, band) { yieldToEventLoop() }
     }
     PointsCanvas(
         scene = scene,
@@ -86,13 +107,7 @@ internal fun QqPlot(points: TraitPoints, colors: PlotColors, modifier: Modifier 
         xTitle = EXPECTED,
         yTitle = OBSERVED,
         placeholder = if (sorted == null) "Sorting ${grouped(points.size.toLong())} p-values…" else "Drawing…",
-        hoverText = { rank ->
-            listOf(
-                "Rank ${grouped(rank + 1L)} of ${grouped(points.size.toLong())}",
-                "Expected ${decimals(checkNotNull(sorted).expected[rank], 3)}",
-                "Observed ${decimals(sorted.observed[rank], 3)}",
-            )
-        },
+        hoverText = { rank -> qqLabel(checkNotNull(sorted), rank) },
         onViewport = { viewport = it },
         modifier = modifier,
     )
