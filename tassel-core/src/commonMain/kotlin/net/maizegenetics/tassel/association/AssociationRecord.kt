@@ -115,7 +115,10 @@ internal data class AssociationRecord(
         }
     }
 
-    /** `10^log10PAdjusted`: the adjusted p, which is 0 where it underflows and `log10PAdjusted` stays finite. */
+    /**
+     * `10^log10PAdjusted`: the adjusted p, which is 0 for an exact fit, and where it underflows and `log10PAdjusted`
+     * stays finite.
+     */
     val pAdjusted: Double get() = 10.0.pow(log10PAdjusted)
 }
 

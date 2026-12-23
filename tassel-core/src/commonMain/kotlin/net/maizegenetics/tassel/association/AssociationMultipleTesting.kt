@@ -8,16 +8,21 @@ import kotlin.math.round
 /**
  * One trait's genomic inflation factor (tassel-6#207): [lambda] is [genomicInflation] of the median `p` of the trait's
  * [tests] main tests (each tested marker's first record, as [plotPoints] reads them), over every test of the run and
- * not only those a `maxP` filter kept. NaN when the trait has no tested marker.
+ * not only those a `maxP` filter kept. NaN when the trait has no tested marker, and infinite when the median `p` is 0,
+ * as when more than half of the tests are exact fits.
  */
 internal data class GenomicInflation(val trait: String, val tests: Int, val lambda: Double)
 
 /** The tests of one trait and test kind, which a correction adjusts together (tassel-6#207). */
 internal data class TestFamily(val trait: String, val test: AssociationTestKind)
 
-/** Whether a record is a test that corrections and lambda GC count: tested, with a finite `log10 p`. */
+/**
+ * Whether a record is a test that corrections and lambda GC count: tested, with a `log10 p`. A marker that fits its trait
+ * exactly counts: its `p` is 0 and its `log10 p` is `-Infinity` (tassel-6#324). [RecordColumns.countedAt] is the same
+ * rule for a table's row.
+ */
 internal val AssociationRecord.counted: Boolean
-    get() = status == AssociationStatus.Ok && log10P.isFinite()
+    get() = status == AssociationStatus.Ok && !log10P.isNaN()
 
 /**
  * What a scan's multiple-testing corrections and lambda GC need (tassel-6#207): every counted record's `log10 p` by

@@ -13,7 +13,8 @@ internal enum class PValueCorrection { none, bonferroni, bh }
 /**
  * One family's adjusted p-values, computed as R's `p.adjust` computes them but from `log10 p` instead of `p`
  * (tassel-6#207), so p-values that underflow to 0 keep the order their `log10 p` gives them and stay finite once
- * adjusted. With `m` tests in the family:
+ * adjusted. A `p` that is exactly 0, `log10 p = -Infinity` (a marker that fits a trait exactly), is a test of the
+ * family as in R, and its adjusted `p` is 0 (tassel-6#324). With `m` tests in the family:
  *
  * - [PValueCorrection.bonferroni]: `min(0, log10 p + log10 m)`, R's `pmin(1, m * p)`.
  * - [PValueCorrection.bh]: with the family's values sorted ascending, `q(1) <= ... <= q(m)`, the value at rank `i` is
@@ -35,13 +36,13 @@ internal class Log10PAdjustment private constructor(
     private val log10Size = log10(size.toDouble())
 
     /**
-     * The adjusted `log10 p` of the family's test whose `log10 p` is [log10P]; NaN for [PValueCorrection.none] or a
-     * value that is not finite, which is not a test of the family.
+     * The adjusted `log10 p` of the family's test whose `log10 p` is [log10P]: `-Infinity` for `-Infinity`, and NaN for
+     * [PValueCorrection.none] or a value that is no `log10 p` (NaN, or above 0), which is not a test of the family.
      *
      * @throws IllegalArgumentException under [PValueCorrection.bh] when no test of the family has this value.
      */
     operator fun get(log10P: Double): Double {
-        if (!log10P.isFinite()) return Double.NaN
+        if (log10P.isNaN() || log10P > 0.0) return Double.NaN
         return when (correction) {
             PValueCorrection.none -> Double.NaN
             PValueCorrection.bonferroni -> min(0.0, log10P + log10Size)
@@ -70,11 +71,11 @@ internal class Log10PAdjustment private constructor(
 
     companion object {
         /**
-         * The adjustment of the family [log10Ps], every one finite and at most 0, by [correction]. Bonferroni needs
+         * The adjustment of the family [log10Ps], every one at most 0 and none NaN, by [correction]. Bonferroni needs
          * only the family's size, so [bonferroni] makes one without the values.
          */
         fun of(log10Ps: DoubleArray, correction: PValueCorrection): Log10PAdjustment {
-            require(log10Ps.all { it.isFinite() && it <= 0.0 }) { "log10 p must be finite and at most 0" }
+            require(log10Ps.all { it <= 0.0 }) { "log10 p must be at most 0, and not NaN" }
             if (correction != PValueCorrection.bh) return Log10PAdjustment(correction, log10Ps.size, EMPTY, EMPTY)
             val sorted = log10Ps.copyOf().also { it.sort() }
             val size = sorted.size
