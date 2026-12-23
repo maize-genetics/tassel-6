@@ -50,6 +50,27 @@ class AssociationBenchTest {
         }
     }
 
+    /** `--scan-profile` (#282) writes every run's scan and worker measures, and only `fast-association` has them. */
+    @Test
+    fun writesAScanProfile() {
+        simulate()
+        val file = directory.resolve("scan.tsv")
+        val inputs = "-i $genotypes -i $phenotype --runs 1 --scan-profile $file"
+        val lines = bench("--operation fast-association $inputs --set maxP=1 --set maxThreads=1")
+        assertTrue(lines.last().endsWith("rows=80"), lines.last())
+        val rows = file.toFile().readLines().map { it.split('\t') }
+        assertEquals(listOf("run", "scope", "measure", "value"), rows[0])
+        assertEquals(setOf("warmup", "1"), rows.drop(1).map { it[0] }.toSet())
+        assertEquals(setOf("scan", "worker.0"), rows.drop(1).map { it[1] }.toSet())
+        val measured = rows.filter { it[0] == "1" }.associate { (it[1] to it[2]) to it[3] }
+        assertEquals("80", measured["scan" to "tests"])
+        assertEquals("80", measured["scan" to "records"])
+        assertEquals("40", measured["worker.0" to "markers"])
+
+        val refused = tasselCommand().test("--quiet dev association-bench --operation glm $inputs")
+        assertNotEquals(0, refused.statusCode, refused.output)
+    }
+
     @Test
     fun refusesStreamedReports() {
         simulate()
