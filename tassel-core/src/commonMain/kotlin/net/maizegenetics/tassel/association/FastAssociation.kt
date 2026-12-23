@@ -770,8 +770,8 @@ private open class FastWorker(protected val plan: FastPlan, protected val clock:
 }
 
 /**
- * Markers in a full tile of [TiledWorker]. In the timings of tassel-6#284 (`docs/poc/benchmarks.md`) a tile of 8 took
- * twice as long as one of 32 at 64 workers, and 64 was no better.
+ * Markers in a full tile of [TiledWorker]. With 64 threads and 1,000 observations a tile of 8 took 1.5 times as long as
+ * one of 32, and 64 was within the noise of 32 (tassel-6#284, `docs/poc/benchmarks.md`).
  */
 internal const val TILE_MARKERS = 32
 
