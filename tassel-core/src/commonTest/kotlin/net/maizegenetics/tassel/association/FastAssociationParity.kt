@@ -146,9 +146,9 @@ internal enum class FastMarkerKind {
 }
 
 /**
- * A panel for FastAssociation and a fit of it that shares no code with the scan (tassel-6#283): the calls are kept as
- * text, coded here, and each marker's whole design `[1 | f | c1 | c2 | c1 + c2 | marker]` is orthonormalized from the
- * start for each fit.
+ * A panel for FastAssociation and a fit of it that shares only the F distribution's tail with the scan (tassel-6#283):
+ * the calls are kept as text and coded here, and each marker's whole design `[1 | f | c1 | c2 | c1 + c2 | marker]` is
+ * orthonormalized from the start.
  *
  * [markers] markers go through [FastMarkerKind] in turn. Of [taxa] taxa, the last two have a phenotype and no genotype
  * and three more have a genotype and no phenotype, so a union join has observations with no call and allele frequencies
