@@ -2430,6 +2430,155 @@ warm-up), `counters.tsv`, `profile.tsv` (one row per profiled run), `jfr.tsv` (t
 `baseline-compute.tsv` and `baseline-e2e.tsv`, `tassel5-placement.tsv`, `traits100k-baseline.tsv`, and
 `environment.tsv` with the input hashes.
 
+## FastAssociation in marker and trait tiles (#284)
+
+`FastKernel.Tiled` tests up to 32 markers against four traits at a time instead of one marker against one
+trait. Its records are the scalar scan's **bit for bit**. It is internal and not the default: #285 has to give
+workers enough markers to fill a tile, and #287 chooses the kernel.
+
+### Result
+
+Additive model, about 1,000 taxa, `maxP` 1e-5 unless noted, compute only. Median wall time (range).
+
+| Traits x markers | Workers | Markers per run | Reference | Tiled | Speedup |
+|---|---:|---:|---:|---:|---:|
+| 3 x 100,000 (control) | 1 | 4,096 | 4.25 s (4.24 to 4.28) | 3.58 s (3.54 to 3.60) | 1.19x |
+| | 4 | 4,096 | 1.27 s (1.26 to 1.30) | 1.02 s (1.01 to 1.06) | 1.25x |
+| | 64 | 4,096 | 0.42 s (0.36 to 0.49) | 0.42 s (0.39 to 0.48) | 1.00x |
+| 200 x 10,000 (`traits-check`) | 1 | 327 | 5.22 s (5.20 to 5.32) | 1.89 s (1.83 to 1.92) | 2.77x |
+| | 4 | 327 | 1.43 s (1.27 to 1.45) | 0.57 s (0.46 to 0.59) | 2.52x |
+| | 64 | 327 | 0.19 s (0.16 to 0.21) | 0.12 s (0.11 to 0.14) | 1.54x |
+| | 64 | 2,048 | 0.17 s (0.13 to 0.19) | 0.11 s (0.09 to 0.13) | 1.57x |
+| `traits-check`, `maxP` 1 | 1 | 327 | 9.47 s (9.41 to 9.66) | 4.96 s (4.90 to 5.06) | 1.91x |
+| | 4 | 327 | 2.53 s (2.44 to 2.64) | 1.63 s (1.54 to 1.68) | 1.55x |
+| | 64 | 327 | 0.37 s (0.28 to 0.42) | 0.27 s (0.23 to 0.30) | 1.33x |
+| | 64 | 2,048 | 0.31 s (0.24 to 0.37) | 0.25 s (0.22 to 0.28) | 1.22x |
+| 2,000 x 4,096 | 1 | 32 | 17.13 s (16.83 to 17.16) | 4.40 s (4.38 to 4.85) | 3.89x |
+| | 4 | 32 | 5.30 s (5.09 to 5.42) | 1.64 s (1.51 to 1.82) | 3.22x |
+| | 4 | 128 | 5.25 s (5.02 to 5.45) | 1.49 s (1.35 to 1.65) | 3.53x |
+| | 64 | 64 | 3.93 s (2.53 to 4.76) | 3.95 s (2.22 to 4.33) | 1.00x |
+| | 64 | 2,048 | 2.46 s (2.01 to 4.14) | 0.32 s (0.29 to 0.46) | **7.69x** |
+
+Both kernels report the same number of pairs in every cell. Runs of 327, 4,096, 32 (1 and 4 workers), and 64
+markers are what the shipped schedule gives. The other rows raise `chunkRecords` so that a run holds 32 markers for
+every worker.
+
+- **With 2,000 traits and 64 workers the gain depends on #285.** The shipped schedule gives each worker one marker, so
+  there is nothing to tile and the kernel runs the scalar loop.
+- **With complete output the gain is smaller**, because building records takes as long as testing.
+
+### Full size
+
+`traits100k` (1,000 taxa x 100,000 markers x 2,000 traits), 64 workers, 18,133 pairs from each:
+
+| Scan | Runs | Wall |
+|---|---:|---:|
+| Reference, shipped schedule | 1, no warm-up | 83.3 s |
+| Tiled, 2,048 markers a run | 3 | 5.4 s (5.2 to 5.5) |
+| For comparison, from #282 on this host the same day: reference | 3 | 105.6 s (89.6 to 111.3) |
+| TASSEL 5, 64 testers, from #282 | 3 | 29.4 s (28.4 to 31.6) |
+
+The tiled row changes the kernel and the schedule together. The 2,000-trait rows above separate them: longer runs alone
+do not make the reference reliably faster. The #274 target (2x on this panel) is within reach but not met by anything a
+user can run yet.
+
+### Default path and whole command
+
+`base` is `ae3ca7f`, `branch` this change as it ships, and `tiled` the same build with the default switched to `Tiled`,
+which exists only for this table. `medium` has three traits.
+
+| Case | base | branch | tiled |
+|---|---:|---:|---:|
+| `traits-check` to a file, `maxP` 1, 64 workers, 3 runs | 5.94 s (5.50 to 5.97) | 5.75 s (5.70 to 6.45) | 5.25 s (5.17 to 5.32) |
+| `medium`, compute, 64 workers, 24 runs | 0.84 s (0.73 to 0.93) | 0.79 s (0.74 to 0.96) | 0.82 s (0.71 to 0.95) |
+| `medium`, compute, 1 worker, 9 runs | 4.24 s (4.20 to 4.61) | 4.35 s (4.20 to 4.74) | 3.47 s (3.38 to 3.87) |
+| `traits-check`, compute, `maxP` 1, 1 worker, 9 runs | 9.59 s (9.10 to 10.53) | 9.62 s (9.21 to 10.65) | 7.01 s (6.55 to 7.41) |
+
+The default is unchanged within noise (p 0.38 or more in every compute case). All 12 runs that wrote the
+121,950,224-byte report wrote the same bytes, whichever build.
+
+### Microbenchmark
+
+`FastAssociationBenchmarkTest`, in-memory synthetic panels of 1,000 taxa, 3 runs after a warm-up. It fails unless the
+records are equal, which they were.
+
+| Traits | Workers | Markers per run | Reference | Tiled | Speedup |
+|---:|---:|---:|---:|---:|---:|
+| 3 | 1 | 4,096 | 0.362 s (0.356 to 0.375) | 0.272 s (0.272 to 0.274) | 1.33x |
+| 3 | 64 | 4,096 | 0.058 s (0.056 to 0.086) | 0.059 s (0.059 to 0.063) | 0.98x |
+| 200 | 1 | 327 | 1.915 s (1.651 to 1.917) | 0.505 s (0.493 to 0.528) | 3.80x |
+| 200 | 64 | 327 | 0.091 s (0.088 to 0.097) | 0.070 s (0.063 to 0.074) | 1.31x |
+| 200 | 64 | 2,048 | 0.077 s (0.077 to 0.079) | 0.053 s (0.048 to 0.060) | 1.46x |
+| 2,000 | 1 | 32 | 8.285 s (8.276 to 8.344) | 2.116 s (2.102 to 2.149) | 3.91x |
+| 2,000 | 64 | 64 | 2.114 s (2.100 to 2.191) | 1.802 s (1.543 to 2.393) | 1.17x |
+| 2,000 | 64 | 2,048 | 2.319 s (2.159 to 2.364) | 0.163 s (0.160 to 0.174) | 14.21x |
+
+### Tile sizes and layouts
+
+`scripts/bench/TileLayoutBench.java` times the inner products alone, on random numbers: microseconds of one thread per
+pair, 2,000 traits x 996 observations (400 x 4,996 in the last column). Every kernel adds each pair's products in
+observation order, and every one gave the plain loop's bits.
+
+| Kernel | Tile | 1 thread | 64 threads | 1 thread, 4,996 observations |
+|---|---:|---:|---:|---:|
+| One pair at a time (reference) | 1 | 2.65 | 15.26 | 9.59 |
+| One pair at a time, tiled | 32 | 2.09 | 3.32 | 8.71 |
+| 1 marker x 4 traits | 32 | 0.83 | 1.78 | 3.11 |
+| **2 markers x 4 traits** | 2 | 0.82 | 7.81 | 3.30 |
+| | 8 | 0.69 | 2.34 | 2.79 |
+| | 16 | 0.68 | 1.61 | 2.96 |
+| | **32** | **0.66** | **1.61** | **2.24** |
+| | 64 | 0.66 | 1.50 | 2.49 |
+| 4 markers x 2 traits | 32 | 1.04 | 1.71 | 2.91 |
+| 2 x 4 in blocks of 256 observations | 32 | 0.81 | 1.90 | 3.40 |
+| Markers interleaved | 32 | 1.31 | 2.30 | 5.40 |
+| Traits interleaved | 32 | 1.16 | 2.34 | 6.43 |
+
+- **2 x 4 on the matrices as they are stored** is as fast as anything here, so nothing is repacked.
+- **32 markers.** 16 to 64 are close at 64 threads. 32 is the best or level with it on one thread at both sizes, and
+  costs 256 KB a worker at 1,000 observations.
+- **Tiling matters at 64 threads and passes at one**, as #282 found: the tiled plain loop is 4.6x the reference at 64
+  threads and 1.3x at one.
+
+### Why no recheck at the threshold
+
+The issue asked for borderline pairs to be settled by the reference path. A kernel that adds in another order needs that.
+This one keeps a separate sum for each pair in the reference's order, so `r2` has the same bits and the recheck could never
+fire. `FastTiledKernelTest` compares whole records for equality at every tile size and trait remainder, and the #283 suite
+puts `maxP` within one ulp of single pairs' p-values.
+
+### Uncertainty
+
+- **Short scans needed more warm-up.** With one warm-up and three runs, 64-worker cells under a second gave ratios from
+  0.68x to 1.51x. The rows above for them, and for 2,000 traits at 64 markers a run, are from a rerun: four processes
+  each in alternating kernel order, with five warm-ups and 15 runs (one and three at 2,000 traits). `runs.tsv` keeps both;
+  the rerun's suites start with `short-`.
+- **The 2,000-trait, 64-worker rows are bimodal** between processes, as in #282. At 64 markers a run both kernels run the
+  same loop, so that row shows the noise.
+- **One machine**, the Opteron of #282. The two-core FPU and 16 KB of L1 may favor other shapes than a current CPU does.
+- **Wasm and Native are tested, not timed.** #287 needs those timings before it picks a kernel there.
+
+### Protocol and data
+
+Same node, inputs, JDK, and pinning as #282, heap 16 GB (32 GB at full size), one warm-up scan discarded unless noted.
+Cells of 1 and 4 workers ran at the same time on NUMA nodes of their own; 64-worker cells ran alone.
+
+```bash
+./gradlew -Ptassel.spikes=true :tassel-cli:installDist :spikes:glm-bench:writeClasspath
+scripts/bench/fast-scaling.sh --data build/bench/association/data --out OUT kernels
+python3 -I scripts/bench/fast-scaling-report.py OUT
+java -Xms4g -Xmx4g scripts/bench/TileLayoutBench.java 64 64
+TASSEL_BENCHMARK=1 ./gradlew :tassel-core:jvmTest --tests '*FastAssociationBenchmarkTest*' --rerun -i
+```
+
+`jvmTest` normally runs under Kover's coverage agent, whose counters dominate the time when every core runs the same
+loop: the unchanged scan of 200 traits took 1.81 s with it and 0.09 s without, at 64 workers. The build now leaves the
+agent out when `TASSEL_BENCHMARK=1`. Earlier multi-worker figures from `GlmBenchmarkTest` and the other `jvmTest`
+benchmarks may include it.
+
+In [`bench-284/`](bench-284/): `runs.tsv` (every timed scan), `ab.tsv` (the three builds), `layouts.tsv`, and
+`environment.tsv` with the commits and input hashes.
+
 ## What is not here
 
 - **1,000 x 1,000,000 sites.** Behind `--million`. TASSEL 5's PCA will not fit in a reasonable heap
