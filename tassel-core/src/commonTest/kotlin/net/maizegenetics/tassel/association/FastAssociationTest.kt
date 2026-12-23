@@ -25,7 +25,8 @@ import kotlin.time.Duration.Companion.minutes
 
 /**
  * `fast-association` (#245) against TASSEL 5's FastAssociation goldens and the independent OLS fit (#244), through the
- * report the operation writes (`Trait Marker Chr Pos df r2 p`, [writeFastAssociation], #246).
+ * report the operation writes (`Trait Marker Chr Pos df r2 p`, [writeFastAssociation], #246). Every [FastKernel] is
+ * checked against them (#283); [FastAssociationParityTest] compares the kernels with each other.
  */
 class FastAssociationTest {
     private class Inputs {
@@ -96,7 +97,8 @@ class FastAssociationTest {
         input: FastAssociationData,
         options: FastAssociationOptions = UNFILTERED,
         workers: Int = associationWorkerCount(),
-    ): AssociationTable = fastAssociationTable(input, options, workers = workers)
+        kernel: FastKernel = FastKernel.Reference,
+    ): AssociationTable = fastAssociationTable(input, options, workers = workers, kernel = kernel)
 
     private suspend fun tutorial(genotypes: GenotypeTable) =
         FastAssociationData.of(DataSet.of(genotypes, inputs.traits(), inputs.structure()), tutorialSpec)
@@ -107,21 +109,31 @@ class FastAssociationTest {
     @Test
     fun tutorialWithoutMissingCalls() = runTest(timeout = HEAVY) {
         val input = tutorial(inputs.complete())
-        check("fast-association-tutorial/complete.max-p-1", run(input))
-        check("fast-association-tutorial/complete.default", run(input, FastAssociationOptions()))
+        for (kernel in FastKernel.entries) {
+            check("fast-association-tutorial/complete.max-p-1", run(input, kernel = kernel))
+            check("fast-association-tutorial/complete.default", run(input, FastAssociationOptions(), kernel = kernel))
+        }
     }
 
     @Test
     fun tutorialWithMissingCalls() = runTest(timeout = HEAVY) {
-        check("fast-association-tutorial/missing.max-p-1", run(tutorial(inputs.chr9and10())))
+        val input = tutorial(inputs.chr9and10())
+        for (kernel in FastKernel.entries) {
+            check("fast-association-tutorial/missing.max-p-1", run(input, kernel = kernel))
+        }
     }
 
     @Test
     fun syntheticIntersectAndUnion() = runTest {
-        val intersect = run(synthetic())
+        for (kernel in FastKernel.entries) syntheticIntersectAndUnion(kernel)
+    }
+
+    private suspend fun syntheticIntersectAndUnion(kernel: FastKernel) {
+        val intersect = run(synthetic(), kernel = kernel)
         check("fast-association-synthetic/intersect.max-p-1", intersect)
-        check("fast-association-synthetic/intersect.default", run(synthetic(), FastAssociationOptions()))
-        val union = run(synthetic(JoinType.union))
+        val default = run(synthetic(), FastAssociationOptions(), kernel = kernel)
+        check("fast-association-synthetic/intersect.default", default)
+        val union = run(synthetic(JoinType.union), kernel = kernel)
         check("fast-association-synthetic/union.max-p-1", union)
 
         // Invariant markers are counted, not reported; the union's genotype-only rows have no phenotype at all.
@@ -268,6 +280,25 @@ class FastAssociationTest {
                 FastAssociationData.of(DataSet.of(hapmap(genotypes), phenotype(traits)))
             }
             assertTrue(error.message!!.startsWith("There is missing data in the $what ("), error.message)
+        }
+        // With one of each missing, TASSEL 5 names the factor before the covariate and the covariate before the trait.
+        val lines = TestData.readText("association/fast_synthetic_traits.txt").trimEnd('\n').split('\n')
+        val cells = lines[3].split('\t')
+        val columns = lines[2].split('\t')
+        val missing = columns.indices.map { if (columns[it] in setOf("y1", "grp", "c1")) "?" else cells[it] }
+        val withMissing = lines.take(3) + missing.joinToString("\t") + lines.drop(4)
+        val data = alignGenotypePhenotype(
+            inputs.synthetic(),
+            phenotypeText(withMissing.joinToString("\n", postfix = "\n")),
+            JoinType.intersect,
+        )
+        for ((spec, what) in listOf(
+            AssociationSpec() to "factor grp",
+            AssociationSpec(factors = emptyList()) to "covariate c1",
+            AssociationSpec(factors = emptyList(), covariates = listOf("c2")) to "phenotype y1",
+        )) {
+            val error = assertFailsWith<IllegalArgumentException> { FastAssociationData.of(data, spec) }
+            assertContains(error.message!!, "There is missing data in the $what (1 of 36 observations")
         }
     }
 
