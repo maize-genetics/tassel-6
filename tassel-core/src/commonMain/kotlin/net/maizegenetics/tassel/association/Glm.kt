@@ -1,5 +1,6 @@
 package net.maizegenetics.tassel.association
 
+import kotlinx.coroutines.currentCoroutineContext
 import net.maizegenetics.tassel.genotype.Allele
 import net.maizegenetics.tassel.genotype.Nucleotide
 import net.maizegenetics.tassel.math.DenseMatrix
@@ -188,18 +189,31 @@ internal suspend fun glmTable(
     )
     val dosage = options.marker.encoding == MarkerEncoding.dosage
     val layout = if (dosage) GlmLayout.ReferenceProbability else GlmLayout.Genotype
-    val stream = files?.let {
-        GlmReportStream.open(
-            data.traits,
-            it,
-            layout,
-            permutations = nullDistribution != null,
-            appendAddDom = options.appendAddDom,
-            provenance = provenance,
-            correction = options.correction,
-        )
+    val profile = currentCoroutineContext()[AssociationProfile]
+    val writer = files?.let { reportWriter(StreamingAnalysis.Glm) }
+    val stream = files?.let { given ->
+        profile.openReports(writer) { rename, reportProfile ->
+            GlmReportStream.open(
+                data.traits,
+                GlmFiles(given.siteFile?.let(rename), given.alleleFile?.let(rename), given.report),
+                layout,
+                permutations = nullDistribution != null,
+                appendAddDom = options.appendAddDom,
+                provenance = provenance,
+                correction = options.correction,
+                profile = reportProfile,
+            )
+        }
     }
-    val collector = AssociationCollector(options.maxP, MaxPRule.Glm, data.traits, stream, options.correction)
+    val collector = AssociationCollector(
+        options.maxP,
+        MaxPRule.Glm,
+        data.traits,
+        stream,
+        options.correction,
+        profile = profile,
+        writer = writer,
+    )
     val sink = if (nullDistribution == null) collector else PermutationPSink(nullDistribution, collector)
     return collector.collect(
         scan = {

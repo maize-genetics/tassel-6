@@ -10,6 +10,8 @@ import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
 import com.github.ajalt.clikt.parameters.types.choice
 import kotlinx.coroutines.runBlocking
+import net.maizegenetics.tassel.association.AssociationStage
+import net.maizegenetics.tassel.association.stage
 import net.maizegenetics.tassel.engine.LocalEngine
 import net.maizegenetics.tassel.engine.RunRequest
 import net.maizegenetics.tassel.ops.BooleanParameterDescriptor
@@ -24,6 +26,7 @@ import net.maizegenetics.tassel.ops.ParameterDescriptor
 import net.maizegenetics.tassel.ops.StringListParameterDescriptor
 import net.maizegenetics.tassel.ops.StringParameterDescriptor
 import net.maizegenetics.tassel.ops.TasselOperations
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * `--input`, `--output`, `--region`, and `--index` are the CLI's own.
@@ -137,6 +140,7 @@ class OperationCommand(
     override fun help(context: Context): String = descriptor.help
 
     override fun run() = cliRun {
+        val profile = CliProfile.start()
         if (descriptor.inputType !in setOf("Unit", "GenotypeTable", "PhenotypeTable", "DataSet")) {
             // An operation over anything else needs a reader here before its subcommand can run.
             unsupported("'${descriptor.id}' takes a ${descriptor.inputType}, which the CLI cannot read yet")
@@ -151,14 +155,20 @@ class OperationCommand(
             throw IllegalArgumentException("--index requires --region")
         }
         val engine = LocalEngine(registry)
-        runBlocking {
-            val data = readInput(regionText, indexText)
+        // The profile and the report writing reach the operation through the engine's context (tassel-6#276, #280).
+        runBlocking((profile ?: EmptyCoroutineContext) + CliReportWriting.context) {
+            val data = profile.stage(AssociationStage.Read) { readInput(regionText, indexText) }
             val handle = data?.let { engine.put(it) }
             val request = RunRequest(descriptor.id, handle, supplied)
             CliLog.info("running ${descriptor.id}")
-            val result = engine.get(engine.run(request, stderrProgress(descriptor.id)))
-            writeResult(result, output.value, stderrProgress("Writing"))
+            val result = profile.stage(AssociationStage.Analysis) {
+                engine.get(engine.run(request, stderrProgress(descriptor.id)))
+            }
+            profile.stage(AssociationStage.Output) {
+                writeResult(result, output.value, stderrProgress("Writing"), profile)
+            }
         }
+        CliProfile.finish(profile)
     }
 
     /** Reads `--input` as the type the operation takes, or `null` when it takes none. */

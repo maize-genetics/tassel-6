@@ -1,5 +1,6 @@
 package net.maizegenetics.tassel.association
 
+import kotlinx.coroutines.currentCoroutineContext
 import net.maizegenetics.tassel.distance.DistanceMatrix
 import net.maizegenetics.tassel.genotype.Allele
 import net.maizegenetics.tassel.genotype.Nucleotide
@@ -25,6 +26,7 @@ import net.maizegenetics.tassel.stats.mixed.RemlEstimate
 import net.maizegenetics.tassel.stats.mixed.RestrictedLikelihood
 import net.maizegenetics.tassel.stats.model.AliasAwareQr
 import net.maizegenetics.tassel.stats.model.DesignMatrix
+import net.maizegenetics.tassel.table.doubleToString
 import kotlin.math.sqrt
 
 /**
@@ -330,10 +332,27 @@ internal suspend fun mlmTable(
     workers: Int = associationWorkerCount(),
     files: MlmFiles? = null,
 ): AssociationTable {
-    val stream = files?.let {
-        MlmReportStream.open(it, compression = options.compression != MlmCompression.None, options.correction)
+    val profile = currentCoroutineContext()[AssociationProfile]
+    val writer = files?.let { reportWriter(StreamingAnalysis.Mlm) }
+    val stream = files?.let { given ->
+        profile.openReports(writer) { rename, reportProfile ->
+            MlmReportStream.open(
+                MlmFiles(rename(given.base), given.report),
+                compression = options.compression != MlmCompression.None,
+                options.correction,
+                reportProfile,
+            )
+        }
     }
-    val collector = AssociationCollector(options.maxP, MaxPRule.Mlm, data.traits, stream, options.correction)
+    val collector = AssociationCollector(
+        options.maxP,
+        MaxPRule.Mlm,
+        data.traits,
+        stream,
+        options.correction,
+        profile = profile,
+        writer = writer,
+    )
     var summaries: List<MixedModelSummary> = emptyList()
     return collector.collect(
         scan = { summaries = mlm(data, kinship, source, options, collector, progress, tuning, workers = workers) },
@@ -378,17 +397,18 @@ private fun mlmProvenance(
             when (val compression = options.compression) {
                 MlmCompression.None -> {}
                 MlmCompression.Optimum -> append("; compression=optimum")
-                is MlmCompression.Custom -> append("; compression=custom:").append(compression.taxaPerGroup)
+                is MlmCompression.Custom ->
+                    append("; compression=custom:").append(doubleToString(compression.taxaPerGroup))
             }
             append("; traits=").append(data.traits.joinToString(","))
         },
         kinship = buildString {
             append("taxa=").append(kinship.numberOfTaxa)
-            append(" mean_diagonal=").append(diagonal / kinship.numberOfTaxa)
+            append(" mean_diagonal=").append(doubleToString(diagonal / kinship.numberOfTaxa))
             for (summary in summaries) {
                 if (summary.kinshipMeanDiagonal.isNaN()) continue
                 append("; ").append(summary.trait)
-                append(" observed_mean_diagonal=").append(summary.kinshipMeanDiagonal)
+                append(" observed_mean_diagonal=").append(doubleToString(summary.kinshipMeanDiagonal))
                 if (summary.groups > 0) append(" groups=").append(summary.groups)
             }
         },
@@ -994,7 +1014,8 @@ private class MlmWorker(private val scan: MlmScan, cacheDoubles: Long) {
     }
 
     private fun notPositiveDefinite(e: EncodedMarker, delta: Double) =
-        "the covariance of the ${e.kept.size} observations with a call is not positive definite at delta = $delta"
+        "the covariance of the ${e.kept.size} observations with a call is not positive definite at delta = " +
+            doubleToString(delta)
 
     /**
      * EachMarker: REML with the marker's columns that are not aliased at the null model's `delta` in `X`, then the test
@@ -1025,7 +1046,7 @@ private class MlmWorker(private val scan: MlmScan, cacheDoubles: Long) {
             records += counted.copy(
                 status = AssociationStatus.Failed,
                 message = "the REML likelihood of the marker's model is not finite anywhere in the search interval " +
-                    "(search ended at delta = ${estimate.delta})",
+                    "(search ended at delta = ${doubleToString(estimate.delta)})",
             )
             return
         }

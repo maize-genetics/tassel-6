@@ -1,5 +1,6 @@
 package net.maizegenetics.tassel.association
 
+import kotlinx.coroutines.currentCoroutineContext
 import net.maizegenetics.tassel.dataset.DataSet
 import net.maizegenetics.tassel.genotype.AlleleStats
 import net.maizegenetics.tassel.genotype.Genotype
@@ -17,6 +18,7 @@ import net.maizegenetics.tassel.stats.model.Contrast
 import net.maizegenetics.tassel.stats.model.DesignMatrix
 import net.maizegenetics.tassel.stats.model.ModelSpec
 import net.maizegenetics.tassel.stats.model.ModelTerm
+import net.maizegenetics.tassel.table.doubleToString
 import kotlin.math.sqrt
 
 /** The operation id FastAssociation results and messages carry. */
@@ -41,7 +43,8 @@ internal const val FAST_ASSOCIATION = "fast-association"
  * @property chunkRecords The most records a chunk of results holds when each worker has at most one marker
  *   (tassel-6#246). A block is scanned in runs of `chunkRecords / traits` markers, and never fewer than one marker per
  *   worker, each run sent as one chunk. A chunk therefore holds at most `max(chunkRecords, workers x traits)` records,
- *   however many pairs the scan reports, and a streamed report buffers no more than that.
+ *   however many pairs the scan reports, and a streamed report buffers no more than that, or twice that with a report
+ *   writer beside the scan ([ReportWriter], tassel-6#280).
  */
 internal data class FastAssociationOptions(
     val maxP: Double = DEFAULT_MAX_P,
@@ -121,7 +124,9 @@ internal class FastAssociationData private constructor(
             dataSet: DataSet,
             spec: AssociationSpec = AssociationSpec(),
             progress: ProgressReporter = ProgressReporter.None,
-        ): FastAssociationData = of(AssociationData.align(dataSet, progress), spec)
+        ): FastAssociationData = currentCoroutineContext()[AssociationProfile].stage(AssociationStage.Align) {
+            of(AssociationData.align(dataSet, progress), spec)
+        }
 
         /**
          * Selects traits and fixed effects of [data] by [spec] and checks that each taxon has one observation and that
@@ -323,9 +328,23 @@ internal suspend fun fastAssociationTable(
 ): AssociationTable {
     val plan = FastPlan(input, options)
     // The scan reports by the R^2 threshold itself, so the collector keeps every record it is sent.
-    val stream = files?.let { FastAssociationReportStream.open(it) }
+    val profile = currentCoroutineContext()[AssociationProfile]
+    val writer = files?.let { reportWriter(StreamingAnalysis.FastAssociation) }
+    val stream = files?.let { given ->
+        profile.openReports(writer) { rename, reportProfile ->
+            FastAssociationReportStream.open(FastAssociationFiles(rename(given.outputFile)), reportProfile)
+        }
+    }
     // The kernel drops pairs above maxP before the collector sees them, so there is no lambda GC (tassel-6#207).
-    val collector = AssociationCollector(1.0, MaxPRule.Glm, plan.traits, stream, genomicInflation = false)
+    val collector = AssociationCollector(
+        1.0,
+        MaxPRule.Glm,
+        plan.traits,
+        stream,
+        genomicInflation = false,
+        profile = profile,
+        writer = writer,
+    )
     var summary: FastAssociationSummary? = null
     return collector.collect(
         scan = { summary = scanPlan(plan, options, collector, progress, workers) },
@@ -336,7 +355,7 @@ internal suspend fun fastAssociationTable(
                 AnalysisProvenance(
                     operation = FAST_ASSOCIATION,
                     parameters = mapOf(
-                        "maxP" to options.maxP.toString(),
+                        "maxP" to doubleToString(options.maxP),
                         "encoding" to options.encoding.name,
                         "missingGenotypes" to options.missingGenotypes.name,
                     ) + parameters,
@@ -375,14 +394,15 @@ private fun describeFastModel(
         append("; marker_df=2, or 1 at ").append(scan.oneDfMarkers)
         append(" markers whose heterozygote indicator is aliased")
         append("; error_df=").append(scan.errorDf - 1).append(" (2 df), ").append(scan.errorDf).append(" (1 df)")
-        append("; min_r2=").append(scan.minR2TwoDf).append(" (2 df), ").append(scan.minR2).append(" (1 df)")
+        append("; min_r2=").append(doubleToString(scan.minR2TwoDf)).append(" (2 df), ")
+        append(doubleToString(scan.minR2)).append(" (1 df)")
     } else {
         append(" + marker[additive: major-allele dosage]")
         append("; missingGenotypes=").append(options.missingGenotypes.name)
         append(" (at the major-allele frequency of ").append(input.data.genotypeTaxonIndices().size)
         append(" genotyped taxa)")
         append("; error_df=").append(scan.errorDf)
-        append("; min_r2=").append(scan.minR2)
+        append("; min_r2=").append(doubleToString(scan.minR2))
     }
     append("; traits=").append(traits.joinToString(","))
 }

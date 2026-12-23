@@ -122,7 +122,7 @@ private class StageClock(private val scan: String) : ProgressReporter {
     fun finish(): Double = started.elapsedNow().inWholeNanoseconds / 1e9
 }
 
-private fun seconds(value: Double): String {
+internal fun seconds(value: Double): String {
     val micros = (value * 1_000_000.0).toLong()
     return "${micros / 1_000_000}.${(micros % 1_000_000).toString().padStart(6, '0')}"
 }

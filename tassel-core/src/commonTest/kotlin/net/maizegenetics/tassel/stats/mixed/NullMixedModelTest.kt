@@ -3,6 +3,7 @@ package net.maizegenetics.tassel.stats.mixed
 import kotlinx.coroutines.test.runTest
 import net.maizegenetics.tassel.distance.DistanceMatrix
 import net.maizegenetics.tassel.distance.KinshipProblem
+import net.maizegenetics.tassel.distance.KinshipReport
 import net.maizegenetics.tassel.math.Cholesky
 import net.maizegenetics.tassel.math.CholeskyResult
 import net.maizegenetics.tassel.math.DenseMatrix
@@ -269,6 +270,38 @@ class NullMixedModelTest {
         // Mismatched sizes and unknown taxa are caller errors, not failed fits.
         assertFailsWith<IllegalArgumentException> { fit(y.copyOf(5), fixtures.design(6), k, fixtures.names(6)) }
         assertFailsWith<IllegalArgumentException> { KinshipIncidence.of(k, listOf("T0", "nobody")) }
+    }
+
+    /**
+     * A reason spells its numbers as Java writes them, on every platform, because `mlm` puts it in a warning and in the
+     * modern report. Kotlin/Wasm's own spellings are 1.25e-14, 0.000045399929762484854, 0.000025, and
+     * -0.000023673288576526727 (tassel-6#306).
+     */
+    @Test
+    fun reasonsGiveTheirNumbersAsJavaWritesThem() {
+        assertEquals(
+            "the fixed effects fit the response exactly (residual norm 1.25E-14 against 3.5)",
+            NullModelFailure.ZeroResidualVariance(1.25e-14, 3.5).message,
+        )
+        // exp(-10), where the REML search's lower bound puts delta.
+        assertEquals(
+            "the REML likelihood is not finite anywhere in the search interval " +
+                "(search ended at delta = 4.5399929762484854E-5)",
+            NullModelFailure.NonFiniteLikelihood(4.5399929762484854E-5).message,
+        )
+        fun invalid(problem: KinshipProblem) =
+            NullModelFailure.InvalidKinship(KinshipReport(2, 1e-6, 0.0, null, null, null, listOf(problem))).message
+        assertEquals(
+            "the kinship matrix is not usable: the matrix is not symmetric; " +
+                "rows 1 and 0 differ by 2.5E-5 at those columns",
+            invalid(KinshipProblem.Asymmetric(1, 0, 2.5e-5)),
+        )
+        assertEquals(
+            "the kinship matrix is not usable: the matrix is not positive semidefinite; its smallest eigenvalue " +
+                "-0.12826277759278337 is below -2.3673288576526727E-5 (a looser kinshipTolerance accepts an " +
+                "indefinite kinship, as TASSEL 5 does)",
+            invalid(KinshipProblem.NotPositiveSemidefinite(-0.12826277759278337, -2.3673288576526727E-5)),
+        )
     }
 
     @Test

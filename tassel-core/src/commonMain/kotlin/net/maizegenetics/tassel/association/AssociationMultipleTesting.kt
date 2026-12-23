@@ -26,16 +26,24 @@ internal val AssociationRecord.counted: Boolean
  * [OrderedAssociationSink].
  *
  * Holds 8 bytes per (trait, marker) for lambda GC, and 8 more per counted record under BH, until [finish]: a median and
- * a false discovery rate need every value.
+ * a false discovery rate need every value. Its own time is [AssociationStage.Adjust] of [profile] (tassel-6#276).
  */
-internal class MultipleTestingSink(private val correction: PValueCorrection, private val downstream: AssociationSink) :
-    AssociationSink {
+internal class MultipleTestingSink(
+    private val correction: PValueCorrection,
+    private val downstream: AssociationSink,
+    private val profile: AssociationProfile? = null,
+) : AssociationSink {
     private val families = LinkedHashMap<TestFamily, FamilyValues>()
     private val mainTests = LinkedHashMap<String, DoubleColumn>()
     private var previousTrait: String? = null
     private var previousMarker = -1
 
     override suspend fun accept(chunk: AssociationChunk) {
+        profile.stage(AssociationStage.Adjust) { keep(chunk) }
+        downstream.accept(chunk)
+    }
+
+    private fun keep(chunk: AssociationChunk) {
         for (record in chunk.records) {
             // A (trait, marker)'s records are adjacent, main test first, and never span chunks (AssociationChunk).
             val main = record.trait != previousTrait || record.markerIndex != previousMarker
@@ -49,7 +57,6 @@ internal class MultipleTestingSink(private val correction: PValueCorrection, pri
                 }.add(record.log10P)
             }
         }
-        downstream.accept(chunk)
     }
 
     /** Each family's adjustment and each of [traits]' lambda GC, then those of any other trait seen, in order seen. */
@@ -98,7 +105,10 @@ internal class MultipleTesting(
      * [PValueCorrection.none], or for a test that is not counted ([counted]), which the caller checks.
      */
     fun log10Adjusted(trait: String, test: AssociationTestKind, log10P: Double): Double =
-        adjustments[TestFamily(trait, test)]?.get(log10P) ?: Double.NaN
+        adjustment(TestFamily(trait, test))?.get(log10P) ?: Double.NaN
+
+    /** The adjustment of [family]'s tests, as [log10Adjusted] uses it; null for a family with no counted test. */
+    fun adjustment(family: TestFamily): Log10PAdjustment? = adjustments[family]
 }
 
 /**

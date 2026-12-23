@@ -22,6 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -190,6 +191,7 @@ class FastAssociationOperationTest {
         // 3 traits: runs of max(chunkRecords / 3, workers) markers.
         for ((chunkRecords, workers, bound) in listOf(Triple(4, 1, 3), Triple(4, 2, 6), Triple(9, 2, 9))) {
             val name = path("chunks-$chunkRecords-$workers")
+            val temporary = path(".chunks-$chunkRecords-$workers.txt.part")
             val stream = FastAssociationReportStream.open(FastAssociationFiles(name))
             var rows = 0
             var chunks = 0
@@ -200,8 +202,10 @@ class FastAssociationOperationTest {
                     rows += chunk.records.size
                     chunks++
                     largest = maxOf(largest, chunk.records.size)
-                    // Every row accepted so far is in the file, so nothing is held after a chunk.
-                    assertEquals(1 + rows, read("$name.txt").count { it == '\n' }, "after chunk $chunks")
+                    // Every row accepted so far is in the report's temporary file, so nothing is held after a
+                    // chunk; the report's own path has nothing until the stream finishes (tassel-6#308).
+                    assertEquals(1 + rows, read(temporary).count { it == '\n' }, "after chunk $chunks")
+                    assertFalse(SystemFileSystem.exists(Path("$name.txt")))
                 }
             }
             fastAssociation(input, unfiltered.copy(chunkRecords = chunkRecords), sink, workers = workers)
@@ -224,6 +228,18 @@ class FastAssociationOperationTest {
         val streamed = run("maxP" to 1e-30, "writeToFile" to true, "outputFile" to path("none.txt"))
         assertEquals(listOf(path("none.txt")), streamed.files)
         assertEquals(HEADER, read(path("none.txt")))
+    }
+
+    /**
+     * `maxP` is recorded in Java's spelling on every platform, by the operation and by the kernel called directly;
+     * Kotlin/Wasm's own is `0.000001` (tassel-6#303).
+     */
+    @Test
+    fun maxPIsRecordedAsJavaWritesIt() = runTest {
+        assertEquals("1.0E-30", run("maxP" to 1e-30).provenance.parameters["maxP"])
+        val input = FastAssociationData.of(DataSet.of(genotypes(), traits()))
+        val direct = fastAssociationTable(input, FastAssociationOptions(maxP = 1e-6))
+        assertEquals("1.0E-6", direct.provenance.parameters["maxP"])
     }
 
     @Test
@@ -266,12 +282,13 @@ class FastAssociationOperationTest {
 
     @Test
     fun aFailedScanLeavesNoFile() = runTest {
-        // A scan that fails once the file has rows deletes it.
+        // A scan that fails once the report's temporary file has rows deletes it, and never writes the report.
         val input = FastAssociationData.of(DataSet.of(genotypes(), traits()))
         var rowsWritten = 0
         val failing = ProgressReporter { progress ->
             if (progress.completed > 0) {
-                rowsWritten = read(path("failed.txt")).count { it == '\n' } - 1
+                assertFalse(SystemFileSystem.exists(Path(path("failed.txt"))))
+                rowsWritten = read(path(".failed.txt.part")).count { it == '\n' } - 1
                 error("stopped")
             }
         }

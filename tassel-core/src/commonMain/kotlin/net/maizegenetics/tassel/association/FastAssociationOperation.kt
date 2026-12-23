@@ -115,7 +115,7 @@ internal val fastAssociationOperation = operation<DataSet, AssociationTable>(
             associationSpec(FAST_ASSOCIATION, model = null, traits(), covariates(), factors()),
             progress,
         )
-        val parameters = values.toMap().mapNotNull { (name, value) -> value?.let { name to it.toString() } }.toMap()
+        val parameters = provenanceParameters(values.toMap())
         val processors = associationWorkerCount()
         val workers = maxThreads()?.let { minOf(it, processors) } ?: processors
         val files = outputFile()?.takeIf { writeToFile() }?.let { FastAssociationFiles(it) }

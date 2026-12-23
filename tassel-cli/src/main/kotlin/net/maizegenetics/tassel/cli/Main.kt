@@ -9,10 +9,24 @@ import com.github.ajalt.clikt.output.MordantHelpFormatter
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.versionOption
+import com.github.ajalt.clikt.parameters.types.choice
+import net.maizegenetics.tassel.association.ReportWriting
 import net.maizegenetics.tassel.tasselVersion
 
 class Tassel : CliktCommand(name = "tassel") {
     private val quiet by option("--quiet", "-q", help = "Only print warnings and errors").flag()
+    private val stageProfile by option(
+        "--stage-profile",
+        help = "Write the time the run spends in each stage (read, analysis, formatting, writing, ...) to PATH " +
+            "as tab-separated text, for benchmarks. The results are the same with it",
+        metavar = "PATH",
+    )
+    private val reportWriter by option(
+        "--report-writer",
+        help = "How an association run writes its streamed reports, for benchmarks: 'sync' on the scan's thread " +
+            "between site blocks, or 'overlapped' on a writer thread beside the scan. The reports are the same " +
+            "either way. Without it, each analysis writes them its own default way",
+    ).choice(mapOf("sync" to ReportWriting.synchronous, "overlapped" to ReportWriting.overlapped()))
 
     init {
         context {
@@ -28,6 +42,8 @@ class Tassel : CliktCommand(name = "tassel") {
 
     override fun run() {
         CliLog.quiet = quiet
+        CliProfile.path = stageProfile
+        CliReportWriting.writing = reportWriter
     }
 }
 
@@ -41,6 +57,7 @@ fun tasselCommand(): CliktCommand = Tassel().subcommands(
         VcfRegionBench(),
         BcfBench(),
         AssociationBench(),
+        AssociationReportBench(),
     ),
 )
 

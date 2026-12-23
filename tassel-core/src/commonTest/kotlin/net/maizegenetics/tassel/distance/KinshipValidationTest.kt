@@ -1,8 +1,10 @@
 package net.maizegenetics.tassel.distance
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.Buffer
 import net.maizegenetics.tassel.ops.Progress
 import net.maizegenetics.tassel.taxa.TaxaList
+import net.maizegenetics.tassel.testing.TestData
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -98,6 +100,32 @@ class KinshipValidationTest {
         assertNull(report.eigenvalueThreshold)
         // Within tolerance it is accepted and the eigenvalues are reported.
         assertNotNull(KinshipValidation.check(2, tolerance = 0.5) { row, column -> square[row][column] }.minEigenvalue)
+    }
+
+    /**
+     * The numbers in a message are spelled as Java writes them, on every platform. Kotlin/Wasm's own spelling of
+     * 2.5e-5 is 0.000025, and of the tutorial kinship's threshold -0.000023673288576526727 (tassel-6#306).
+     */
+    @Test
+    fun anAsymmetricMatrixGivesTheDifferenceAsJavaWritesIt() = runTest {
+        val square = arrayOf(doubleArrayOf(1.0, 0.0), doubleArrayOf(2.5e-5, 1.0))
+        val report = KinshipValidation.check(2) { row, column -> square[row][column] }
+        assertEquals(
+            "the matrix is not symmetric; rows 1 and 0 differ by 2.5E-5 at those columns",
+            report.problems.single().message,
+        )
+    }
+
+    /** TASSEL 5's tutorial kinship is indefinite at the default tolerance (tassel-6#277), and says so as Java would. */
+    @Test
+    fun theTutorialKinshipGivesItsEigenvaluesAsJavaWritesThem() = runTest {
+        val kinship = DistanceMatrices.read(Buffer().also { it.write(TestData.readBytes("tutorial/mdp_kinship.txt")) })
+        val report = KinshipValidation.check(kinship)
+        assertEquals(
+            "the matrix is not positive semidefinite; " +
+                "its smallest eigenvalue -0.12826277759278337 is below -2.3673288576526727E-5",
+            report.problems.single().message,
+        )
     }
 
     @Test

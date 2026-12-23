@@ -1,5 +1,7 @@
 package net.maizegenetics.tassel.association
 
+import kotlinx.coroutines.CoroutineDispatcher
+
 /**
  * How many workers association kernels split markers across. One on wasmJs, where the dispatcher is a single thread;
  * the processor count on the JVM and on Native.
@@ -23,3 +25,11 @@ internal expect fun associationWorkerCount(): Int
  * keeps the default.
  */
 internal expect fun associationBlockSize(workPerMarker: Long): Int
+
+/**
+ * Where a [ReportWriter] writes a run's streamed reports while the scan goes on (tassel-6#280), or null where reports are
+ * only written on the scan's coroutine. On the JVM, one thread at a time of the I/O pool, whose threads are apart from
+ * the scan's workers on `Dispatchers.Default`; null on wasmJs, which has one thread, and on Native, whose overlap is out
+ * of scope for now.
+ */
+internal expect fun reportWriterDispatcher(): CoroutineDispatcher?

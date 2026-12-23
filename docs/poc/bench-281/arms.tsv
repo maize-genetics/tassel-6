@@ -1,0 +1,49 @@
+campaign	index	arm	install	commit	options
+large-e2e-full	0	pre	builds/pre	f99a560	-
+large-e2e-full	1	base	builds/b0	47c4899	-
+large-e2e-full	2	fmt	builds/fmt	ebca95c	-
+large-e2e-full	3	buf	builds/buf	ddcf8b0	-
+large-e2e-full	4	sync	builds/ovl	5078c47	--report-writer sync
+large-e2e-full	5	ovl	builds/ovl	5078c47	--report-writer overlapped
+large-writer	0	base	builds/b0	47c4899	-
+large-writer	1	fmt	builds/fmt	ebca95c	-
+large-writer	2	buf	builds/buf	ddcf8b0	-
+large-writer	3	dev	builds/ovl	5078c47	-
+large-profile	0	base	builds/b0	47c4899	-
+large-profile	1	fmt	builds/fmt	ebca95c	-
+large-profile	2	buf	builds/buf	ddcf8b0	-
+large-profile	3	sync	builds/ovl	5078c47	--report-writer sync
+large-profile	4	ovl	builds/ovl	5078c47	--report-writer overlapped
+large-e2e-sparse	0	base	builds/b0	47c4899	-
+large-e2e-sparse	1	dev	builds/ovl	5078c47	-
+large-compute	0	pre	builds/pre	f99a560	-
+large-compute	1	base	builds/b0	47c4899	-
+large-compute	2	fmt	builds/fmt	ebca95c	-
+large-compute	3	buf	builds/buf	ddcf8b0	-
+large-compute	4	dev	builds/ovl	5078c47	-
+large-e2e-overlap-t16	0	sync	builds/ovl	5078c47	--report-writer sync
+large-e2e-overlap-t16	1	ovl	builds/ovl	5078c47	--report-writer overlapped
+large-e2e-overlap-t32	0	sync	builds/ovl	5078c47	--report-writer sync
+large-e2e-overlap-t32	1	ovl	builds/ovl	5078c47	--report-writer overlapped
+large-e2e-full-more	0	buf	builds/buf	ddcf8b0	-
+large-e2e-full-more	1	sync	builds/ovl	5078c47	--report-writer sync
+large-e2e-full-more	2	ovl	builds/ovl	5078c47	--report-writer overlapped
+large-e2e-full-mlm	0	base	builds/b0	47c4899	-
+large-e2e-full-mlm	1	fmt	builds/fmt	ebca95c	-
+large-e2e-full-mlm	2	sync	builds/ovl	5078c47	--report-writer sync
+large-e2e-full-mlm	3	ovl	builds/ovl	5078c47	--report-writer overlapped
+large-profile-mlm	0	base	builds/b0	47c4899	-
+large-profile-mlm	1	fmt	builds/fmt	ebca95c	-
+large-profile-mlm	2	sync	builds/ovl	5078c47	--report-writer sync
+large-profile-mlm	3	ovl	builds/ovl	5078c47	--report-writer overlapped
+large-e2e-sparse-mlm	0	base	builds/b0	47c4899	-
+large-e2e-sparse-mlm	1	dev	builds/ovl	5078c47	-
+large-compute-mlm	0	base	builds/b0	47c4899	-
+large-compute-mlm	1	dev	builds/ovl	5078c47	-
+large-e2e-base-dev	0	base	builds/b0	47c4899	-
+large-e2e-base-dev	1	dev	builds/ovl	5078c47	-
+large-compute-mlm-more	0	base	builds/b0	47c4899	-
+large-compute-mlm-more	1	dev	builds/ovl	5078c47	-
+large-writer-mlm	0	base	builds/b0	47c4899	-
+large-writer-mlm	1	fmt	builds/fmt	ebca95c	-
+large-writer-mlm	2	dev	builds/ovl	5078c47	-

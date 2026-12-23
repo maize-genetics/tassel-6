@@ -3,6 +3,7 @@ package net.maizegenetics.tassel.distance
 import net.maizegenetics.tassel.math.SymmetricEigenDecomposition
 import net.maizegenetics.tassel.ops.ProgressReporter
 import net.maizegenetics.tassel.ops.report
+import net.maizegenetics.tassel.table.doubleToString
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -20,14 +21,15 @@ sealed interface KinshipProblem {
     /** Cells ([row], [column]) and ([column], [row]) differ by [difference], more than the tolerance. */
     data class Asymmetric(val row: Int, val column: Int, val difference: Double) : KinshipProblem {
         override val message: String
-            get() = "the matrix is not symmetric; rows $row and $column differ by $difference at those columns"
+            get() = "the matrix is not symmetric; rows $row and $column differ by ${doubleToString(difference)} " +
+                "at those columns"
     }
 
     /** The smallest eigenvalue [minEigenvalue] is below [threshold], so the matrix is not positive semidefinite. */
     data class NotPositiveSemidefinite(val minEigenvalue: Double, val threshold: Double) : KinshipProblem {
         override val message: String
             get() = "the matrix is not positive semidefinite; " +
-                "its smallest eigenvalue $minEigenvalue is below $threshold"
+                "its smallest eigenvalue ${doubleToString(minEigenvalue)} is below ${doubleToString(threshold)}"
     }
 }
 

@@ -4,9 +4,14 @@
 #   --analysis LIST    glm, mlm, fast-association (comma-separated)
 #   --datasets LIST    see association_dataset below; default small,medium
 #   --threads LIST     CPU threads per run, for example 1,2,4,8,16,32,64; default: every CPU this process may use
-#   --modes LIST       compute (inputs in memory, no report I/O) and/or e2e (files to finished reports); default both
-#   --methods LIST     a subset of the analysis's methods (see association_methods); default all that apply
-#   --max-p P          report threshold; default 1, and 1e-5 for the many-trait panels
+#   --modes LIST       compute (inputs in memory, no report I/O) and/or e2e (files to finished reports); default both.
+#                      Two TASSEL 6 modes are off unless named (tassel-6#276): stages, e2e with --stage-profile, written
+#                      to the e2e run's paths so the reports can be compared byte for byte; and writer, a writer-only
+#                      replay of the streamed reports (tassel dev association-report-bench)
+#   --methods LIST     a subset of the analysis's methods (see association_methods); default all that apply. It may also
+#                      name the opt-in methods of association_optional_methods
+#   --max-p LIST       report thresholds, each a run of its own (comma-separated); default 1, and 1e-5 for the
+#                      many-trait panels
 #   --scratch DIR      inputs, outputs, and results.tsv; default build/bench/association
 #   --timeout SECONDS  per run; a run past it is killed and recorded as a timeout (default 86400)
 #   --warmup N         warm-up runs before the measured ones, 1 (default) or 0 for runs that take hours
@@ -17,8 +22,14 @@
 # workers, the coroutine dispatcher, and the GC thread counts. TASSEL 5 FastAssociation gets -maxThreads THREADS + 1
 # (THREADS site testers, plus its reader and writer threads); PLINK 2 --threads and GCTA --thread-num get THREADS.
 #
-# Every run, warm-up included, is one row of SCRATCH/results.tsv. scripts/bench/association-report.py turns that file
-# into medians, spread flags, scaling, and speedups; scripts/bench/association-agree.py compares the kept outputs.
+# Without taskset (macOS) runs are not pinned, without timeout the time limit is not enforced, and off Linux x86-64 the
+# external tools are skipped: enough for the smoke datasets, not for the designated node's campaigns.
+#
+# Every run, warm-up included, is one row of SCRATCH/results.tsv. The stages and writer modes add stages.tsv (seconds
+# per stage), writer.tsv (rates, allocation, and collections per replay), and checksums.tsv (every report file of the
+# e2e, stages, and writer runs). scripts/bench/association-report.py turns these into medians, spread flags, scaling,
+# speedups, stage shares, and the on/off checksum comparison; scripts/bench/association-agree.py compares the kept
+# outputs.
 
 ASSOC_BUILD_SPIKE=0
 SPIKE_CP=""
@@ -74,6 +85,14 @@ association_methods() {
   esac
 }
 
+# Methods run only when --methods names them: the modern report with BH adjustment (tassel-6#276).
+association_optional_methods() {
+  case "$1" in
+    glm) echo "t6-glm-bh" ;;
+    mlm) echo "t6-mlm-bh" ;;
+  esac
+}
+
 # MiB in a JVM heap size such as 32g, for PLINK 2's --memory (the same budget the JVMs get).
 heap_megabytes() {
   case "$1" in
@@ -92,15 +111,37 @@ cpu_list() {
   echo "${cpus[*]:0:n}"
 }
 
+# Bytes in a file, on Linux and on macOS.
+assoc_bytes() {
+  stat -c %s "$1" 2>/dev/null || stat -f %z "$1"
+}
+
+# sha256sum's "HASH  FILE" lines for each FILE, with the main script's portable sha256.
+checksum_lines() {
+  local file
+  for file in "$@"; do echo "$(sha256 "$file")  $file"; done
+}
+
+# Writes the header of a TSV file from the names given, unless the file exists.
+tsv_header() {
+  local file="$1"
+  shift
+  [[ -f "$file" ]] || printf '%s\n' "$(IFS=$'\t'; echo "$*")" >"$file"
+}
+
 assoc_setup() {
-  HOST_CPUS=$(nproc --all)
+  HOST_CPUS=$(nproc --all 2>/dev/null || sysctl -n hw.ncpu)
   [[ -n "$ASSOC_THREADS" ]] || ASSOC_THREADS="$HOST_CPUS"
   local t
   for t in ${ASSOC_THREADS//,/ }; do ((t >= 1 && t <= HOST_CPUS)) || die "--threads $t: this host has $HOST_CPUS CPUs"; done
   ASSOC_SCRATCH="${ASSOC_SCRATCH:-$CACHE/association}"
   mkdir -p "$ASSOC_SCRATCH/data" "$ASSOC_SCRATCH/out" "$ASSOC_SCRATCH/logs"
-  RESULTS="$ASSOC_SCRATCH/results.tsv"
-  [[ -f "$RESULTS" ]] || printf '%s\n' "$(IFS=$'\t'; echo "${RESULT_COLUMNS[*]}")" >"$RESULTS"
+  RESULTS="$ASSOC_SCRATCH/results.tsv" STAGES="$ASSOC_SCRATCH/stages.tsv" WRITER="$ASSOC_SCRATCH/writer.tsv"
+  CHECKSUMS="$ASSOC_SCRATCH/checksums.tsv"
+  tsv_header "$RESULTS" "${RESULT_COLUMNS[@]}"
+  tsv_header "$STAGES" "${STAGE_COLUMNS[@]}"
+  tsv_header "$WRITER" "${WRITER_COLUMNS[@]}"
+  tsv_header "$CHECKSUMS" "${CHECKSUM_COLUMNS[@]}"
   ASSOC_LOG="$ASSOC_SCRATCH/logs/run-$(date +%Y%m%d-%H%M%S).log"
 
   echo "Building the GLM benchmark spike (generator and TASSEL 5 harness)"
@@ -110,13 +151,17 @@ assoc_setup() {
   "$JAVA_HOME/bin/javac" --release 21 -nowarn -cp "$T5/sTASSEL.jar" -d "$T5_BENCH_CLASSES" \
     "$ROOT/spikes/glm-bench/tassel5/Tassel5Bench.java" || die "could not compile Tassel5Bench"
 
-  mkdir -p "$TOOLS"
-  fetch_tool "$PLINK2_URL" "$PLINK2_SHA256"
-  fetch_tool "$GCTA_URL" "$GCTA_SHA256"
-  fetch_tool "$GEMMA_URL" "$GEMMA_SHA256"
-  [[ -x "$TOOLS/plink2" ]] || { unzip -oq "$TOOLS/$(basename "$PLINK2_URL")" plink2 -d "$TOOLS" && chmod 755 "$TOOLS/plink2"; }
-  [[ -x "$TOOLS/gcta" ]] || { cp "$TOOLS/$(basename "$GCTA_URL")" "$TOOLS/gcta" && chmod 755 "$TOOLS/gcta"; }
-  [[ -x "$TOOLS/gemma" ]] || { gunzip -c "$TOOLS/$(basename "$GEMMA_URL")" >"$TOOLS/gemma" && chmod 755 "$TOOLS/gemma"; }
+  EXTERNAL_TOOLS=0
+  if [[ "$(uname -sm)" == "Linux x86_64" ]]; then
+    EXTERNAL_TOOLS=1
+    mkdir -p "$TOOLS"
+    fetch_tool "$PLINK2_URL" "$PLINK2_SHA256"
+    fetch_tool "$GCTA_URL" "$GCTA_SHA256"
+    fetch_tool "$GEMMA_URL" "$GEMMA_SHA256"
+    [[ -x "$TOOLS/plink2" ]] || { unzip -oq "$TOOLS/$(basename "$PLINK2_URL")" plink2 -d "$TOOLS" && chmod 755 "$TOOLS/plink2"; }
+    [[ -x "$TOOLS/gcta" ]] || { cp "$TOOLS/$(basename "$GCTA_URL")" "$TOOLS/gcta" && chmod 755 "$TOOLS/gcta"; }
+    [[ -x "$TOOLS/gemma" ]] || { gunzip -c "$TOOLS/$(basename "$GEMMA_URL")" >"$TOOLS/gemma" && chmod 755 "$TOOLS/gemma"; }
+  fi
   record_environment >"$ASSOC_SCRATCH/environment-$(date +%Y%m%d-%H%M%S).tsv"
 }
 
@@ -132,26 +177,46 @@ record_environment() {
   echo -e "key\tvalue"
   echo -e "date\t$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo -e "host\t$(hostname)"
-  echo -e "cpu\t$(awk -F': ' '/model name/ { print $2; exit }' /proc/cpuinfo)"
-  echo -e "cpus\t$HOST_CPUS ($(lscpu | awk -F': +' '/^Socket|^Core|^Thread|^NUMA node\(s\)/ { printf "%s=%s; ", $1, $2 }'))"
-  echo -e "affinity\t$(taskset -pc $$ | awk -F': ' '{ print $2 }')"
-  echo -e "memory\t$(awk '/MemTotal/ { printf "%.1f GiB", $2 / 1048576 }' /proc/meminfo)"
-  echo -e "cgroup_memory_max\t$(cat "/sys/fs/cgroup$(awk -F: '{ print $3 }' /proc/self/cgroup)/memory.max" 2>/dev/null || echo none)"
-  echo -e "numa\t$(numactl -H 2>/dev/null | awk '/^available/ { print }')"
-  echo -e "scratch\t$ASSOC_SCRATCH ($(findmnt -no FSTYPE --target "$ASSOC_SCRATCH"), $(df -h --output=avail "$ASSOC_SCRATCH" | tail -1 | tr -d ' ') free)"
-  echo -e "os\t$(. /etc/os-release && echo "$PRETTY_NAME") ($(uname -r))"
+  if [[ "$(uname -s)" == Linux ]]; then
+    echo -e "cpu\t$(awk -F': ' '/model name/ { print $2; exit }' /proc/cpuinfo)"
+    echo -e "cpus\t$HOST_CPUS ($(lscpu | awk -F': +' '/^Socket|^Core|^Thread|^NUMA node\(s\)/ { printf "%s=%s; ", $1, $2 }'))"
+    echo -e "affinity\t$(taskset -pc $$ | awk -F': ' '{ print $2 }')"
+    echo -e "memory\t$(awk '/MemTotal/ { printf "%.1f GiB", $2 / 1048576 }' /proc/meminfo)"
+    echo -e "cgroup_memory_max\t$(cat "/sys/fs/cgroup$(awk -F: '{ print $3 }' /proc/self/cgroup)/memory.max" 2>/dev/null || echo none)"
+    echo -e "numa\t$(numactl -H 2>/dev/null | awk '/^available/ { print }')"
+    echo -e "scratch\t$ASSOC_SCRATCH ($(findmnt -no FSTYPE --target "$ASSOC_SCRATCH"), $(df -h --output=avail "$ASSOC_SCRATCH" | tail -1 | tr -d ' ') free)"
+    echo -e "os\t$(. /etc/os-release && echo "$PRETTY_NAME") ($(uname -r))"
+  else
+    echo -e "cpu\t$(sysctl -n machdep.cpu.brand_string)"
+    echo -e "cpus\t$HOST_CPUS (performance=$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo NA); efficiency=$(sysctl -n hw.perflevel1.physicalcpu 2>/dev/null || echo NA))"
+    echo -e "affinity\tnot pinned (no taskset)"
+    echo -e "memory\t$(sysctl -n hw.memsize | awk '{ printf "%.1f GiB", $1 / 1073741824 }')"
+    echo -e "scratch\t$ASSOC_SCRATCH ($(df -h "$ASSOC_SCRATCH" | awk 'NR == 2 { print $4 }') free)"
+    echo -e "os\t$(sw_vers -productName) $(sw_vers -productVersion) ($(uname -r))"
+  fi
   echo -e "jdk.tassel6\t$("$JAVA_HOME/bin/java" -version 2>&1 | head -1)"
   echo -e "jdk.tassel5\t$("$JAVA_HOME/bin/java" -version 2>&1 | head -1)"
   echo -e "tassel6.commit\t$(git -C "$ROOT" rev-parse HEAD)$(git -C "$ROOT" diff --quiet || echo ' (with local changes)')"
   echo -e "tassel5\tv$TASSEL5_VERSION standalone ($TASSEL5_SHA256)"
-  echo -e "plink2\t$("$TOOLS/plink2" --version)"
-  echo -e "gcta\t$("$TOOLS/gcta" --version 2>&1 | grep -m1 -o 'version [^ ]* [^ ]*')"
-  echo -e "gemma\t$("$TOOLS/gemma" 2>&1 | head -1)"
+  if ((EXTERNAL_TOOLS)); then
+    echo -e "plink2\t$("$TOOLS/plink2" --version)"
+    echo -e "gcta\t$("$TOOLS/gcta" --version 2>&1 | grep -m1 -o 'version [^ ]* [^ ]*')"
+    echo -e "gemma\t$("$TOOLS/gemma" 2>&1 | head -1)"
+  else
+    echo -e "external_tools\tskipped: PLINK 2, GCTA, and GEMMA are Linux x86-64 binaries"
+  fi
   echo -e "wall_time_limit\t$(ulimit -t) (cpu seconds, ulimit -t)"
 }
 
 RESULT_COLUMNS=(date dataset analysis method mode threads workers heap max_p run status wall_s model_s test_s
   read_s rss_mib rows bytes taxa markers traits report)
+# The stages mode's --stage-profile and the writer replays' stages, one row per measure and run (tassel-6#276).
+STAGE_COLUMNS=(date dataset analysis method mode threads max_p run measure kind seconds calls bytes rows)
+# One row per writer replay.
+WRITER_COLUMNS=(date dataset analysis method threads max_p run wall_s rows bytes rows_per_s mib_per_s alloc_mib
+  gc_count gc_s heap_peak_mib spill_bytes rss_mib)
+# One row per report file of an e2e or stages run, and per file of a writer's run and of its last replay.
+CHECKSUM_COLUMNS=(date dataset analysis method mode threads max_p run file bytes sha256)
 
 # --- Inputs ------------------------------------------------------------------------------------------------------
 
@@ -180,7 +245,7 @@ prepare_dataset() {
       "$JAVA_HOME/bin/java" -Xmx16g -cp "$SPIKE_CP" net.maizegenetics.tassel.association.bench.MainKt generate \
         --out "$DATA" --taxa "$TAXA" --markers "$MARKERS" --traits "$TRAITS" --geno-missing "${spec[3]}" \
         >>"$ASSOC_LOG" 2>&1 || die "could not generate $name; see $ASSOC_LOG"
-      sha256sum "$DATA/geno.hmp.txt" "$DATA/pheno.txt" "$DATA/dataset.tsv" >"$DATA/checksums.sha256"
+      checksum_lines "$DATA/geno.hmp.txt" "$DATA/pheno.txt" "$DATA/dataset.tsv" >"$DATA/checksums.sha256"
     fi
   fi
 }
@@ -193,7 +258,7 @@ prepare_kinship() {
   echo "Kinship for $(basename "$DATA")"
   JAVA_OPTS="-Xms$DATASET_HEAP -Xmx$DATASET_HEAP" "$TASSEL6" --quiet kinship -i "$GENO" -o "$KINSHIP" \
     >>"$ASSOC_LOG" 2>&1 || die "kinship failed; see $ASSOC_LOG"
-  sha256sum "$KINSHIP" >>"$DATA/checksums.sha256"
+  checksum_lines "$KINSHIP" >>"$DATA/checksums.sha256"
 }
 
 # PLINK binary genotypes and the tools' phenotype, covariate, and kinship files, written once outside every timer:
@@ -220,7 +285,19 @@ prepare_tool_inputs() {
 method_command() {
   local method="$1" mode="$2" threads="$3" maxp="$4"
   CMD=() SKIP="" WORKERS="$threads" REPORT="" OUTPUTS=() STATS=""
+  case "$method" in plink2-* | gcta-* | gemma-*)
+    ((EXTERNAL_TOOLS)) || { SKIP="the external tools are Linux x86-64 binaries"; return 0; } ;;
+  esac
   local t6=("$TASSEL6" --quiet)
+  # stages is the e2e command with a stage profile (tassel-6#276).
+  if [[ "$mode" == stages ]]; then
+    [[ "$method" == t6-glm* || "$method" == t6-mlm* || "$method" == t6-fast ]] ||
+      { SKIP="stage profiles are for TASSEL 6's association runs"; return 0; }
+    mode=e2e
+    t6+=(--stage-profile "$OUT/stages.tsv")
+  fi
+  local writer=("${t6[@]}" dev association-report-bench --runs "$RUNS" --replay-dir "$OUT/replay" -i "$GENO"
+    "${PHENO_IN[@]}")
   local glm_add=(--encoding additive)
   local t5_pipeline=("$JAVA_HOME/bin/java" "-Xms$DATASET_HEAP" "-Xmx$DATASET_HEAP" "-XX:ActiveProcessorCount=$threads"
     -cp "$T5/sTASSEL.jar" net.maizegenetics.pipeline.TasselPipeline -maxThreads "$threads")
@@ -245,17 +322,32 @@ method_command() {
       CMD=("${t5_pipeline[@]}" -fork1 -h "$GENO" "${T5_PHENO[@]}" "${t5_join[@]}"
         -FixedEffectLMPlugin -saveToFile true -siteFile "$OUT/stats.txt" -alleleFile "$OUT/genotypes.txt" -endPlugin
         "${t5_run[@]}") ;;
-    t6-glm:compute | t6-glm-add:compute)
+    t6-glm:compute | t6-glm-add:compute | t6-glm-bh:compute)
       REPORT="in-memory AssociationTable"
       CMD=("${bench[@]}" --operation glm --set "maxP=$maxp")
       [[ ${#COVARIATES[@]} -gt 0 ]] && CMD+=(--set "covariates=${COVARIATES[1]}")
-      [[ "$method" == t6-glm-add ]] && CMD+=(--set encoding=additive) ;;
+      [[ "$method" == t6-glm-add ]] && CMD+=(--set encoding=additive)
+      [[ "$method" == t6-glm-bh ]] && CMD+=(--set correction=bh) ;;
     t6-glm:e2e | t6-glm-add:e2e)
       REPORT="glm_stats + glm_genotypes (saveToFile)"
       OUTPUTS=("$OUT/stats.txt" "$OUT/genotypes.txt") STATS="$OUT/stats.txt"
-      CMD=("${t6[@]}" glm -i "$GENO" "${PHENO_IN[@]}" "${COVARIATES[@]}" --max-p "$maxp" --save-to-file
-        --site-file "$OUT/stats.txt" --allele-file "$OUT/genotypes.txt")
+      CMD=("${t6[@]}" glm -i "$GENO" "${PHENO_IN[@]}" ${COVARIATES[@]+"${COVARIATES[@]}"} --max-p "$maxp"
+        --save-to-file --site-file "$OUT/stats.txt" --allele-file "$OUT/genotypes.txt")
       [[ "$method" == t6-glm-add ]] && CMD+=("${glm_add[@]}") ;;
+    t6-glm-bh:e2e)
+      REPORT="association + association_effects, modern with BH (saveToFile)"
+      OUTPUTS=("$OUT/stats.tsv" "$OUT/genotypes.tsv") STATS="$OUT/stats.tsv"
+      CMD=("${t6[@]}" glm -i "$GENO" "${PHENO_IN[@]}" ${COVARIATES[@]+"${COVARIATES[@]}"} --max-p "$maxp"
+        --save-to-file --site-file "$OUT/stats.txt" --allele-file "$OUT/genotypes.txt" --report modern --correction bh) ;;
+    t6-glm:writer | t6-glm-add:writer | t6-glm-bh:writer)
+      REPORT="writer-only replay of the saveToFile reports"
+      OUTPUTS=("$OUT/stats." "$OUT/genotypes.") STATS="$OUT/stats.txt"
+      [[ "$method" == t6-glm-bh ]] && STATS="$OUT/stats.tsv"
+      CMD=("${writer[@]}" --operation glm --set "maxP=$maxp" --set saveToFile=true --set "siteFile=$OUT/stats.txt"
+        --set "alleleFile=$OUT/genotypes.txt")
+      [[ ${#COVARIATES[@]} -gt 0 ]] && CMD+=(--set "covariates=${COVARIATES[1]}")
+      [[ "$method" == t6-glm-add ]] && CMD+=(--set encoding=additive)
+      [[ "$method" == t6-glm-bh ]] && CMD+=(--set report=modern --set correction=bh) ;;
     plink2-glm:e2e)
       ((tutorial)) && { SKIP="tutorial calls are partly missing and multiallelic; #205 covers it"; return; }
       REPORT="glm.linear (one file per trait)"
@@ -277,19 +369,33 @@ method_command() {
       CMD=("${t5_pipeline[@]}" -fork1 -h "$GENO" "${T5_PHENO[@]}" -fork$((forks + 1)) -k "$KINSHIP"
         -combine$((forks + 2)) "${t5_inputs[@]}" -intersect -combine$((forks + 3)) -input$((forks + 2)) -input$((forks + 1))
         -mlm -mlmVarCompEst P3D -mlmCompressionLevel None -mlmOutputFile "$OUT/mlm" "${t5_run[@]}" -runfork$((forks + 1))) ;;
-    t6-mlm:compute | t6-mlm-add:compute | t6-mlm-em-add:compute)
+    t6-mlm:compute | t6-mlm-add:compute | t6-mlm-em-add:compute | t6-mlm-bh:compute)
       REPORT="in-memory AssociationTable"
       CMD=("${bench[@]}" -i "$KINSHIP" --operation mlm --set "maxP=$maxp")
       [[ ${#COVARIATES[@]} -gt 0 ]] && CMD+=(--set "covariates=${COVARIATES[1]}")
-      [[ "$method" != t6-mlm ]] && CMD+=(--set encoding=additive)
-      [[ "$method" == t6-mlm-em-add ]] && CMD+=(--set varianceEstimation=EachMarker) ;;
-    t6-mlm:e2e | t6-mlm-add:e2e | t6-mlm-em-add:e2e)
+      [[ "$method" == *-add ]] && CMD+=(--set encoding=additive)
+      [[ "$method" == t6-mlm-em-add ]] && CMD+=(--set varianceEstimation=EachMarker)
+      [[ "$method" == t6-mlm-bh ]] && CMD+=(--set correction=bh) ;;
+    t6-mlm:e2e | t6-mlm-add:e2e | t6-mlm-em-add:e2e | t6-mlm-bh:e2e)
       REPORT="mlm statistics + effects (outputFile)"
       OUTPUTS=("$OUT/mlm") STATS="$OUT/mlm.mlm_statistics.txt"
-      CMD=("${t6[@]}" mlm -i "$GENO" "${PHENO_IN[@]}" -i "$KINSHIP" "${COVARIATES[@]}" --max-p "$maxp"
-        --output-file "$OUT/mlm")
-      [[ "$method" != t6-mlm ]] && CMD+=("${glm_add[@]}")
-      [[ "$method" == t6-mlm-em-add ]] && CMD+=(--variance-estimation each-marker) ;;
+      CMD=("${t6[@]}" mlm -i "$GENO" "${PHENO_IN[@]}" -i "$KINSHIP" ${COVARIATES[@]+"${COVARIATES[@]}"}
+        --max-p "$maxp" --output-file "$OUT/mlm")
+      [[ "$method" == *-add ]] && CMD+=("${glm_add[@]}")
+      [[ "$method" == t6-mlm-em-add ]] && CMD+=(--variance-estimation each-marker)
+      if [[ "$method" == t6-mlm-bh ]]; then
+        REPORT="association + association_effects, modern with BH (outputFile)" STATS="$OUT/mlm.association.tsv"
+        CMD+=(--report modern --correction bh)
+      fi ;;
+    t6-mlm:writer | t6-mlm-add:writer | t6-mlm-em-add:writer | t6-mlm-bh:writer)
+      REPORT="writer-only replay of the outputFile reports"
+      OUTPUTS=("$OUT/mlm.") STATS="$OUT/mlm.mlm_statistics.txt"
+      [[ "$method" == t6-mlm-bh ]] && STATS="$OUT/mlm.association.tsv"
+      CMD=("${writer[@]}" -i "$KINSHIP" --operation mlm --set "maxP=$maxp" --set "outputFile=$OUT/mlm")
+      [[ ${#COVARIATES[@]} -gt 0 ]] && CMD+=(--set "covariates=${COVARIATES[1]}")
+      [[ "$method" == *-add ]] && CMD+=(--set encoding=additive)
+      [[ "$method" == t6-mlm-em-add ]] && CMD+=(--set varianceEstimation=EachMarker)
+      [[ "$method" == t6-mlm-bh ]] && CMD+=(--set report=modern --set correction=bh) ;;
     gcta-mlma:e2e)
       ((tutorial)) && { SKIP="tutorial calls are partly missing and multiallelic; #205 covers it"; return; }
       REPORT="mlma (one file per trait)"
@@ -325,7 +431,14 @@ method_command() {
       OUTPUTS=("$OUT/fast") STATS="$OUT/fast*.txt"
       CMD=("${t6[@]}" fast-association -i "$GENO" "${PHENO_IN[@]}" --max-p "$maxp" --max-threads "$threads"
         --write-to-file --output-file "$OUT/fast.txt") ;;
+    t6-fast:writer)
+      ((tutorial)) && { SKIP="FastAssociation needs complete phenotypes"; return; }
+      REPORT="writer-only replay of the writeToFile report"
+      OUTPUTS=("$OUT/fast.") STATS="$OUT/fast*.txt"
+      CMD=("${writer[@]}" --operation fast-association --set "maxP=$maxp" --set "maxThreads=$threads"
+        --set writeToFile=true --set "outputFile=$OUT/fast.txt") ;;
     *:compute) SKIP="no in-process harness; end to end only" ;;
+    *:writer) SKIP="the writer-only replay is for TASSEL 6's streamed association reports" ;;
     *) SKIP="no such mode" ;;
   esac
   return 0
@@ -338,15 +451,22 @@ method_command() {
 timed_run() {
   local threads="$1"
   shift
-  local stats="$OUT/time.txt" start end code=0
+  local stats="$OUT/time.txt" start end code=0 limits=()
+  # Linux pins and time-limits every run; a host without these tools (macOS) runs it unpinned and unlimited.
+  command -v timeout >/dev/null && limits+=(timeout --signal=KILL "$ASSOC_TIMEOUT")
+  command -v taskset >/dev/null && limits+=(taskset -c "$(cpu_list "$threads")")
   start=$(date +%s.%N)
   OMP_NUM_THREADS="$threads" OPENBLAS_NUM_THREADS="$threads" MKL_NUM_THREADS="$threads" \
     JAVA_OPTS="-Xms$DATASET_HEAP -Xmx$DATASET_HEAP -XX:ActiveProcessorCount=$threads --enable-native-access=ALL-UNNAMED" \
-    timeout --signal=KILL "$ASSOC_TIMEOUT" taskset -c "$(cpu_list "$threads")" \
-    /usr/bin/time -v -o "$stats" "$@" >"$OUT/stdout" 2>>"$ASSOC_LOG" || code=$?
+    ${limits[@]+"${limits[@]}"} \
+    /usr/bin/time "$TIME_FLAG" -o "$stats" "$@" >"$OUT/stdout" 2>>"$ASSOC_LOG" || code=$?
   end=$(date +%s.%N)
   RUN_WALL=$(awk -v a="$start" -v b="$end" 'BEGIN { printf "%.3f", b - a }')
-  RUN_RSS=$(awk -F': ' '/Maximum resident set size/ { printf "%.0f", $2 / 1024 }' "$stats" 2>/dev/null)
+  if [[ "$TIME_FLAG" == "-l" ]]; then
+    RUN_RSS=$(awk '/maximum resident set size/ { printf "%.0f", $1 / 1048576 }' "$stats" 2>/dev/null)
+  else
+    RUN_RSS=$(awk -F': ' '/Maximum resident set size/ { printf "%.0f", $2 / 1024 }' "$stats" 2>/dev/null)
+  fi
   case "$code" in
     0) RUN_STATUS=ok ;;
     137) RUN_STATUS=timeout ;;
@@ -364,23 +484,80 @@ result_row() {
 }
 
 # Bytes of everything a run wrote under OUTPUTS, and rows: the lines below the header of each statistics file
-# (STATS). TASSEL's MLM statistics add one null-model row per trait.
+# (STATS), a modern report's # lines included in its header. TASSEL's MLM statistics add one null-model row per trait.
 count_outputs() {
   OUT_ROWS=0 OUT_BYTES=0
   local prefix file
   for prefix in "${OUTPUTS[@]}"; do
     for file in "$prefix"*; do
       [[ -f "$file" && "$file" != "$OUT/time.txt" && "$file" != "$OUT/stdout" ]] || continue
-      OUT_BYTES=$((OUT_BYTES + $(stat -c %s "$file")))
+      OUT_BYTES=$((OUT_BYTES + $(assoc_bytes "$file")))
     done
   done
   [[ -n "$STATS" ]] || { OUT_ROWS=NA; return 0; }
   for file in $STATS; do
     [[ -f "$file" ]] || continue
-    OUT_ROWS=$((OUT_ROWS + $(wc -l <"$file") - 1))
+    OUT_ROWS=$((OUT_ROWS + $(grep -vc '^#' "$file") - 1))
   done
   return 0
 }
+
+# Appends one row per file a run wrote under OUTPUTS to CHECKSUMS, as run RUN.
+record_checksums() {
+  local run="$1" prefix file
+  for prefix in "${OUTPUTS[@]}"; do
+    for file in "$prefix"*; do
+      [[ -f "$file" ]] || continue
+      printf '%s\t' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$DATASET_NAME" "$ANALYSIS" "$METHOD" "$MODE" "$THREADS" "$MAXP" \
+        "$run" "$(basename "$file")" "$(assoc_bytes "$file")" >>"$CHECKSUMS"
+      sha256 "$file" >>"$CHECKSUMS"
+    done
+  done
+}
+
+# Appends the stage profile PROFILE (tassel --stage-profile's TSV) to STAGES, as run RUN.
+record_stages() {
+  local run="$1" profile="$2"
+  awk -F'\t' -v key="$(date -u +%Y-%m-%dT%H:%M:%SZ)\t$DATASET_NAME\t$ANALYSIS\t$METHOD\t$MODE\t$THREADS\t$MAXP\t$run" \
+    'NR > 1 { print key "\t" $0 }' "$profile" >>"$STAGES"
+}
+
+# Turns the output of tassel dev association-report-bench into rows: per replay (pass), one of RESULTS (its wall time,
+# with the rows and bytes count_outputs finds in the run's files), one of WRITER (rows there are every report's), and one
+# of STAGES per stage; per file, the run's and the last replay's CHECKSUMS.
+record_writer() {
+  awk -v now="$(date -u +%Y-%m-%dT%H:%M:%SZ)" -v dataset="$DATASET_NAME" -v analysis="$ANALYSIS" -v method="$METHOD" \
+    -v threads="$THREADS" -v workers="$WORKERS" -v heap="$DATASET_HEAP" -v maxp="$MAXP" -v rss="${RUN_RSS:-NA}" \
+    -v taxa="$TAXA" -v markers="$MARKERS" -v traits="$TRAITS" -v report="$REPORT" -v results="$RESULTS" \
+    -v out_rows="$OUT_ROWS" -v out_bytes="$OUT_BYTES" \
+    -v writer="$WRITER" -v stages="$STAGES" -v checksums="$CHECKSUMS" -v labels="$STAGE_LABELS" '
+    {
+      delete f
+      for (i = 1; i <= NF; i++) { eq = index($i, "="); f[substr($i, 1, eq - 1)] = substr($i, eq + 1) }
+      key = now "\t" dataset "\t" analysis "\t" method "\twriter\t" threads "\t" maxp
+    }
+    $1 ~ /^pass=/ {
+      run = f["pass"]
+      print now "\t" dataset "\t" analysis "\t" method "\twriter\t" threads "\t" workers "\t" heap "\t" maxp "\t" run \
+        "\tok\t" f["wall"] "\tNA\tNA\tNA\t" rss "\t" out_rows "\t" out_bytes "\t" taxa "\t" markers "\t" traits "\t" \
+        report >>results
+      print now "\t" dataset "\t" analysis "\t" method "\t" threads "\t" maxp "\t" run "\t" f["wall"] "\t" f["rows"] "\t" \
+        f["bytes"] "\t" f["rows_per_s"] "\t" f["mib_per_s"] "\t" f["alloc_mib"] "\t" f["gc_count"] "\t" f["gc_s"] "\t" \
+        f["heap_peak_mib"] "\t" f["spill_bytes"] "\t" rss >>writer
+      print key "\t" run "\ttotal\ttotal\t" f["wall"] "\t1\t" f["bytes"] "\t" f["rows"] >>stages
+      n = split(labels, stage, " ")
+      for (i = 1; i <= n; i++) print key "\t" run "\t" stage[i] "\tstage\t" f[stage[i]] "\tNA\t0\t0" >>stages
+      print key "\t" run "\treport_io\tnested\t" f["report_io"] "\tNA\t" f["bytes"] "\t0" >>stages
+      print key "\t" run "\tspill_io\tnested\t" f["spill_io"] "\tNA\t" f["spill_bytes"] "\t0" >>stages
+    }
+    $1 ~ /^file=/ {
+      print key "\trun\t" f["file"] "\t" f["bytes"] "\t" f["sha256"] >>checksums
+      print key "\treplay\t" f["file"] "\t" f["bytes"] "\t" f["replay_sha256"] >>checksums
+    }' "$OUT/stdout"
+}
+
+# The stages of tassel --stage-profile and of a writer replay, in AssociationStage order.
+STAGE_LABELS="other read align analysis collect adjust table format write spill replay close output"
 
 run_method() {
   method_command "$METHOD" "$MODE" "$THREADS" "$MAXP"
@@ -418,17 +595,32 @@ run_method() {
         done
       fi
       ;;
-    e2e)
-      local run
+    e2e | stages)
+      local run label
       for ((run = 1 - ASSOC_WARMUP; run <= RUNS; run++)); do
         local prefix
+        label=$( ((run == 0)) && echo warmup || echo "$run")
         for prefix in "${OUTPUTS[@]}"; do rm -f "$prefix"*; done
+        rm -f "$OUT/stages.tsv"
         timed_run "$THREADS" "${CMD[@]}"
         count_outputs
-        result_row "$( ((run == 0)) && echo warmup || echo "$run")" "$RUN_STATUS" "$RUN_WALL" NA NA NA "$RUN_RSS" \
-          "$OUT_ROWS" "$OUT_BYTES"
+        result_row "$label" "$RUN_STATUS" "$RUN_WALL" NA NA NA "$RUN_RSS" "$OUT_ROWS" "$OUT_BYTES"
         [[ "$RUN_STATUS" == ok ]] || break
+        # TASSEL 6's reports, for the stages mode's byte-for-byte comparison with e2e (tassel-6#276).
+        if [[ "$METHOD" == t6-* ]]; then record_checksums "$label"; fi
+        if [[ "$MODE" == stages ]]; then record_stages "$label" "$OUT/stages.tsv"; fi
       done
+      ;;
+    writer)
+      local prefix
+      for prefix in "${OUTPUTS[@]}"; do rm -f "$prefix"*; done
+      timed_run "$THREADS" "${CMD[@]}"
+      if [[ "$RUN_STATUS" != ok ]]; then
+        result_row all "$RUN_STATUS" "$RUN_WALL" NA NA NA "$RUN_RSS" NA NA
+        return
+      fi
+      count_outputs
+      record_writer
       ;;
   esac
   return 0
@@ -442,24 +634,34 @@ run_association() {
   echo "Log:     $ASSOC_LOG"
   for DATASET_NAME in ${datasets//,/ }; do
     prepare_dataset "$DATASET_NAME"
-    MAXP="${ASSOC_MAXP:-}"
-    [[ -n "$MAXP" ]] || { ((TRAITS >= 1000)) && MAXP=1e-5 || MAXP=1; }
-    for ANALYSIS in ${ASSOC_ANALYSES//,/ }; do
-      KINSHIP=""
-      [[ "$ANALYSIS" == mlm ]] && prepare_kinship
-      local methods
-      methods=$(association_methods "$ANALYSIS" "$DATASET_NAME")
-      if [[ -n "$ASSOC_METHODS" ]]; then
-        methods=$(for m in $methods; do [[ ",$ASSOC_METHODS," == *",$m,"* ]] && echo "$m"; done; true)
-      fi
-      [[ "$methods" == *plink2* || "$methods" == *gcta* || "$methods" == *gemma* ]] &&
-        [[ "$GENO" != "$ROOT/testdata/"* ]] && prepare_tool_inputs
-      for METHOD in $methods; do
-        for THREADS in ${ASSOC_THREADS//,/ }; do
-          for MODE in ${modes//,/ }; do
-            OUT="$ASSOC_SCRATCH/out/$DATASET_NAME/$ANALYSIS/$METHOD/$MODE-$THREADS"
-            mkdir -p "$OUT"
-            run_method
+    local thresholds="${ASSOC_MAXP:-}"
+    [[ -n "$thresholds" ]] || { ((TRAITS >= 1000)) && thresholds=1e-5 || thresholds=1; }
+    for MAXP in ${thresholds//,/ }; do
+      # Several thresholds keep their outputs apart; one keeps the paths association-agree.py reads.
+      local suffix=""
+      [[ "$thresholds" == *,* ]] && suffix="-p$MAXP"
+      for ANALYSIS in ${ASSOC_ANALYSES//,/ }; do
+        KINSHIP=""
+        [[ "$ANALYSIS" == mlm ]] && prepare_kinship
+        local methods
+        methods=$(association_methods "$ANALYSIS" "$DATASET_NAME")
+        if [[ -n "$ASSOC_METHODS" ]]; then
+          methods=$(for m in $methods $(association_optional_methods "$ANALYSIS"); do
+            [[ ",$ASSOC_METHODS," == *",$m,"* ]] && echo "$m"
+          done; true)
+        fi
+        if ((EXTERNAL_TOOLS)) && [[ "$methods" == *plink2* || "$methods" == *gcta* || "$methods" == *gemma* ]] &&
+          [[ "$GENO" != "$ROOT/testdata/"* ]]; then
+          prepare_tool_inputs
+        fi
+        for METHOD in $methods; do
+          for THREADS in ${ASSOC_THREADS//,/ }; do
+            for MODE in ${modes//,/ }; do
+              # stages writes where e2e does, so the two runs' reports can be compared byte for byte.
+              OUT="$ASSOC_SCRATCH/out/$DATASET_NAME/$ANALYSIS/$METHOD/${MODE/#stages/e2e}-$THREADS$suffix"
+              mkdir -p "$OUT"
+              run_method
+            done
           done
         done
       done
