@@ -1112,6 +1112,9 @@ private class TiledWorker(plan: FastPlan, clock: FastScanProfile.Worker?, tileMa
     /**
      * The tile's columns, coded, then rotated in place: the dosage of each marker, and under [FastPlan.dominance] then the
      * heterozygote indicator of each, so that marker `c` of `count` has columns `c` and `count + c`.
+     *
+     * It is made with the worker. Made for the worker's first tile instead, it saved 10 ms of a scan on 64 workers, but
+     * with 2,000 traits under [FastPlan.dominance] the scan took a fifth longer (`docs/poc/benchmarks.md`).
      */
     private val tile = DenseMatrix(plan.n, if (plan.dominance) 2 * tileMarkers else tileMarkers)
 
