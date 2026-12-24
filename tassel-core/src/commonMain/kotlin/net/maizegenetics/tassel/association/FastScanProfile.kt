@@ -19,20 +19,20 @@ enum class FastScanPhase(val label: String) {
     /** The inner product with every trait's residual, and the `r2` threshold check. */
     Test("test"),
 
-    /** The records of the pairs reported: `F`, `p`, and the record itself. */
+    /** The records of the pairs reported, once the run is tested: `F`, `p`, and the record itself. */
     Record("record"),
 }
 
 /** What the scan's own coroutine does (tassel-6#282). The sections add up to [FastScanProfile.wallSeconds]. */
 enum class FastScanSection(val label: String) {
-    /** Getting the next site block and cutting it into runs and bands. */
+    /** Getting the next site block and cutting it into runs. */
     Blocks("blocks"),
 
     /** A run of markers on the workers, from starting the first to the last one's end reaching the scan. */
     Parallel("parallel"),
 
-    /** Joining the workers' records in marker order. */
-    Merge("merge"),
+    /** Making the records of a chunk from the pairs the run found, on the workers when there are many (tassel-6#285). */
+    Records("records"),
 
     /** The sink taking the run's chunk. The scan's workers wait for it. */
     Sink("sink"),
@@ -48,19 +48,20 @@ enum class FastScanSection(val label: String) {
  *
  * Off unless a caller puts one in the coroutine context of the run, as `tassel dev association-bench --scan-profile` does:
  * `withContext(profile) { engine.run(request) }`. A run without one does the same work and gives the same records; it
- * pays a null check at each phase of a marker, at each record, and at each run. With one, each of those reads the clock,
- * so a scan of a few traits, or one that reports most pairs, is measurably slower; compare shares, not totals.
+ * pays a null check at each phase of a marker, at each turn, and at each run and chunk. With one, each of those reads the
+ * clock, so a scan of a few traits is measurably slower; compare shares, not totals.
  *
- * The scan cuts each site block into runs of markers and each run into one band per worker, and starts the next run only
- * once every band has ended and the sink has taken the records. For a run, a worker with a band is busy from the band's
- * start to its end, and otherwise waits:
+ * The scan cuts each site block into runs of markers, which the workers share, and then makes the run's records chunk by
+ * chunk, which they share too when there are enough (tassel-6#285). What one worker does of a run or of a chunk is its band
+ * here. The scan goes on only once every band has ended. A worker is busy from its band's start to its end, and otherwise
+ * waits:
  *
- * - [Worker.startSeconds]: from the start of the run to the start of its band, the cost of handing work out;
- * - [Worker.tailSeconds]: from the end of its band to the end of the run's last band, which is load imbalance.
+ * - [Worker.startSeconds]: from the start of the run or chunk to the start of its band, the cost of handing work out;
+ * - [Worker.tailSeconds]: from the end of its band to the end of the last band, which is load imbalance.
  *
- * What is left of [FastScanSection.Parallel] is the time from the last band's end to the scan going on. A worker without a
- * band, when a run has fewer markers than workers, counts neither. [longestBandSeconds] sums each run's longest band: the
- * parallel time a scan with these bands could not go below if starting and joining them were free.
+ * What is left of [FastScanSection.Parallel] and [FastScanSection.Records] is the time from the last band's end to the
+ * scan going on. A worker without a band, when there is too little to share, counts neither. [longestBandSeconds] sums
+ * the longest band of each run and chunk: what those sections could not go below if starting and joining bands were free.
  *
  * One profile holds one scan; a second scan starts it over. Counts are 64-bit. Read it only after the scan has ended.
  */
@@ -81,7 +82,7 @@ class FastScanProfile : AbstractCoroutineContextElement(FastScanProfile) {
     var traits = 0
         private set
 
-    /** The markers a run holds at most: `max(chunkRecords / traits, workers)`, capped at the block size. */
+    /** The markers a run holds at most ([fastRunLength]). */
     var runLength = 0
         private set
 
@@ -89,7 +90,15 @@ class FastScanProfile : AbstractCoroutineContextElement(FastScanProfile) {
     var runs = 0L
         private set
 
-    /** The markers of the shortest and the longest run, the last run of a block being the shortest. */
+    /** The chunks of records sent to the sink. */
+    var chunks = 0L
+        private set
+
+    /** The times the scan gave work to more than one worker and waited for them all: for a run, or for a chunk's records. */
+    var handOffs = 0L
+        private set
+
+    /** The markers of the shortest and the longest run. */
     var minRunMarkers = 0
         private set
     var maxRunMarkers = 0
@@ -108,13 +117,15 @@ class FastScanProfile : AbstractCoroutineContextElement(FastScanProfile) {
     /** Seconds the workers spent in [phase], summed over them. */
     fun seconds(phase: FastScanPhase): Double = workers.sumOf { it.seconds(phase) }
 
-    /** The longest band of each run, summed over the runs. */
+    /** The longest band of each run and chunk, summed. */
     val longestBandSeconds: Double get() = longest / NANOS
 
     internal fun begin(workers: Int, traits: Int, runLength: Int): List<Worker> {
         sections.fill(0L)
         longest = 0L
         runs = 0L
+        chunks = 0L
+        handOffs = 0L
         minRunMarkers = 0
         maxRunMarkers = 0
         maxBands = 0
@@ -133,8 +144,22 @@ class FastScanProfile : AbstractCoroutineContextElement(FastScanProfile) {
 
     /** Ends a run of [markers] markers on the first [bands] workers, begun at the last [lap]. */
     internal fun endRun(bands: Int, markers: Int) {
+        endBands(FastScanSection.Parallel, bands)
+        minRunMarkers = if (runs == 0L) markers else minOf(minRunMarkers, markers)
+        maxRunMarkers = maxOf(maxRunMarkers, markers)
+        maxBands = maxOf(maxBands, bands)
+        runs++
+    }
+
+    /** Ends the making of a chunk's records on the first [bands] workers, begun at the last [lap]. */
+    internal fun endChunk(bands: Int) {
+        endBands(FastScanSection.Records, bands)
+        chunks++
+    }
+
+    private fun endBands(section: FastScanSection, bands: Int) {
         val started = since
-        lap(FastScanSection.Parallel)
+        lap(section)
         var lastEnd = started
         var longestBand = 0L
         for (w in 0 until bands) {
@@ -143,10 +168,7 @@ class FastScanProfile : AbstractCoroutineContextElement(FastScanProfile) {
         }
         for (w in 0 until bands) workers[w].waited(started, lastEnd)
         longest += longestBand
-        minRunMarkers = if (runs == 0L) markers else minOf(minRunMarkers, markers)
-        maxRunMarkers = maxOf(maxRunMarkers, markers)
-        maxBands = maxOf(maxBands, bands)
-        runs++
+        if (bands > 1) handOffs++
     }
 
     private fun now(): Long = origin.elapsedNow().inWholeNanoseconds
@@ -161,6 +183,8 @@ class FastScanProfile : AbstractCoroutineContextElement(FastScanProfile) {
         scan("traits", traits)
         scan("run_length", runLength)
         scan("runs", runs)
+        scan("chunks", chunks)
+        scan("hand_offs", handOffs)
         scan("min_run_markers", minRunMarkers)
         scan("max_run_markers", maxRunMarkers)
         scan("max_bands", maxBands)
@@ -193,7 +217,7 @@ class FastScanProfile : AbstractCoroutineContextElement(FastScanProfile) {
     inner class Worker internal constructor() {
         private val cells = LongArray(PADDING + CELLS + PADDING)
 
-        /** Runs this worker had a band in. */
+        /** Runs and chunks this worker had a band in. */
         val bands: Long get() = cells[BANDS]
 
         /** Markers this worker scanned, those with nothing left to test included. */
@@ -211,10 +235,10 @@ class FastScanProfile : AbstractCoroutineContextElement(FastScanProfile) {
         /** Seconds in bands. */
         val busySeconds: Double get() = FastScanPhase.entries.sumOf { cells[PHASES + it.ordinal] } / NANOS
 
-        /** Seconds from the start of a run to the start of this worker's band. */
+        /** Seconds from the start of a run or chunk to the start of this worker's band. */
         val startSeconds: Double get() = cells[START_WAIT] / NANOS
 
-        /** Seconds from the end of this worker's band to the end of the run's last band. */
+        /** Seconds from the end of this worker's band to the end of the run's or chunk's last band. */
         val tailSeconds: Double get() = cells[TAIL_WAIT] / NANOS
 
         internal val started: Long get() = cells[STARTED]
@@ -237,13 +261,16 @@ class FastScanProfile : AbstractCoroutineContextElement(FastScanProfile) {
             cells[TESTS] += tests.toLong()
         }
 
-        internal fun countRecord() {
-            cells[RECORDS]++
+        internal fun countRecords(records: Int) {
+            cells[RECORDS] += records.toLong()
         }
 
-        internal fun endBand(markers: Int) {
-            cells[BANDS]++
+        internal fun countMarkers(markers: Int) {
             cells[MARKERS] += markers.toLong()
+        }
+
+        internal fun endBand() {
+            cells[BANDS]++
         }
 
         internal fun waited(runStarted: Long, lastEnd: Long) {

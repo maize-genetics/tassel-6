@@ -42,9 +42,9 @@ class FastTiledKernelTest {
         }
         val input = FastDesign(seed = 300, traits = 6).input(JoinType.intersect)
         for (tile in 1..9) {
-            // A run, and so a tile, of this many markers. FastDesign has five untestable markers in a row, so some of the
-            // smaller tiles have none left to test.
-            val options = FastAssociationOptions(1.0, chunkRecords = tile * input.traits.size)
+            // A block, and so a tile, of this many markers. FastDesign has five untestable markers in a row, so some of
+            // the smaller tiles have none left to test.
+            val options = FastAssociationOptions(1.0, blockSize = tile)
             assertSameBits(input, options, workers = 1)
         }
     }

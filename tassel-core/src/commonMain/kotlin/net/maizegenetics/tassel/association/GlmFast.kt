@@ -255,7 +255,7 @@ internal suspend fun <S> runBands(
 
 /**
  * Runs [work] on each of [bands], passing its index, one coroutine per band on the caller's dispatcher; a single band
- * runs inline. Used by [runBands] above and by FastAssociation, whose workers share a read-only site block.
+ * runs inline. FastAssociation's workers take turns instead ([shareWork]).
  */
 internal suspend fun runBands(bands: List<IntRange>, work: suspend (Int, IntRange) -> Unit) {
     if (bands.size == 1) {

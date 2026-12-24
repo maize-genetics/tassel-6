@@ -21,9 +21,8 @@ import kotlin.time.measureTime
 /**
  * Microbenchmarks of the FastAssociation kernels (tassel-6#284): each [FastKernel] on 1,000 taxa and 3, 200, and 2,000
  * traits, with one worker and with every core, reporting pairs with `p <= 1e-5`. Genotypes are in memory and records are
- * dropped, so the time is the base model, the adjusted traits, and the scan. Every kernel runs with two schedules: the
- * shipped one, whose runs give a worker one marker once there are many traits, and one whose runs hold a full tile
- * ([TILE_MARKERS]) for every worker. Fails if any kernel's records differ from the reference's in any bit.
+ * dropped, so the time is the base model, the adjusted traits, and the scan. Fails if any kernel's records differ from the
+ * reference's in any bit.
  *
  * Stays out of CI. Run with
  * `TASSEL_BENCHMARK=1 ./gradlew :tassel-core:jvmTest --tests '*FastAssociationBenchmarkTest*' --rerun -i`;
@@ -41,10 +40,7 @@ class FastAssociationBenchmarkTest {
             for ((traits, markers) in listOf(3 to 10_000, 200 to 4_096, 2_000 to 2_048)) {
                 val input = panel(taxa = 1_000, markers = markers, traits = traits)
                 for (workers in listOf(1, associationWorkerCount()).distinct()) {
-                    val shipped = FastAssociationOptions.DEFAULT_CHUNK_RECORDS
-                    for (chunk in listOf(shipped, maxOf(shipped, TILE_MARKERS * workers * traits)).distinct()) {
-                        bench(input, FastAssociationOptions(1e-5, chunkRecords = chunk), workers, runs)
-                    }
+                    bench(input, FastAssociationOptions(1e-5), workers, runs)
                 }
             }
         }
@@ -53,7 +49,7 @@ class FastAssociationBenchmarkTest {
     private suspend fun bench(input: FastAssociationData, options: FastAssociationOptions, workers: Int, runs: Int) {
         val traits = input.traits.size
         val markers = input.data.genotypes.numberOfSites
-        val runLength = maxOf(options.chunkRecords / traits, workers).coerceAtMost(minOf(options.blockSize, markers))
+        val runLength = minOf(fastRunLength(options, traits, workers), markers)
         var reference: Kept? = null
         for (kernel in FastKernel.entries) {
             val kept = Kept()

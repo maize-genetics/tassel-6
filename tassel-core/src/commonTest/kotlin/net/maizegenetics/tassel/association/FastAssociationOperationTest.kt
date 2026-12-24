@@ -188,7 +188,7 @@ class FastAssociationOperationTest {
         val unfiltered = FastAssociationOptions(maxP = 1.0)
         val table = fastAssociationTable(input, unfiltered)
         val expected = buildString { table.writeFastAssociation(this, NumberForm.Full) }
-        // 3 traits: runs of max(chunkRecords / 3, workers) markers.
+        // 3 traits: chunks of max(chunkRecords / 3, workers) markers.
         for ((chunkRecords, workers, bound) in listOf(Triple(4, 1, 3), Triple(4, 2, 6), Triple(9, 2, 9))) {
             val name = path("chunks-$chunkRecords-$workers")
             val temporary = path(".chunks-$chunkRecords-$workers.txt.part")

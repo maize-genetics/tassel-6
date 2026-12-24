@@ -80,48 +80,55 @@ class FastScanProfileTest {
         assertEquals(sites.toLong(), profile.workers.sumOf { it.markers }, case)
         assertEquals((sites - invariant).toLong() * profile.traits, profile.workers.sumOf { it.tests }, case)
         assertEquals(table.records.count().toLong(), profile.workers.sumOf { it.records }, case)
-        assertEquals(minOf(workers, 7), profile.runLength, case)
+        assertEquals(7, profile.runLength, case)
         assertEquals(minOf(workers, 7), profile.maxBands, case)
 
         val sections = FastScanSection.entries.sumOf { profile.seconds(it) }
         assertEquals(profile.wallSeconds, sections, 1e-9, case)
         assertTrue(profile.seconds(FastScanPhase.Rotate) > 0.0 && profile.seconds(FastScanPhase.Test) >= 0.0, case)
-        val parallel = profile.seconds(FastScanSection.Parallel)
+        val parallel = profile.seconds(FastScanSection.Parallel) + profile.seconds(FastScanSection.Records)
         assertTrue(profile.longestBandSeconds <= parallel + 1e-9, case)
         for (worker in profile.workers) {
             assertEquals(FastScanPhase.entries.sumOf { worker.seconds(it) }, worker.busySeconds, 1e-9, case)
             assertTrue(worker.startSeconds >= 0.0 && worker.tailSeconds >= 0.0, case)
-            // A band starts, runs, and waits within its run.
+            // A band starts, runs, and waits within its run or chunk.
             val accounted = worker.startSeconds + worker.busySeconds + worker.tailSeconds
             assertTrue(accounted <= parallel + 1e-9, "$case: $accounted of $parallel")
             if (worker.bands == 0L) assertEquals(0.0, accounted, case)
         }
     }
 
-    /** At many traits a run is one marker per worker, whatever the block size: the case tassel-6#282 set out to show. */
+    /** A run is tiles for every worker, whatever a chunk holds; only a chunk with enough records is shared out. */
     @Test
-    fun countsRunsBandsAndMarkersPerRun() = runTest {
-        val input = synthetic(JoinType.intersect)
-        val sites = input.data.genotypes.numberOfSites
+    fun countsRunsChunksAndHandOffs() = runTest {
+        val sites = 300
+        val input = FastDesign(seed = 6, markers = sites, traits = 4).input(JoinType.intersect)
+        val testable =
+            sites - fastScan(input, options(MarkerEncoding.additive, blockSize = sites)).summary.invariantMarkers
         val profile = FastScanProfile()
         suspend fun scan(workers: Int, options: FastAssociationOptions) =
             withContext(profile) { fastAssociationTable(input, options, workers = workers) }
 
-        scan(4, options(MarkerEncoding.additive, blockSize = sites, chunkRecords = 1))
-        assertEquals(4, profile.runLength)
-        assertEquals(((sites + 3) / 4).toLong(), profile.runs)
-        assertEquals(4, profile.maxRunMarkers)
-        assertEquals(if (sites % 4 == 0) 4 else sites % 4, profile.minRunMarkers)
-        assertEquals(profile.runs, profile.workers[0].bands)
-        assertTrue(profile.workers.all { it.markers == it.bands })
+        // Chunks of two markers at most: runs of 128, 128, and 44 markers are shared, and no chunk is.
+        scan(2, options(MarkerEncoding.additive, blockSize = sites, chunkRecords = 1))
+        assertEquals(128, profile.runLength)
+        assertEquals(3L, profile.runs)
+        assertEquals(128, profile.maxRunMarkers)
+        assertEquals(44, profile.minRunMarkers)
+        assertEquals(2, profile.maxBands)
+        assertEquals(3L, profile.handOffs)
+        assertTrue(profile.chunks in testable / 2L..testable / 2L + 3, "${profile.chunks} chunks of $testable markers")
 
-        // A second scan starts the profile over: one run holds the whole block.
+        // A second scan starts the profile over: one run holds the whole block, and its one chunk is shared.
         scan(2, options(MarkerEncoding.additive, blockSize = sites, chunkRecords = Int.MAX_VALUE))
         assertEquals(1L, profile.runs)
+        assertEquals(1L, profile.chunks)
+        assertEquals(2L, profile.handOffs)
         assertEquals(sites, profile.maxRunMarkers)
         assertEquals(sites, profile.minRunMarkers)
-        assertEquals(listOf(1L, 1L), profile.workers.map { it.bands })
+        assertEquals(listOf(2L, 2L), profile.workers.map { it.bands })
         assertEquals(sites.toLong(), profile.workers.sumOf { it.markers })
+        assertEquals(testable * 4L, profile.workers.sumOf { it.records })
 
         val measures = LinkedHashMap<Pair<String, String>, String>()
         profile.forEachMeasure { scope, measure, value -> measures[scope to measure] = value }

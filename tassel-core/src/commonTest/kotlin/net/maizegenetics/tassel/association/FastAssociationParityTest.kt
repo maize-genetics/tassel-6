@@ -51,7 +51,7 @@ class FastAssociationParityTest {
             Triple(2, 10_000, WHOLE),
             Triple(16, 5, WHOLE),
             Triple(64, 10_000, WHOLE),
-            // Runs shorter than a block: one marker per worker, and a few markers for an uneven share of the workers.
+            // Chunks of less than a run: one marker per worker, or a few.
             Triple(1, 10_000, 1),
             Triple(5, 17, 1),
             Triple(4, 17, 70),
@@ -187,7 +187,7 @@ class FastAssociationParityTest {
         assertEquals(df, tested)
     }
 
-    /** More traits than markers and an error df of its own, unfiltered: a run is one marker per worker. */
+    /** More traits than markers and an error df of its own, unfiltered. */
     @Test
     fun everyKernelMatchesOnManyTraits() = runTest(timeout = HEAVY) {
         val design = FastDesign(seed = 4, traits = 131)
