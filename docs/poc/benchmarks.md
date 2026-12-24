@@ -2817,6 +2817,17 @@ switched, a build that exists only for this table.
 What a user gets is unchanged within noise. The tiled build is 1.2x to 1.3x as fast under this model: most of such a command
 is reading, making records, and writing.
 
+Peak RSS of the same runs in MiB, median (range), with a fixed 16 GB heap:
+
+| Input and model | base | branch | tiled |
+|---|---:|---:|---:|
+| `traits-check`, additive plus dominance | 940 (938 to 961) | 944 (937 to 954) | 992 (986 to 1,000) |
+| `traits-check`, additive | 944 (938 to 948) | 940 (935 to 945) | 965 (954 to 968) |
+| 2,000 x 4,096, additive plus dominance | 3,283 (2,906 to 3,304) | 2,113 (2,012 to 2,286) | 2,729 (2,149 to 3,113) |
+
+With so large a heap this shows how much of it was touched between collections, not what a scan needs. `base` and `branch` run
+the same scalar loop, so the gap between them on the last row is probably the collector's timing; that was not checked.
+
 ### Microbenchmark, and 1-df markers
 
 `FastAssociationBenchmarkTest`, in-memory synthetic panels of 1,000 taxa, 3 runs after a warm-up. Under the dominance model it
