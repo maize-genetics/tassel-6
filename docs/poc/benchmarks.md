@@ -2579,6 +2579,174 @@ benchmarks may include it.
 In [`bench-284/`](bench-284/): `runs.tsv` (every timed scan), `ab.tsv` (the three builds), `layouts.tsv`, and
 `environment.tsv` with the commits and input hashes.
 
+## FastAssociation scheduling (#285)
+
+A run is the markers the workers share before they wait for each other. It used to be one chunk of results: with 2,000
+traits and 64 workers, one marker a worker. Now a run holds two tiles of 32 markers for every worker, and results still go
+to the sink in chunks of at most `max(chunkRecords, workers x traits)` records, in the same order. The kernel is unchanged,
+so the default is still `FastKernel.Reference`; #287 chooses.
+
+### Result
+
+`base` is `05284e8`, before this change, and `branch` is `af0727e`. "Reference" is the change of schedule alone, and "Tiled"
+the kernel of #284 under each schedule. About 1,000 taxa, compute only, median wall time (range).
+
+| Traits x markers | `maxP` | Workers | Reference, base | Reference, branch | Tiled, base | Tiled, branch |
+|---|---:|---:|---:|---:|---:|---:|
+| 2,000 x 4,096 | 1e-5 | 64 | 4.01 s (2.69 to 4.64) | 2.84 s (1.86 to 3.27) | 4.02 s (2.57 to 4.90) | **0.33 s** (0.28 to 0.38) |
+| | 1 | 64 | 3.42 s (2.87 to 4.30) | 2.61 s (1.90 to 3.70) | 3.71 s (3.25 to 4.33) | **0.89 s** (0.79 to 1.35) |
+| | 1e-5 | 4 | 5.10 s (5.04 to 5.27) | 4.99 s (4.99 to 5.22) | 1.48 s (1.46 to 1.67) | 1.52 s (1.48 to 1.78) |
+| | 1e-5 | 1 | 19.96 s (19.61 to 20.49) | 16.40 s (16.36 to 17.66) | 4.58 s (4.51 to 5.03) | 4.68 s (4.43 to 5.08) |
+| 200 x 10,000 (`traits-check`) | 1e-5 | 64 | 0.195 s (0.164 to 0.207) | 0.167 s (0.154 to 0.184) | 0.126 s (0.117 to 0.137) | 0.125 s (0.108 to 0.134) |
+| | 1 | 64 | 0.353 s (0.316 to 0.376) | 0.287 s (0.273 to 0.325) | 0.272 s (0.236 to 0.293) | 0.239 s (0.230 to 0.272) |
+| | 1e-5 | 4 | 1.47 s (1.25 to 1.52) | 1.31 s (1.29 to 1.40) | 0.73 s (0.45 to 0.76) | 0.45 s (0.43 to 0.65) |
+| | 1 | 4 | 2.50 s (2.46 to 2.57) | 2.50 s (2.42 to 2.56) | 1.61 s (1.57 to 1.65) | 1.57 s (1.56 to 1.72) |
+| | 1e-5 | 1 | 4.87 s (4.77 to 5.02) | 4.14 s (3.77 to 4.16) | 1.39 s (1.29 to 1.64) | 1.45 s (1.28 to 1.77) |
+| | 1 | 1 | 9.37 s (9.22 to 9.67) | 7.53 s (7.36 to 7.72) | 4.89 s (4.70 to 5.04) | 4.87 s (4.70 to 5.19) |
+| 3 x 100,000 (control) | 1e-5 | 64 | 0.411 s (0.354 to 0.459) | 0.393 s (0.367 to 0.501) | 0.421 s (0.395 to 0.500) | 0.404 s (0.382 to 0.488) |
+| | 1e-5 | 4 | 1.28 s (1.27 to 1.29) | 1.27 s (1.26 to 1.28) | 1.02 s (1.02 to 1.05) | 1.02 s (1.02 to 1.02) |
+| | 1e-5 | 1 | 4.84 s (4.78 to 5.18) | 4.25 s (4.24 to 4.26) | 3.34 s (3.34 to 3.36) | 3.45 s (3.45 to 3.46) |
+
+Every arm of a cell reports the same number of pairs. With 64 workers: 3 processes of 3 runs an arm at 2,000 traits and 4
+of 9 at the others, in rounds. With 1 and 4 workers: one process of 3 runs.
+
+- **The tiled kernel needed this.** With 2,000 traits and 64 workers it is 12x as fast as before on sparse output and 4x
+  with every pair reported. Under the old schedule it was no faster than the reference.
+- **The schedule alone helps the shipped kernel less**: 1.2x to 1.4x at 64 workers and 200 traits or more, with ranges
+  that overlap at 2,000. #282 predicted little.
+- **Few workers and few traits are unchanged**, as intended. The largest slowdowns are 5% for Tiled with 200 traits and one
+  worker, inside its range, and 3% for Tiled with 3 traits and one worker, which repeats. The reference is 1.1x to 1.2x
+  faster on one worker, where there is nothing to schedule. Its loop no longer builds records, so it may compile better;
+  that was not looked into.
+
+### Full size
+
+`traits100k` (1,000 taxa x 100,000 markers x 2,000 traits), 64 workers, `maxP` 1e-5, 18,133 pairs from each. One process of
+three runs an arm without a warm-up, so the range includes a first scan.
+
+| Scan | Wall |
+|---|---:|
+| Reference, base | 73.2 s (66.4 to 77.8) |
+| Reference, branch | 44.1 s (34.4 to 61.8) |
+| Tiled, branch | 5.21 s (5.06 to 8.12) |
+| TASSEL 5, 64 testers, from #282 | 29.4 s (28.4 to 31.6) |
+
+So the kernel a user gets is still slower than TASSEL 5 on this panel, and the tiled one is 5.6x as fast. Tiled on the base
+was not run at this size.
+
+### Hand-offs and idle workers
+
+64 workers, with the scan profile on (3 runs, one process an arm). A hand-off gives work to more than one worker and waits
+for all of them. Percentages are of 64 workers times the wall time.
+
+| Traits x markers, `maxP` | Arm | Hand-offs | Idle | of it, waiting for the last worker |
+|---|---|---:|---:|---:|
+| 2,000 x 4,096, 1e-5 | Reference, base | 64 | 36% | 31% |
+| | Reference, branch | 2 | 25% | 23% |
+| | Tiled, base | 64 | 45% | 38% |
+| | Tiled, branch | 2 | 30% | 13% |
+| 2,000 x 4,096, 1 | Reference, base | 64 | 44% | 39% |
+| | Reference, branch | 65 | 18% | 13% |
+| | Tiled, base | 64 | 33% | 26% |
+| | Tiled, branch | 65 | 25% | 10% |
+| 200 x 10,000, 1 | Reference, base | 32 | 51% | 31% |
+| | Reference, branch | 34 | 33% | 10% |
+| | Tiled, base | 32 | 51% | 27% |
+| | Tiled, branch | 34 | 42% | 9% |
+| 3 x 100,000, 1e-5 | Reference, base | 25 | 82% | 10% |
+| | Reference, branch | 25 | 83% | 5% |
+
+With every pair reported there are as many hand-offs as before, one for each chunk of records, but each is short. With 3
+traits the workers mostly wait for one coroutine to copy the genotype blocks (cause 5 of #282), which this does not change.
+
+### Whole command, and the first scan of a process
+
+`fast-association --write-to-file --max-p 1`, 64 threads, default kernel, 5 runs an arm in alternating order after one
+discarded:
+
+| Input | base | branch | Peak RSS, base | Peak RSS, branch | Report |
+|---|---:|---:|---:|---:|---|
+| `traits-check` | 5.97 s (5.89 to 6.05) | 5.48 s (5.46 to 5.68) | 0.96 GiB | 0.92 GiB | 121,950,224 bytes, identical |
+| 2,000 x 4,096 | 16.03 s (14.95 to 16.16) | 15.88 s (15.01 to 16.22) | 3.00 GiB | 2.79 GiB | 512,385,393 bytes, identical |
+
+A command is one cold scan, and warm timings hid a problem there. With long runs from the start, a trial build scanned
+`traits-check` 1.3x as fast in a warm process, and its complete command was 16% **slower** (6.51 s against 5.59 s, 5 runs):
+records were made only after a run of 4,096 markers was tested, so the code for them was compiled after the code for the
+tests instead of along with it. Hence two rules: a run that is sure to fit one chunk makes each marker's records right after its tests, and the runs of the first
+site block are that short where that still gives each worker a full pass. First scans of `traits-check`, `maxP` 1, 64
+workers, reference kernel:
+
+| Schedule | First scan |
+|---|---:|
+| base | 2.26 s (2.02 to 3.75), 27 processes |
+| Long runs from the start | 3.68 s (3.17 to 3.90), 3 |
+| One short run, then long ones | 3.03 s (2.74 to 4.09), 21 |
+| A first block of short runs, records made with the tests | 2.54 s (2.48 to 2.62), 6 |
+| The same, one record loop for both kinds of run (**shipped**) | 2.14 s (2.05 to 2.36), 6 |
+
+### Memory
+
+A run's hits wait as 12 bytes a pair, so the scan holds at most `12 x run x traits` bytes of them and one chunk of records
+(two with the overlapped writer of #280). For 2,000 traits and 64 workers that is 98 MB when every pair is reported, and
+nearly nothing at a usual `maxP`. Smallest `-Xmx` of 128, 192, 256, 320, 384, and 1,024 MB that finished 2,000 x 4,096 at
+`maxP` 1 with a sink that drops its records:
+
+| | base | branch |
+|---|---:|---:|
+| Reference | 128 MB | 256 MB |
+| Tiled | 128 MB | 320 MB |
+
+**So complete output of many traits on many workers needs up to about 200 MB more heap.** Peak RSS of the whole command at
+16 GB of heap does not show it.
+
+### Tiles per worker
+
+Tiled, `maxP` 1e-5, 2,000 traits, from trial builds before the schedule was settled:
+
+| Schedule | 64 workers, 100,000 markers | Waiting for the last | 16 workers, 4,096 markers |
+|---|---:|---:|---:|
+| 1 tile a worker, fixed shares | 5.60 s (5.55 to 5.64) | 17% to 18% | |
+| 1 tile a worker, taken in turn | 5.39 s (5.38 to 5.41) | 17% | 0.58 s (0.56 to 0.66) |
+| **2 tiles** | 5.04 s (5.01 to 5.06) | 12% | 0.54 s (0.48 to 0.61) |
+| 4 tiles | | | 0.52 s (0.44 to 0.56) |
+| 8 tiles | | | 0.55 s (0.50 to 0.58) |
+
+Two timed runs at full size and five at 16 workers. Two to eight tiles are within noise of each other, and the hits a run
+may hold grow with it, so it is two.
+
+### Uncertainty
+
+- **64-worker cells are noisy**, above all the reference at 2,000 traits, as in #282: its ranges span up to 2x. Use its
+  ratios as rough.
+- **1- and 4-worker cells are one process each.** Tiled on `traits-check` with 4 workers is bimodal (0.45 or 0.75 s) in
+  both builds, so its 1.6x is not a gain.
+- **The first-scan table is from trial builds**, a few processes each. The commands above are the shipped build.
+- **One machine**, the Opteron of #282. Wasm and Native are tested, not timed.
+
+### Protocol and data
+
+Same node, inputs, JDK, and pinning as #282, heap 16 GB (32 GB at full size), and the JVM's default collector; the first-scan
+and memory tables are from single processes with the parallel one. Each campaign process discards 1 to 5 warm-up scans, except at full size. Cells of 1 and 4 workers ran at
+the same time on NUMA nodes of their own; 64-worker cells ran alone. `BASE` is a checkout of `05284e8`.
+
+```bash
+./gradlew -Ptassel.spikes=true :tassel-cli:installDist :spikes:glm-bench:writeClasspath   # in both checkouts
+CP=BASE/spikes/glm-bench/build/glm-bench/classpath.txt; DATA=build/bench/association/data
+SPECS="2000:4096:1e-5 2000:4096:1" scripts/bench/fast-scaling.sh --data $DATA --base $CP --out OUT-MANY \
+  --workers 64 --runs 3 --warmup 1 --rounds 3 schedule
+SPECS="3:100000:1e-5 200:check:1e-5 200:check:1" scripts/bench/fast-scaling.sh --data $DATA --base $CP --out OUT-FEW \
+  --workers 64 --runs 9 --warmup 5 --rounds 4 schedule
+PROFILE=1 scripts/bench/fast-scaling.sh --data $DATA --base $CP --out OUT-PROFILE --workers 64 --runs 3 --warmup 1 schedule
+python3 -I scripts/bench/fast-scaling-report.py OUT-MANY
+scripts/bench/association-ab.sh --base BASE/tassel-cli/build/install/tassel \
+  --candidate tassel-cli/build/install/tassel --data $DATA/traits-check --out OUT-E2E --mode e2e --rounds 5 \
+  --methods fast --max-p 1 --threads 64 --heap 16g --pin
+```
+
+In [`bench-285/`](bench-285/): `runs.tsv` (every scan of the campaign, warm-ups included), `profile.tsv` (one row per profiled
+scan), `e2e.tsv`, `memory.tsv`, `first-scans.tsv` and `tiles-per-worker*.tsv` (trial builds), and `environment.tsv` with the
+commits and input hashes.
+
 ## What is not here
 
 - **1,000 x 1,000,000 sites.** Behind `--million`. TASSEL 5's PCA will not fit in a reasonable heap

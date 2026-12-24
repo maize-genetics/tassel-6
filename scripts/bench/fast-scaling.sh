@@ -3,7 +3,7 @@
 # controlled variants of it that change one thing at a time (spikes/glm-bench, FastScaling.kt).
 #
 # Usage: scripts/bench/fast-scaling.sh --data DIR --out DIR [--workers 1,4,64] [--runs 3] [--heap 16g]
-#          [--first-cpu 0] SUITE...
+#          [--first-cpu 0] [--warmup 1] [--base CLASSPATH.txt] [--rounds 1] SUITE...
 #
 #   sweep     3, 30, 200, 1,000, and 2,000 traits, sparse (maxP 1e-5) and complete (maxP 1), profiled
 #   variants  2,000 traits, sparse: the variants and longer runs of markers, at each worker count
@@ -12,9 +12,14 @@
 #             in each of three rounds that start one cell later, because one process's runs say little about the next's
 #   overhead  the shipped scan with and without the profile
 #   extra     missing calls and the dominance model, profiled
-#   kernels   FastKernel.Reference against FastKernel.Tiled (tassel-6#284): 3, 200 (traits-check), and 2,000 traits, with
-#             the shipped runs and, where those hold less than a full tile of 32 markers per worker, with runs that do.
-#             SPECS="TRAITS:MARKERS:MAXP ..." picks others
+#   kernels   FastKernel.Reference against FastKernel.Tiled (tassel-6#284): 3, 200 (traits-check), and 2,000 traits.
+#             SPECS="TRAITS:MARKERS:MAXP ..." picks others; MARKERS is a number, check (traits-check), or all (traits100k)
+#   schedule  both kernels in this build and in another one, --base, the classpath.txt of its spikes:glm-bench:writeClasspath
+#             (tassel-6#285): KERNELS="ARM:KERNEL ..." and SPECS as above. Each of ROUNDS rounds runs every cell in a process
+#             of its own and starts one arm later than the last. PROFILE=1 adds the scan profile, which slows the runs
+#
+# Until tassel-6#285 --chunk-records also set the markers per run, which variants, placement, and rounds rely on to make
+# the shipped kernel's runs longer. To repeat #282's figures, run them at that commit.
 #
 # DIR holds the traits100k and medium-missing directories scripts/bench/association.sh generates. The panels here are
 # their first markers, so a run takes seconds: sums over markers grow with the panel, shares and rates do not. Each cell is
@@ -26,7 +31,7 @@ set -euo pipefail
 trap 'echo "fast-scaling.sh: failed at line $LINENO" >&2' ERR
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-DATA="" OUT="" WORKERS=1,4,64 RUNS=3 HEAP=16g FIRST=0 SUITES=()
+DATA="" OUT="" WORKERS=1,4,64 RUNS=3 HEAP=16g FIRST=0 WARMUP=1 BASE="" ROUNDS=1 SUITES=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --data) DATA="$2"; shift 2 ;;
@@ -35,6 +40,9 @@ while [[ $# -gt 0 ]]; do
     --runs) RUNS="$2"; shift 2 ;;
     --heap) HEAP="$2"; shift 2 ;;
     --first-cpu) FIRST="$2"; shift 2 ;;
+    --warmup) WARMUP="$2"; shift 2 ;;
+    --base) BASE="$2"; shift 2 ;;
+    --rounds) ROUNDS="$2"; shift 2 ;;
     -*) echo "fast-scaling.sh: unknown option $1" >&2; exit 1 ;;
     *) SUITES+=("$1"); shift ;;
   esac
@@ -82,7 +90,16 @@ cell() {
     taskset -c "$cpus" ${prefix[@]+"${prefix[@]}"} "$JAVA_HOME/bin/java" "-Xms$HEAP" "-Xmx$HEAP" \
     "-XX:ActiveProcessorCount=$workers" -cp "$CP" net.maizegenetics.tassel.association.bench.MainKt fast-scaling \
     --data "$data" --out "$OUT/runs.tsv" --suite "$suite" --workers "$workers" --placement "$placement" \
-    --iterations "$RUNS" "$@"
+    --warmup "$WARMUP" --iterations "$RUNS" "$@"
+}
+
+# The directory of a SPECS entry's markers.
+spec_data() {
+  case "$1" in
+    check) echo "$DATA/traits-check" ;;
+    all) echo "$DATA/traits100k" ;;
+    *) panel traits100k "$1" ;;
+  esac
 }
 
 profiled=(--scan-profile "$OUT/profile.tsv")
@@ -148,18 +165,33 @@ for suite in "${SUITES[@]}"; do
     kernels)
       for spec in ${SPECS:-3:100000:1e-5 200:check:1e-5 200:check:1 2000:4096:1e-5}; do
         IFS=: read -r traits markers maxp <<<"$spec"
-        if [[ "$markers" == check ]]; then data="$DATA/traits-check"; else data=$(panel traits100k "$markers"); fi
+        data=$(spec_data "$markers")
         for w in $LIST; do
-          chunks=(65536)
-          if ((32 * w * traits > 65536)); then chunks+=($((32 * w * traits))); fi
-          for chunk in "${chunks[@]}"; do
-            for kernel in reference tiled; do
-              cell kernels "$data" "$w" default --traits "$traits" --max-p "$maxp" --kernel $kernel \
-                --chunk-records "$chunk"
-            done
+          for kernel in reference tiled; do
+            cell kernels "$data" "$w" default --traits "$traits" --max-p "$maxp" --kernel $kernel
           done
         done
       done ;;
+    schedule)
+      [[ -n "$BASE" ]] || { echo "fast-scaling.sh: schedule needs --base" >&2; exit 1; }
+      own="$CP"
+      read -r -a arms <<<"${KERNELS:-base:reference branch:reference base:tiled branch:tiled}"
+      for ((round = 0; round < ROUNDS; round++)); do
+        for spec in ${SPECS:-3:100000:1e-5 200:check:1e-5 200:check:1 2000:4096:1e-5 2000:4096:1}; do
+          IFS=: read -r traits markers maxp <<<"$spec"
+          data=$(spec_data "$markers")
+          for w in $LIST; do
+            for ((i = 0; i < ${#arms[@]}; i++)); do
+              arm="${arms[(i + round) % ${#arms[@]}]}"
+              if [[ "${arm%%:*}" == base ]]; then CP="$(cat "$BASE")"; else CP="$own"; fi
+              options=(--traits "$traits" --max-p "$maxp" --kernel "${arm#*:}")
+              if [[ "${PROFILE:-0}" == 1 ]]; then options+=("${profiled[@]}"); fi
+              cell "schedule-$arm" "$data" "$w" default "${options[@]}"
+            done
+          done
+        done
+      done
+      CP="$own" ;;
     *) echo "fast-scaling.sh: unknown suite '$suite'" >&2; exit 1 ;;
   esac
 done

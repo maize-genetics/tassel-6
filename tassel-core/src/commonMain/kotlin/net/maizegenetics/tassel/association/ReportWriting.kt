@@ -85,7 +85,8 @@ internal suspend fun reportWriter(analysis: StreamingAnalysis): ReportWriter? {
  * only once it has written the one before. So at most two chunks are past the `maxP` filter at once: the one being
  * written and the one being handed over, during which the scan builds no other. That is one chunk more than the
  * synchronous path holds. For FastAssociation each chunk stays within its limit, `max(chunkRecords, workers x traits)`
- * records ([FastAssociationOptions.chunkRecords]), so at most twice that is in flight; for GLM and MLM, two site
+ * records ([FastAssociationOptions.chunkRecords]), so at most twice that is in flight, beside the hits of the run
+ * they come from ([fastRunLength]); for GLM and MLM, two site
  * blocks' records and effects. A record takes about 300 bytes of its own on the JVM, and shares its strings. The
  * writer's buffers are the stream's ([ReportBuffers]), the same on both paths, and what multiple testing keeps for
  * exact BH and lambda GC is apart from both ([MultipleTestingSink]).

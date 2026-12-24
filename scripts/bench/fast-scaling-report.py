@@ -99,6 +99,8 @@ def main():
             processes[run_key(row)].append([])  # each process starts with its warm-up
         else:
             runs[run_key(row)].append(row)
+            if row["run"] == "1" and (not processes[run_key(row)] or processes[run_key(row)][-1]):
+                processes[run_key(row)].append([])  # or, with no warm-up, with its first run
             processes[run_key(row)][-1].append(float(row["wall_s"]))
     for row in load(f"{out}/counters.tsv"):
         if row["run"] != "warmup":
@@ -150,6 +152,42 @@ def main():
     table("Reference against tiled kernel", ["Traits", "Markers", "maxP", "Workers", "Markers per run", "Reference",
           "Tiled", "Reference / tiled", "Runs each", "Tiled tests/s", "Fills, of matrix reads: reference", "Tiled",
           "Pairs"], rows)
+
+    # The arms of the schedule suite, ARM:KERNEL, side by side: base is another build, branch this one.
+    arms = ["base:reference", "branch:reference", "base:tiled", "branch:tiled"]
+    cells = {}
+    for key in [k for k in runs if k[0].startswith("schedule-")]:
+        cells.setdefault((key[7], runs[key][0]["markers"], key[8], key[2], key[10]), {})[key[0][len("schedule-"):]] = key
+    rows, busy = [], []
+    for (traits, markers, max_p, workers, profiled), keys in sorted(cells.items()):
+        def against(arm, other):
+            return f"{wall(keys[other]) / wall(keys[arm]):.2f}x" if arm in keys and other in keys else "NA"
+
+        name = [traits, markers, f"{max_p:g}", workers]
+        found = {r["records"] for key in keys.values() for r in runs[key]}
+        if profiled == "false":
+            rows.append(name + [seconds([float(r["wall_s"]) for r in runs[keys[arm]]]) + f" n={len(runs[keys[arm]])}"
+                                if arm in keys else "NA" for arm in arms]
+                        + [against("branch:reference", "base:reference"), against("branch:tiled", "base:tiled"),
+                           against("branch:tiled", "base:reference"), found.pop() if len(found) == 1 else "DIFFER"])
+            continue
+        for arm in [arm for arm in arms if arm in keys]:
+            key = keys[arm]
+            mine = [p for (c, _), p in profiles.items() if c == (key[0], key[1], key[2], key[7], key[8], key[9])]
+            time = sum(p[("scan", "wall_s")] for p in mine)
+            share = lambda name: f"{100 * sum(p[('worker', name)] for p in mine) / time / workers:.1f}"
+            part = lambda name: f"{100 * sum(p[('scan', name)] for p in mine) / time:.1f}"
+            sample = mine[0]
+            shared = sample.get(("scan", "hand_offs"), sample[("scan", "runs")] if workers > 1 else 0)
+            idle = 100 * (1 - sum(p[("worker", "busy_s")] for p in mine) / time / workers)
+            busy.append(name + [arm, f"{sample[('scan', 'max_run_markers')]:.0f}", f"{shared:.0f}",
+                                f"{1e3 * time / len(mine):.0f} ms", f"{idle:.1f}", share("start_s"), share("tail_s"),
+                                part("blocks_s"), part("sink_s")])
+    table("Schedule: this build against another", ["Traits", "Markers", "maxP", "Workers", *arms, "Reference: branch",
+          "Tiled: branch", "Branch tiled against base reference", "Pairs"], rows)
+    table("Schedule: hand-offs and idle workers, profiled", ["Traits", "Markers", "maxP", "Workers", "Arm",
+          "Markers per run", "Hand-offs", "Wall", "Idle, % of worker time", "Waiting to start %", "Waiting for the last %",
+          "Reading blocks, % of wall", "Sink %"], busy)
 
     rows = []
     for key in [k for k in runs if k[0] == "rounds"]:

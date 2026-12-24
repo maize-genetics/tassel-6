@@ -41,11 +41,10 @@ internal const val FAST_ASSOCIATION = "fast-association"
  *   and at the mean dosage of the tested observations, and as not heterozygous, under
  *   [MarkerEncoding.additiveDominance]. It is named here so the configuration and the provenance say so.
  * @property blockSize Markers per site block: one progress step.
- * @property chunkRecords The most records a chunk of results holds when each worker has at most one marker
- *   (tassel-6#246). A block is scanned in runs of `chunkRecords / traits` markers, and never fewer than one marker per
- *   worker, each run sent as one chunk. A chunk therefore holds at most `max(chunkRecords, workers x traits)` records,
- *   however many pairs the scan reports, and a streamed report buffers no more than that, or twice that with a report
- *   writer beside the scan ([ReportWriter], tassel-6#280).
+ * @property chunkRecords The most records a chunk of results holds, or one marker's worth for every worker if that is more
+ *   (tassel-6#246): `max(chunkRecords, workers x traits)`, however many pairs the scan reports. A streamed report buffers
+ *   no more than that, or twice that with a report writer beside the scan ([ReportWriter], tassel-6#280). It does not
+ *   limit how many markers the workers scan between waits ([fastRunLength], tassel-6#285).
  */
 internal data class FastAssociationOptions(
     val maxP: Double = DEFAULT_MAX_P,
@@ -190,11 +189,10 @@ internal enum class FastKernel {
     Reference,
 
     /**
-     * [TiledWorker] (tassel-6#284): up to [TILE_MARKERS] markers of a worker's band against every trait together, so
+     * [TiledWorker] (tassel-6#284): up to [TILE_MARKERS] markers of a run against every trait together, so
      * the trait residuals are read from memory once per tile instead of once per marker. Its results are
-     * [Reference]'s bit for bit. A tile is never more than a worker's share of a run
-     * ([FastAssociationOptions.chunkRecords]). Where that is one marker, and under
-     * [MarkerEncoding.additiveDominance], it scans as [Reference] does.
+     * [Reference]'s bit for bit. A tile is never more than a worker's share of a run ([fastRunLength]). Where that is one
+     * marker, and under [MarkerEncoding.additiveDominance], it scans as [Reference] does.
      */
     Tiled,
 }
@@ -239,8 +237,8 @@ internal fun traitList(names: List<String>, shown: Int = 10): String {
 /**
  * TASSEL 5's FastAssociation (tassel-6#245): the 1-df additive test of the major-allele dosage of every marker against
  * every trait, on observations where the traits and fixed effects are complete and a missing call is imputed at the
- * marker's mean. Results go to [sink] as [AssociationRecord]s, one chunk per site block, marker by marker and traits in
- * their order within a marker; only pairs whose `r2` reaches [FastAssociationSummary.minR2] get a record.
+ * marker's mean. Results go to [sink] as [AssociationRecord]s, marker by marker and traits in their order within a
+ * marker; only pairs whose `r2` reaches [FastAssociationSummary.minR2] get a record.
  *
  * - The base model (the mean, the factors, the covariates) is factored once ([DesignMatrix], with the GLM's aliasing
  *   rule), and each trait is centered, rotated by `Q'` once, and kept as its unit-length residual: TASSEL 5 centers each
@@ -273,11 +271,22 @@ internal fun traitList(names: List<String>, shown: Int = 10): String {
  * - `F = r2 / (1 - r2) * errorDf / df` with `errorDf = n - rank - df`, and the threshold is the partial R^2 whose p is
  *   `maxP` at that df. The record's `numeratorDf` is the df, which the report writes; TASSEL 5 writes 1 on every row.
  *
- * A block is scanned in runs of markers small enough that a chunk stays within [FastAssociationOptions.chunkRecords]
- * records, one chunk per run. The markers of a run are split into up to [workers] contiguous bands, each scanned by its
- * own worker from the shared, read-only site block ([runBands]); a marker's records depend on nothing another marker
- * does, and bands are joined in marker order, so any [workers] gives the same records in the same order. Progress is
- * per block and cancellation per run. Every [kernel] gives the same result to rounding.
+ * How much the workers scan at a time does not depend on how much is sent at a time (tassel-6#285). A site block is scanned
+ * in runs of markers ([fastRunLength]), in two steps:
+ *
+ * 1. Up to [workers] workers take the run's markers from the shared, read-only site block, up to [TILE_MARKERS] a turn
+ *    ([fastTurn], [shareWork]), and note the pairs that reach the threshold under their marker ([MarkerHits]), as
+ *    numbers rather than records, so what a run holds stays small when every pair is reported.
+ * 2. The run's markers are cut, in order, into chunks within [FastAssociationOptions.chunkRecords] records. The same
+ *    workers make a chunk's records, and [sink] takes it before the next chunk is made. A run without hits sends nothing.
+ *
+ * A run that fits one chunk even if every pair is reported takes one step: a worker makes a marker's records as soon as
+ * it has tested it. The runs of the first site block are that short where they can be ([fastFirstBlockRun]).
+ *
+ * So at any time the scan holds one run's hits and one chunk's records, and a slow sink holds the workers up instead of
+ * letting results pile up. A marker's hits depend on nothing another marker does and are read back in marker order, so any
+ * [workers], finishing in any order, give the same records in the same order. Progress is per block. A cancelled scan stops
+ * within one marker of each worker, or four traits of a tile. Every [kernel] gives the same result to rounding.
  *
  * @throws IllegalArgumentException when no error degree of freedom is left, or no trait has variation outside the base
  *   model.
@@ -306,40 +315,64 @@ private suspend fun scanPlan(
     require(workers > 0) { "workers must be positive: $workers" }
     val genotypes = plan.data.genotypes
     val total = genotypes.numberOfSites.toLong()
-    // At most chunkRecords records per chunk, unless one marker per worker is already more.
-    val runLength = maxOf(options.chunkRecords / plan.traits.size, workers).coerceAtMost(options.blockSize)
+    val runLength = fastRunLength(options, plan.traits.size, workers)
+    val chunkLimit = fastChunkLimit(options, plan.traits.size, workers)
     // Off unless a benchmark asks for it (tassel-6#282).
     val profile = currentCoroutineContext()[FastScanProfile]
     val clocks = profile?.begin(workers, plan.traits.size, runLength)
+    val longest = minOf(runLength.toLong(), total).toInt()
+    val tileMarkers = minOf(TILE_MARKERS, dividedUp(longest, workers)) // no turn is longer
     val states = Array(workers) {
         when (kernel) {
             FastKernel.Reference -> FastWorker(plan, clocks?.get(it))
-            // The most markers a band holds: a run's share for one worker, rounded up.
-            FastKernel.Tiled -> TiledWorker(plan, clocks?.get(it), (runLength + workers - 1) / workers)
+            FastKernel.Tiled -> TiledWorker(plan, clocks?.get(it), tileMarkers)
         }
     }
+    val hits = Array(longest) { MarkerHits(plan.traits.size) }
     var done = 0L
     var sequence = 0
+    var run = fastFirstBlockRun(options, plan.traits.size, workers)
     progress.report(0L, total, FAST_ASSOCIATION)
     for (block in genotypes.siteBlocks(options.blockSize, plan.genotyped)) {
-        val first = block.sites.first
-        val count = block.sites.last - first + 1
+        val count = block.sites.last - block.sites.first + 1
         var start = 0
         while (start < count) {
-            val length = minOf(runLength, count - start)
-            val offset = first + start
-            val bands = bands(length, workers)
-            val outputs = Array(bands.size) { ArrayList<AssociationRecord>() }
+            val first = block.sites.first + start
+            val length = minOf(run, count - start)
+            // The records of each marker, if the run is sure to fit one chunk.
+            val made = if (length.toLong() * plan.traits.size <= chunkLimit) MarkerArrays(length) else null
             profile?.lap(FastScanSection.Blocks)
-            runBands(bands) { w, band -> states[w].scan(block, offset, band, outputs[w]) }
-            profile?.endRun(bands.size, length)
-            val records = ArrayList<AssociationRecord>(outputs.sumOf { it.size })
-            outputs.forEach { records.addAll(it) }
-            profile?.lap(FastScanSection.Merge)
-            sink.accept(AssociationChunk(sequence++, records))
-            profile?.lap(FastScanSection.Sink)
+            val testers = shareWork(length, fastTurn(length, workers), workers) { w, queue ->
+                states[w].scan(block, first, queue, hits, made)
+            }
+            profile?.endRun(testers, length)
+            if (made != null) {
+                val records = made.joined()
+                if (records.isEmpty()) {
+                    profile?.lap(FastScanSection.Records)
+                } else {
+                    profile?.endChunk(0)
+                    sink.accept(AssociationChunk(sequence++, records))
+                    profile?.lap(FastScanSection.Sink)
+                }
+            }
+            var next = if (made == null) 0 else length
+            while (next < length) {
+                val chunk = HitChunk.of(hits, next, length, chunkLimit)
+                next = chunk.end
+                if (chunk.size == 0) continue
+                val records = arrayOfNulls<AssociationRecord>(chunk.size)
+                val makers = shareWork(chunk.size, RECORDS_PER_TURN, workers) { w, queue ->
+                    states[w].makeRecords(hits, first, chunk, queue, records)
+                }
+                profile?.endChunk(makers)
+                @Suppress("UNCHECKED_CAST") // Every range of the queue was taken, so every record is there.
+                sink.accept(AssociationChunk(sequence++, (records as Array<AssociationRecord>).asList()))
+                profile?.lap(FastScanSection.Sink)
+            }
             start += length
         }
+        run = runLength
         done += count
         progress.report(done, total, FAST_ASSOCIATION)
         profile?.lap(FastScanSection.Progress)
@@ -352,6 +385,147 @@ private suspend fun scanPlan(
         plan.minR2TwoDf,
         states.sumOf { it.oneDf },
     )
+}
+
+/**
+ * The most markers of a run, between two waits for every worker: [RUN_TILES] full tiles for each of [workers], or, with
+ * few traits, as many markers as a chunk of results holds if every pair is reported. Never more than a site block. The
+ * pairs a run finds wait as [MarkerHits], so this bounds them at `12 x run x traits` bytes.
+ */
+internal fun fastRunLength(options: FastAssociationOptions, traits: Int, workers: Int): Int =
+    maxOf(options.chunkRecords / traits.toLong(), workers.toLong() * RUN_TILES * TILE_MARKERS)
+        .coerceAtMost(options.blockSize.toLong()).toInt()
+
+/**
+ * The most markers of a run in a scan's first site block: what one chunk of results holds if every pair is reported, where
+ * that is a full pass of the tiled kernel for each of [workers], and [fastRunLength] where it is not. Code is slow until it
+ * has been compiled. In a run of one chunk each marker's records are made right after its tests, so the two warm up
+ * together; in a longer one the records wait, and with 200 traits and every pair reported a complete command took a
+ * sixth longer (tassel-6#285).
+ */
+internal fun fastFirstBlockRun(options: FastAssociationOptions, traits: Int, workers: Int): Int {
+    val longest = fastRunLength(options, traits, workers)
+    val short = options.chunkRecords / traits
+    return if (short >= workers.toLong() * PASS_MARKERS) minOf(short, longest) else longest
+}
+
+/**
+ * The markers a worker takes at a time from a run of [markers]: no more than a full tile, and as many turns for each worker
+ * as that takes. Full tiles alone would leave some workers a turn short: of 327 markers for four workers, 11 tiles, one
+ * worker would do 96 and the others would wait, where an even share is 82.
+ */
+internal fun fastTurn(markers: Int, workers: Int): Int =
+    dividedUp(markers, workers * dividedUp(markers, workers * TILE_MARKERS))
+
+/** The most records of a chunk ([FastAssociationOptions.chunkRecords]): always enough for one marker. */
+internal fun fastChunkLimit(options: FastAssociationOptions, traits: Int, workers: Int): Int =
+    maxOf(options.chunkRecords.toLong(), workers.toLong() * traits).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
+/**
+ * Full tiles a run holds for every worker (tassel-6#285). Workers take tiles in turn, so with two a fast one can do more
+ * than its share: on 64 workers and 2,000 traits they waited 12% of the time for the last one, against 17% with one. Four
+ * was within noise of two on 16 workers, and what a run may hold in memory grows with it (`docs/poc/benchmarks.md`).
+ */
+internal const val RUN_TILES = 2
+
+/** Records a worker makes a turn, about half a millisecond's work. No more than this are made without other workers. */
+private const val RECORDS_PER_TURN = 256
+
+/**
+ * The pairs of one marker of a run whose `r2` reached the threshold: each trait's index and `r2` as a kernel computed it,
+ * 12 bytes, against about 300 for an [AssociationRecord] (tassel-6#285). One worker fills it, traits in order, and after
+ * the run others read it. It is used again for the next run, and keeps its arrays, which grow to [traits] at most.
+ */
+private class MarkerHits(private val traits: Int) {
+    private var traitIndices = IntArray(0)
+    private var values = DoubleArray(0)
+    private var alleles: AlleleStats? = null
+    var size = 0
+        private set
+
+    /** The df of the marker's tests: 1 unless the kernel says otherwise after [begin]. */
+    var df = 1
+
+    val stats: AlleleStats get() = checkNotNull(alleles)
+
+    /** Empties this for a marker with [stats]. */
+    fun begin(stats: AlleleStats) {
+        alleles = stats
+        df = 1
+        size = 0
+    }
+
+    fun add(trait: Int, r2: Double) {
+        if (size == traitIndices.size) {
+            val capacity = minOf(traits.toLong(), maxOf(16L, 2L * size)).toInt()
+            traitIndices = traitIndices.copyOf(capacity)
+            values = values.copyOf(capacity)
+        }
+        traitIndices[size] = trait
+        values[size++] = r2
+    }
+
+    val indices: IntRange get() = 0 until size
+
+    fun trait(i: Int): Int = traitIndices[i]
+
+    fun r2(i: Int): Double = values[i]
+}
+
+/** The records of each marker of a run of [markers], made by the worker that tested it; none for a marker without hits. */
+private class MarkerArrays(markers: Int) {
+    private val made = arrayOfNulls<Array<AssociationRecord?>>(markers)
+
+    operator fun set(marker: Int, records: Array<AssociationRecord?>) {
+        made[marker] = records
+    }
+
+    /** All of them, in marker order. */
+    fun joined(): List<AssociationRecord> {
+        val records = arrayOfNulls<AssociationRecord>(made.sumOf { it?.size ?: 0 })
+        var next = 0
+        for (marker in made) {
+            if (marker == null) continue
+            marker.copyInto(records, next)
+            next += marker.size
+        }
+        @Suppress("UNCHECKED_CAST") // Each marker's array was filled before it was set.
+        return (records as Array<AssociationRecord>).asList()
+    }
+}
+
+/**
+ * Whole markers of a run, from [start] to before [end], whose hits make one chunk of results. [offsets] has where each
+ * marker's records start in the chunk, and then [size], their number.
+ */
+private class HitChunk private constructor(val start: Int, val end: Int, private val offsets: IntArray) {
+    val size: Int get() = offsets[end - start]
+
+    /** Calls [visit] with each marker whose records are in [range] of the chunk, and with which of its hits those are. */
+    inline fun forEachMarker(range: IntRange, visit: (marker: Int, record: Int, hits: IntRange) -> Unit) {
+        var marker = 0
+        while (offsets[marker + 1] <= range.first) marker++
+        var record = range.first
+        while (record <= range.last) {
+            val stop = minOf(offsets[marker + 1], range.last + 1)
+            if (stop > record) visit(start + marker, record, record - offsets[marker] until stop - offsets[marker])
+            record = stop
+            marker++
+        }
+    }
+
+    companion object {
+        /** As many markers of [hits] from [start], before [length], as have at most [limit] hits. */
+        fun of(hits: Array<MarkerHits>, start: Int, length: Int, limit: Int): HitChunk {
+            val offsets = IntArray(length - start + 1)
+            var end = start
+            while (end < length && hits[end].size <= limit - offsets[end - start]) {
+                offsets[end - start + 1] = offsets[end - start] + hits[end].size
+                end++
+            }
+            return HitChunk(start, end, offsets)
+        }
+    }
 }
 
 /**
@@ -602,8 +776,9 @@ private class FastPlan(input: FastAssociationData, options: FastAssociationOptio
 }
 
 /**
- * One worker's buffers and counts under [FastKernel.Reference]. Scans a band of a block's markers into its own list of
- * records, timing each phase of a marker with [clock] when the scan is profiled (tassel-6#282).
+ * One worker's buffers and counts under [FastKernel.Reference]. Tests the markers it takes of a run ([scan]), then makes
+ * the records it takes of the run's chunks ([makeRecords]), timing each phase with [clock] when the scan is profiled
+ * (tassel-6#282).
  */
 private open class FastWorker(protected val plan: FastPlan, protected val clock: FastScanProfile.Worker?) {
     protected val site = ByteArray(plan.genotyped.size)
@@ -618,16 +793,86 @@ private open class FastWorker(protected val plan: FastPlan, protected val clock:
     var oneDf = 0
         private set
 
-    open fun scan(block: SiteBlock, first: Int, band: IntRange, out: MutableList<AssociationRecord>) {
+    /**
+     * Tests the markers this worker takes from [queue], which counts from marker [first] of the table as [hits] does, and
+     * leaves the pairs that reach the threshold in [hits].
+     */
+    fun scan(block: SiteBlock, first: Int, queue: WorkQueue, hits: Array<MarkerHits>, made: MarkerArrays?) {
         clock?.startBand()
-        for (i in band) {
-            val marker = first + i
-            block.copySiteGenotypes(marker, site)
-            val stats = AlleleStats.of(site)
-            clock?.lap(FastScanPhase.Decode)
-            if (plan.dominance) scanDominance(marker, stats, out) else scanAdditive(marker, stats, out)
+        while (true) {
+            val markers = queue.take() ?: break
+            testMarkers(block, first, markers, queue, hits, made)
+            clock?.countMarkers(markers.last - markers.first + 1)
         }
-        clock?.endBand(band.last - band.first + 1)
+        clock?.endBand()
+    }
+
+    /** Tests [markers] of a run that starts at marker [first] of the table, and with [made] makes their records. */
+    protected open fun testMarkers(
+        block: SiteBlock,
+        first: Int,
+        markers: IntRange,
+        queue: WorkQueue,
+        hits: Array<MarkerHits>,
+        made: MarkerArrays?,
+    ) {
+        for (i in markers) {
+            queue.ensureActive()
+            block.copySiteGenotypes(first + i, site)
+            val stats = AlleleStats.of(site)
+            hits[i].begin(stats)
+            clock?.lap(FastScanPhase.Decode)
+            if (plan.dominance) scanDominance(stats, hits[i]) else scanAdditive(stats, hits[i])
+            if (made != null) makeRecords(first, i, hits[i], made)
+        }
+    }
+
+    /** Makes the records of marker [i] of a run that starts at marker [first] of the table, all of them, for [made]. */
+    protected fun makeRecords(first: Int, i: Int, hits: MarkerHits, made: MarkerArrays) {
+        if (hits.size == 0) return
+        val records = arrayOfNulls<AssociationRecord>(hits.size)
+        makeRecords(first + i, hits, hits.indices, records, 0)
+        made[i] = records
+        clock?.countRecords(hits.size)
+        clock?.lap(FastScanPhase.Record)
+    }
+
+    /** Makes the records of [mine] of the [hits] of [marker], and puts them in [out] from [offset]. */
+    private fun makeRecords(
+        marker: Int,
+        hits: MarkerHits,
+        mine: IntRange,
+        out: Array<AssociationRecord?>,
+        offset: Int,
+    ) {
+        val shared = MarkerRecords(plan, marker, hits.stats)
+        for (i in mine) {
+            out[offset + i - mine.first] = shared.record(plan.traits[hits.trait(i)], hits.r2(i), hits.df)
+        }
+    }
+
+    /** Makes the records of [chunk] this worker takes from [queue], which counts them, and puts each at its place in [out]. */
+    fun makeRecords(
+        hits: Array<MarkerHits>,
+        first: Int,
+        chunk: HitChunk,
+        queue: WorkQueue,
+        out: Array<AssociationRecord?>,
+    ) {
+        clock?.startBand()
+        // A turn's records are put in out together: stored one by one beside the other workers' records, every store
+        // would contend for the cache line in which the JVM's parallel collector notes changes to that part of out.
+        val made = arrayOfNulls<AssociationRecord>(RECORDS_PER_TURN)
+        while (true) {
+            val range = queue.take() ?: break
+            chunk.forEachMarker(range) { marker, record, mine ->
+                makeRecords(first + marker, hits[marker], mine, made, record - range.first)
+            }
+            made.copyInto(out, range.first, 0, range.last - range.first + 1)
+            clock?.countRecords(range.last - range.first + 1)
+            clock?.lap(FastScanPhase.Record)
+        }
+        clock?.endBand()
     }
 
     /** The genotype of observation [i] at the copied site: [Genotype.UNKNOWN] when it has no genotype row. */
@@ -653,7 +898,7 @@ private open class FastWorker(protected val plan: FastPlan, protected val clock:
     }
 
     /** FastMultithreadedAssociationPlugin's test of one marker against every trait. */
-    private fun scanAdditive(marker: Int, stats: AlleleStats, out: MutableList<AssociationRecord>) {
+    private fun scanAdditive(stats: AlleleStats, hits: MarkerHits) {
         codeAdditive(stats, x, 0)
         clock?.lap(FastScanPhase.Code)
         plan.qr.applyQt(x)
@@ -667,19 +912,13 @@ private open class FastWorker(protected val plan: FastPlan, protected val clock:
         val rank = plan.rank
         val length = plan.n - rank
         val residuals = plan.residuals.data
-        var shared: MarkerRecords? = null
         for (t in plan.traits.indices) {
             val offset = t * length
             var dot = 0.0
             for (i in 0 until length) dot += x[rank + i] * residuals[offset + i]
             val r = dot * scale
             val r2 = r * r
-            if (!(r2 >= plan.keepR2)) continue
-            clock?.lap(FastScanPhase.Test)
-            val at = shared ?: MarkerRecords(plan, marker, stats).also { shared = it }
-            out += at.record(plan.traits[t], r2, 1)
-            clock?.countRecord()
-            clock?.lap(FastScanPhase.Record)
+            if (r2 >= plan.keepR2) hits.add(t, r2)
         }
         clock?.countTests(plan.traits.size)
         clock?.lap(FastScanPhase.Test)
@@ -689,7 +928,7 @@ private open class FastWorker(protected val plan: FastPlan, protected val clock:
      * EqtlAssociationPlugin's marker (`additiveDominanceSite`, `solveForR(pos, add, dom)`): the dosage with a missing
      * call at the observations' mean dosage, and the heterozygote indicator, tested together.
      */
-    private fun scanDominance(marker: Int, stats: AlleleStats, out: MutableList<AssociationRecord>) {
+    private fun scanDominance(stats: AlleleStats, hits: MarkerHits) {
         val major = stats.majorAllele
         val n = plan.n
         var sum = 0.0
@@ -757,13 +996,13 @@ private open class FastWorker(protected val plan: FastPlan, protected val clock:
         val dominanceNorm = sqrt(dd)
         val df = if (dominanceNorm < INVARIANT_NORM) 1 else 2
         if (df == 1) oneDf++
+        hits.df = df
         val threshold = if (df == 1) plan.keepR2 else plan.keepR2TwoDf
         val additiveScale = 1.0 / additiveNorm
         val dominanceScale = if (df == 2) 1.0 / dominanceNorm else 0.0
         val length = n - rank
         val residuals = plan.residuals.data
         clock?.lap(FastScanPhase.Rotate)
-        var shared: MarkerRecords? = null
         for (t in plan.traits.indices) {
             val offset = t * length
             var additiveDot = 0.0
@@ -780,12 +1019,7 @@ private open class FastWorker(protected val plan: FastPlan, protected val clock:
             } else {
                 r1 * r1
             }
-            if (!(r2 >= threshold)) continue
-            clock?.lap(FastScanPhase.Test)
-            val at = shared ?: MarkerRecords(plan, marker, stats).also { shared = it }
-            out += at.record(plan.traits[t], r2, df)
-            clock?.countRecord()
-            clock?.lap(FastScanPhase.Record)
+            if (r2 >= threshold) hits.add(t, r2)
         }
         clock?.countTests(plan.traits.size)
         clock?.lap(FastScanPhase.Test)
@@ -825,50 +1059,52 @@ private const val PASS_TRAITS = 4
  * reference path.
  *
  * Works in `8 n` bytes per marker of a tile, 256 KB for a full tile of 1,000 observations, and holds no products but
- * the eight in flight. A tile's records wait in a list per marker until its last trait, then go out marker by marker.
+ * the eight in flight. A pair that reaches the threshold goes to its own marker's [MarkerHits].
  *
- * With one marker per band every trait is read for that marker alone and passes gain nothing, so the scan is
+ * In a tile of one marker every trait is read for that marker alone and passes gain nothing, so the scan is
  * [FastWorker]'s. So is a scan under [FastPlan.dominance].
  *
- * @param bandMarkers The most markers a band will have; a tile is no larger.
+ * @param tileMarkers The most markers a worker takes at a time, and so the size of a full tile.
  */
-private class TiledWorker(plan: FastPlan, clock: FastScanProfile.Worker?, bandMarkers: Int) : FastWorker(plan, clock) {
-    /** Markers in a full tile, or 0 to scan as [FastWorker]. */
-    private val capacity = if (plan.dominance || bandMarkers == 1) 0 else minOf(TILE_MARKERS, bandMarkers)
-
+private class TiledWorker(plan: FastPlan, clock: FastScanProfile.Worker?, tileMarkers: Int) : FastWorker(plan, clock) {
     /** The tile's markers, a column each: coded, then rotated in place. */
-    private val tile = DenseMatrix(plan.n, capacity)
-    private val stats = arrayOfNulls<AlleleStats>(capacity)
+    private val tile = DenseMatrix(plan.n, if (plan.dominance) 0 else tileMarkers)
 
     /** The columns of [tile] with variation left once the base model is projected out, and their norms' inverses. */
-    private val kept = IntArray(capacity)
-    private val scales = DoubleArray(capacity)
+    private val kept = IntArray(tileMarkers)
+    private val scales = DoubleArray(tileMarkers)
 
     /** The products of one pass: the first marker's with each trait, then the second's. */
     private val dots = DoubleArray(PASS_MARKERS * PASS_TRAITS)
-    private val shared = arrayOfNulls<MarkerRecords>(capacity)
-    private val found = Array(capacity) { ArrayList<AssociationRecord>() }
 
-    override fun scan(block: SiteBlock, first: Int, band: IntRange, out: MutableList<AssociationRecord>) {
-        if (capacity == 0) return super.scan(block, first, band, out)
-        clock?.startBand()
-        for (start in band step capacity) {
-            val count = minOf(capacity, band.last - start + 1)
-            for (column in 0 until count) {
-                block.copySiteGenotypes(first + start + column, site)
-                val counted = AlleleStats.of(site)
-                stats[column] = counted
-                clock?.lap(FastScanPhase.Decode)
-                codeAdditive(counted, tile.data, column * plan.n)
-                clock?.lap(FastScanPhase.Code)
-            }
-            testTile(first + start, count, out)
+    override fun testMarkers(
+        block: SiteBlock,
+        first: Int,
+        markers: IntRange,
+        queue: WorkQueue,
+        hits: Array<MarkerHits>,
+        made: MarkerArrays?,
+    ) {
+        val count = markers.last - markers.first + 1
+        if (plan.dominance || count == 1) return super.testMarkers(block, first, markers, queue, hits, made)
+        for (column in 0 until count) {
+            block.copySiteGenotypes(first + markers.first + column, site)
+            val stats = AlleleStats.of(site)
+            hits[markers.first + column].begin(stats)
+            clock?.lap(FastScanPhase.Decode)
+            codeAdditive(stats, tile.data, column * plan.n)
+            clock?.lap(FastScanPhase.Code)
         }
-        clock?.endBand(band.last - band.first + 1)
+        testTile(markers.first, count, queue, hits)
+        if (made == null) return
+        for (i in markers) {
+            queue.ensureActive()
+            makeRecords(first, i, hits[i], made)
+        }
     }
 
-    /** Tests the [count] coded markers of the tile, the first of them [firstMarker], against every trait. */
-    private fun testTile(firstMarker: Int, count: Int, out: MutableList<AssociationRecord>) {
+    /** Tests the [count] coded markers of the tile, the first of them [firstHits] of [hits], against every trait. */
+    private fun testTile(firstHits: Int, count: Int, queue: WorkQueue, hits: Array<MarkerHits>) {
         plan.qr.applyQt(tile, count)
         var markers = 0
         for (column in 0 until count) {
@@ -884,6 +1120,7 @@ private class TiledWorker(plan: FastPlan, clock: FastScanProfile.Worker?, bandMa
         clock?.lap(FastScanPhase.Rotate)
         val traits = plan.traits.size
         for (t in 0 until traits step PASS_TRAITS) {
+            queue.ensureActive()
             val width = minOf(PASS_TRAITS, traits - t)
             for (m in 0 until markers step PASS_MARKERS) {
                 val pair = minOf(PASS_MARKERS, markers - m)
@@ -892,23 +1129,12 @@ private class TiledWorker(plan: FastPlan, clock: FastScanProfile.Worker?, bandMa
                     for (j in 0 until width) {
                         val r = dots[(k - m) * PASS_TRAITS + j] * scales[k]
                         val r2 = r * r
-                        if (!(r2 >= plan.keepR2)) continue
-                        clock?.lap(FastScanPhase.Test)
-                        val at = shared[k] ?: MarkerRecords(plan, firstMarker + kept[k], checkNotNull(stats[kept[k]]))
-                            .also { shared[k] = it }
-                        found[k] += at.record(plan.traits[t + j], r2, 1)
-                        clock?.countRecord()
-                        clock?.lap(FastScanPhase.Record)
+                        if (r2 >= plan.keepR2) hits[firstHits + kept[k]].add(t + j, r2)
                     }
                 }
             }
         }
         clock?.countTests(markers * traits)
-        for (k in 0 until markers) {
-            out += found[k]
-            found[k].clear()
-            shared[k] = null
-        }
         clock?.lap(FastScanPhase.Test)
     }
 

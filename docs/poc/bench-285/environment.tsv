@@ -1,0 +1,25 @@
+key	value
+date	2026-12-24T03:23:42Z
+cpu	AMD Opteron(TM) Processor 6272
+cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+affinity	0-63
+memory	503.4 GiB
+os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+pinning	0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,33,35,37,39,41,43,45,47,49,51,53,55,57,59,61,63
+sha256.medium/geno.hmp.txt	748a3ffe9b45f40cacf5b152713966665fa4b330993729e140942f21fb57a480
+sha256.medium/pheno.txt	38126776268d3391131a16e9bfd31b1470cab7d2256e4c88f64199a0c8c3ce8f
+sha256.traits-check/geno.hmp.txt	b6fdc30e6cd0d5e689d42ed05eeed71feb9aadf6584c28913d64d90d947c2d5c
+sha256.traits-check/pheno.txt	79f47dcf7656dd5d893eeca983dd001f8579d5d31c6251d5a9e504cec59f93d3
+sha256.traits100k/geno.hmp.txt	748a3ffe9b45f40cacf5b152713966665fa4b330993729e140942f21fb57a480
+sha256.traits100k/pheno.txt	adc13fd5dd9f063ecd49971ceea4800f1f621fd6d24452ac1c1824a2256a1b40
+sha256.traits100k-first100000/geno.hmp.txt	748a3ffe9b45f40cacf5b152713966665fa4b330993729e140942f21fb57a480
+sha256.traits100k-first100000/pheno.txt	adc13fd5dd9f063ecd49971ceea4800f1f621fd6d24452ac1c1824a2256a1b40
+sha256.traits100k-first4096/geno.hmp.txt	6fcd77bfbce98ddacaeb970df138ba1737d135d17146000d69402972ff949695
+sha256.traits100k-first4096/pheno.txt	adc13fd5dd9f063ecd49971ceea4800f1f621fd6d24452ac1c1824a2256a1b40
+baseline.commit	05284e8
+branch.commit	af0727e
+numa	8 nodes; 1- and 4-worker cells ran at once on nodes of their own, 64-worker cells alone
+heap	-Xms16g -Xmx16g; 32g for traits100k; see heap_mb in memory.tsv
+collector	the JVM's default in runs.tsv, profile.tsv, and e2e.tsv; -XX:+UseParallelGC -XX:ParallelGCThreads=16 in first-scans.tsv and memory.tsv
+first-scans.tsv schedules	base; long = long runs from the start; first = one short run; doubling; pass = one pass a worker; block = short runs for the first site block; +direct = records made with the tests; +shared = one record loop (shipped: block+direct+shared); blocks2 = two blocks

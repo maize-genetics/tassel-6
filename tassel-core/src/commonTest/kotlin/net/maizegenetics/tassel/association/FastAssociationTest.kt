@@ -151,8 +151,8 @@ class FastAssociationTest {
     }
 
     /**
-     * Workers split each run of a block's markers into bands and the bands are joined in order, so any split gives the
-     * same records.
+     * Workers take a run's markers in turn and the records are made in marker order, so any split gives the same records.
+     * `FastAssociationScheduleTest` does this on several threads.
      */
     @Test
     fun workersAndBlockSizesGiveTheSameRecords() = runTest(timeout = HEAVY) {
@@ -164,7 +164,7 @@ class FastAssociationTest {
                 Triple(8, 1, FastAssociationOptions.DEFAULT_CHUNK_RECORDS),
                 Triple(2, 10_000, FastAssociationOptions.DEFAULT_CHUNK_RECORDS),
                 Triple(16, 5, FastAssociationOptions.DEFAULT_CHUNK_RECORDS),
-                // Runs of a few markers within each block: one per worker, or chunkRecords / traits.
+                // Chunks of a few markers within each run: one per worker, or chunkRecords / traits.
                 Triple(1, 10_000, 1),
                 Triple(3, 50, 20),
             )

@@ -14,6 +14,7 @@ import net.maizegenetics.tassel.association.GLM_RANK_TOLERANCE
 import net.maizegenetics.tassel.association.MarkerEncoding
 import net.maizegenetics.tassel.association.bands
 import net.maizegenetics.tassel.association.fastAssociation
+import net.maizegenetics.tassel.association.fastRunLength
 import net.maizegenetics.tassel.association.runBands
 import net.maizegenetics.tassel.dataset.DataSet
 import net.maizegenetics.tassel.genotype.AlleleStats
@@ -44,8 +45,8 @@ private val SCALING_COLUMNS = listOf(
  *
  * `shipped` is `fastAssociation` itself, with its default kernel, into a sink that counts records and drops them.
  * `reference` and `tiled` are `fastAssociation` with that [FastKernel] (tassel-6#284). The others are this file's copy
- * of its additive scan, with the same site blocks, runs, bands, and barriers, and one thing changed. They count the
- * pairs that reach the threshold and make no records:
+ * of its additive scan as tassel-6#282 found it, with the site blocks, runs, bands, and barriers it had until
+ * tassel-6#285, and one thing changed. They count the pairs that reach the threshold and make no records:
  *
  * | kernel | what differs from the shipped loop | what it holds fixed |
  * |---|---|---|
@@ -77,10 +78,13 @@ fun fastScalingMain(args: Map<String, String>) {
     val workers = args["workers"]?.toInt() ?: 1
     val profile = args["scan-profile"]?.let { FastScanProfile() }
     // The program's own kernels by name; null is one of this file's variants.
-    val own = if (kernel == "shipped") FastKernel.Reference else FastKernel.entries.find { it.name.lowercase() == kernel }
+    val own =
+        if (kernel == "shipped") FastKernel.Reference else FastKernel.entries.find { it.name.lowercase() == kernel }
     require(own != null || (profile == null && options.encoding == MarkerEncoding.additive)) {
         "only the program's own kernels have a scan profile or the dominance model"
     }
+    val schedule = if (own != null) ::fastRunLength else ::variantRunLength
+    val runMarkers = schedule(options, traits.size, workers)
     val out = TsvOut(File(args.getValue("out")), SCALING_COLUMNS)
     val warmup = args["warmup"]?.toInt() ?: 1
     repeat(warmup + (args["iterations"]?.toInt() ?: 3)) { iteration ->
@@ -105,7 +109,7 @@ fun fastScalingMain(args: Map<String, String>) {
                 "suite" to args["suite"], "dataset" to dir.name, "kernel" to kernel, "tile" to tile,
                 "placement" to (args["placement"] ?: "default"), "workers" to workers, "traits" to traits.size,
                 "markers" to genotypes.numberOfSites, "max_p" to options.maxP, "encoding" to options.encoding.name,
-                "chunk_records" to options.chunkRecords, "run_markers" to runLength(options, traits.size, workers),
+                "chunk_records" to options.chunkRecords, "run_markers" to runMarkers,
                 "profiled" to (profile != null), "run" to label, "wall_s" to cost.wallSeconds,
                 "cpu_s" to cost.cpuSeconds, "gc_s" to cost.gcSeconds, "gc_count" to cost.gcCount,
                 "alloc_bytes" to cost.allocatedBytes, "records" to counted.records,
@@ -151,8 +155,8 @@ private fun firstSites(table: GenotypeTable, count: Int): GenotypeTable {
     return InMemoryGenotypeTable.wrap(table.taxa, PositionList(List(count) { table.positions[it] }), genotypes)
 }
 
-/** The shipped scan's markers per run (`scanPlan` in `FastAssociation.kt`). */
-private fun runLength(options: FastAssociationOptions, traits: Int, workers: Int): Int =
+/** The variants' markers per run: the program's own schedule until tassel-6#285, one marker a worker with many traits. */
+private fun variantRunLength(options: FastAssociationOptions, traits: Int, workers: Int): Int =
     maxOf(options.chunkRecords / traits, workers).coerceAtMost(options.blockSize)
 
 /** Residual columns the `cached` kernel reads: 256 KB at 1,000 taxa, within one core's share of L2 here (1 MB). */
@@ -212,7 +216,7 @@ private class VariantScan(
 
     suspend fun run(workers: Int): Long {
         val states = Array(workers) { Worker() }
-        val run = runLength(options, traits, workers)
+        val run = variantRunLength(options, traits, workers)
         for (block in data.genotypes.siteBlocks(options.blockSize, genotyped)) {
             val first = block.sites.first
             val count = block.sites.last - first + 1
