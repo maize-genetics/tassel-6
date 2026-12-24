@@ -9,8 +9,9 @@
 #   writer   tassel dev association-report-bench --runs RUNS: the writer-only replay of the same reports (tassel-6#276)
 #   compute  tassel dev association-bench --runs RUNS: the analysis on inputs read once, with no reports (tassel-6#206)
 #
-# Methods: fast (FastAssociation writeToFile), glm (TASSEL 5's saveToFile reports), glm-bh (the modern reports with
-# BH), mlm (TASSEL 5's mlmOutputFile reports), mlm-bh (the modern reports with BH). DATA holds the generated
+# Methods: fast (FastAssociation writeToFile), fast-dominance (the same under the additive plus dominance model), glm
+# (TASSEL 5's saveToFile reports), glm-bh (the modern reports with BH), mlm (TASSEL 5's mlmOutputFile reports), mlm-bh
+# (the modern reports with BH). DATA holds the generated
 # geno.hmp.txt and pheno.txt of scripts/bench/association.sh (seed 2026), and kinship.txt for the MLM methods.
 # Outputs are written with relative paths in OUT/runs/MODE/METHOD/ARM, so every arm's report bytes compare directly.
 # Every run is one row of OUT/results.MODE.tsv, with its wall time, peak RSS, exit code, report bytes, and a hash of
@@ -31,8 +32,8 @@
 # -XX:ActiveProcessorCount=THREADS, and FastAssociation --max-threads THREADS.
 #
 # Usage: scripts/bench/association-ab.sh (--arm NAME=INSTALL ... | --base INSTALL --candidate INSTALL) --data DIR
-#          --out DIR [--mode e2e|writer|compute] [--rounds N] [--methods fast,glm,glm-bh,mlm,mlm-bh] [--max-p 1]
-#          [--heap 16g] [--threads 10] [--runs 3] [--warmup 1|0] [--pin] [--profile]
+#          --out DIR [--mode e2e|writer|compute] [--rounds N] [--methods fast,fast-dominance,glm,glm-bh,mlm,mlm-bh]
+#          [--max-p 1] [--heap 16g] [--threads 10] [--runs 3] [--warmup 1|0] [--pin] [--profile]
 #          [--arm-opts NAME="OPTIONS" ... | --base-opts "OPTIONS" --candidate-opts "OPTIONS"]
 # INSTALL is a :tassel-cli:installDist directory. JAVA_HOME must name a JDK 25. Requires /usr/bin/time and sha256sum
 # or shasum.
@@ -163,14 +164,18 @@ run() {
   local bench=(dev association-bench --runs "$RUNS" -i "$G" -i "$P")
   local glm_files=(--save-to-file --site-file stats.txt --allele-file genotypes.txt)
   case "$method:$MODE" in
-    fast:e2e) cmd=(fast-association -i "$G" -i "$P" --max-p "$MAXP" --max-threads "$THREADS" --write-to-file
-      --output-file fast.txt) ;;
+    fast:e2e | fast-dominance:e2e)
+      cmd=(fast-association -i "$G" -i "$P" --max-p "$MAXP" --max-threads "$THREADS" --write-to-file
+        --output-file fast.txt)
+      [[ "$method" == fast-dominance ]] && cmd+=(--encoding additive-dominance) ;;
     glm:e2e) cmd=(glm -i "$G" -i "$P" --max-p "$MAXP" "${glm_files[@]}") ;;
     glm-bh:e2e) cmd=(glm -i "$G" -i "$P" --max-p "$MAXP" "${glm_files[@]}" --report modern --correction bh) ;;
     mlm:e2e) cmd=(mlm -i "$G" -i "$P" -i "$K" --max-p "$MAXP" --output-file mlm) ;;
     mlm-bh:e2e) cmd=(mlm -i "$G" -i "$P" -i "$K" --max-p "$MAXP" --output-file mlm --report modern --correction bh) ;;
-    fast:writer) cmd=("${replay[@]}" --operation fast-association --set "maxP=$MAXP" --set "maxThreads=$THREADS"
-      --set writeToFile=true --set outputFile=fast.txt) ;;
+    fast:writer | fast-dominance:writer)
+      cmd=("${replay[@]}" --operation fast-association --set "maxP=$MAXP" --set "maxThreads=$THREADS"
+        --set writeToFile=true --set outputFile=fast.txt)
+      [[ "$method" == fast-dominance ]] && cmd+=(--set encoding=additiveDominance) ;;
     glm:writer | glm-bh:writer)
       cmd=("${replay[@]}" --operation glm --set "maxP=$MAXP" --set saveToFile=true --set siteFile=stats.txt
         --set alleleFile=genotypes.txt)
@@ -179,7 +184,9 @@ run() {
       cmd=("${replay[@]}" -i "$K" --operation mlm --set "maxP=$MAXP" --set outputFile=mlm)
       [[ "$method" == mlm-bh ]] && cmd+=(--set report=modern --set correction=bh) ;;
     # The in-memory table, as scripts/bench/association.sh's compute mode times it; -bh adds BH's adjustment.
-    fast:compute) cmd=("${bench[@]}" --operation fast-association --set "maxP=$MAXP" --set "maxThreads=$THREADS") ;;
+    fast:compute | fast-dominance:compute)
+      cmd=("${bench[@]}" --operation fast-association --set "maxP=$MAXP" --set "maxThreads=$THREADS")
+      [[ "$method" == fast-dominance ]] && cmd+=(--set encoding=additiveDominance) ;;
     glm:compute | glm-bh:compute)
       cmd=("${bench[@]}" --operation glm --set "maxP=$MAXP")
       [[ "$method" == glm-bh ]] && cmd+=(--set correction=bh) ;;

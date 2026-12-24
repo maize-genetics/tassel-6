@@ -13,7 +13,8 @@
 #   overhead  the shipped scan with and without the profile
 #   extra     missing calls and the dominance model, profiled
 #   kernels   FastKernel.Reference against FastKernel.Tiled (tassel-6#284): 3, 200 (traits-check), and 2,000 traits.
-#             SPECS="TRAITS:MARKERS:MAXP ..." picks others; MARKERS is a number, check (traits-check), or all (traits100k)
+#             SPECS="TRAITS:MARKERS:MAXP[:ENCODING] ..." picks others; MARKERS is a number, check (traits-check), or all
+#             (traits100k), and ENCODING additive, the default, or additiveDominance (tassel-6#286)
 #   schedule  both kernels in this build and in another one, --base, the classpath.txt of its spikes:glm-bench:writeClasspath
 #             (tassel-6#285): KERNELS="ARM:KERNEL ..." and SPECS as above. Each of ROUNDS rounds runs every cell in a process
 #             of its own and starts one arm later than the last. PROFILE=1 adds the scan profile, which slows the runs
@@ -164,11 +165,12 @@ for suite in "${SUITES[@]}"; do
       done ;;
     kernels)
       for spec in ${SPECS:-3:100000:1e-5 200:check:1e-5 200:check:1 2000:4096:1e-5}; do
-        IFS=: read -r traits markers maxp <<<"$spec"
+        IFS=: read -r traits markers maxp encoding <<<"$spec"
         data=$(spec_data "$markers")
         for w in $LIST; do
           for kernel in reference tiled; do
-            cell kernels "$data" "$w" default --traits "$traits" --max-p "$maxp" --kernel $kernel
+            cell kernels "$data" "$w" default --traits "$traits" --max-p "$maxp" --encoding "${encoding:-additive}" \
+              --kernel $kernel
           done
         done
       done ;;
@@ -178,13 +180,13 @@ for suite in "${SUITES[@]}"; do
       read -r -a arms <<<"${KERNELS:-base:reference branch:reference base:tiled branch:tiled}"
       for ((round = 0; round < ROUNDS; round++)); do
         for spec in ${SPECS:-3:100000:1e-5 200:check:1e-5 200:check:1 2000:4096:1e-5 2000:4096:1}; do
-          IFS=: read -r traits markers maxp <<<"$spec"
+          IFS=: read -r traits markers maxp encoding <<<"$spec"
           data=$(spec_data "$markers")
           for w in $LIST; do
             for ((i = 0; i < ${#arms[@]}; i++)); do
               arm="${arms[(i + round) % ${#arms[@]}]}"
               if [[ "${arm%%:*}" == base ]]; then CP="$(cat "$BASE")"; else CP="$own"; fi
-              options=(--traits "$traits" --max-p "$maxp" --kernel "${arm#*:}")
+              options=(--traits "$traits" --max-p "$maxp" --encoding "${encoding:-additive}" --kernel "${arm#*:}")
               if [[ "${PROFILE:-0}" == 1 ]]; then options+=("${profiled[@]}"); fi
               cell "schedule-$arm" "$data" "$w" default "${options[@]}"
             done

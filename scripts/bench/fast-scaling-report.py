@@ -145,11 +145,11 @@ def main():
         first = runs[key][0]
         found = {r["records"] for k in (base, key) for r in runs[k]}
         rate = int(first["traits"]) * int(first["markers"]) / wall(key) / 1e6
-        rows.append([key[7], first["markers"], f"{key[8]:g}", key[2], first["run_markers"],
+        rows.append([key[9], key[7], first["markers"], f"{key[8]:g}", key[2], first["run_markers"],
                      seconds([float(r["wall_s"]) for r in runs[base]]), seconds([float(r["wall_s"]) for r in runs[key]]),
                      f"{wall(base) / wall(key):.2f}x", len(runs[key]), f"{rate:.2f}M", hardware(base)[2], hardware(key)[2],
                      found.pop() if len(found) == 1 else "DIFFER"])
-    table("Reference against tiled kernel", ["Traits", "Markers", "maxP", "Workers", "Markers per run", "Reference",
+    table("Reference against tiled kernel", ["Model", "Traits", "Markers", "maxP", "Workers", "Markers per run", "Reference",
           "Tiled", "Reference / tiled", "Runs each", "Tiled tests/s", "Fills, of matrix reads: reference", "Tiled",
           "Pairs"], rows)
 
@@ -157,13 +157,13 @@ def main():
     arms = ["base:reference", "branch:reference", "base:tiled", "branch:tiled"]
     cells = {}
     for key in [k for k in runs if k[0].startswith("schedule-")]:
-        cells.setdefault((key[7], runs[key][0]["markers"], key[8], key[2], key[10]), {})[key[0][len("schedule-"):]] = key
+        cells.setdefault((key[9], key[7], runs[key][0]["markers"], key[8], key[2], key[10]), {})[key[0][len("schedule-"):]] = key
     rows, busy = [], []
-    for (traits, markers, max_p, workers, profiled), keys in sorted(cells.items()):
+    for (model, traits, markers, max_p, workers, profiled), keys in sorted(cells.items()):
         def against(arm, other):
             return f"{wall(keys[other]) / wall(keys[arm]):.2f}x" if arm in keys and other in keys else "NA"
 
-        name = [traits, markers, f"{max_p:g}", workers]
+        name = [model, traits, markers, f"{max_p:g}", workers]
         found = {r["records"] for key in keys.values() for r in runs[key]}
         if profiled == "false":
             rows.append(name + [seconds([float(r["wall_s"]) for r in runs[keys[arm]]]) + f" n={len(runs[keys[arm]])}"
@@ -183,9 +183,9 @@ def main():
             busy.append(name + [arm, f"{sample[('scan', 'max_run_markers')]:.0f}", f"{shared:.0f}",
                                 f"{1e3 * time / len(mine):.0f} ms", f"{idle:.1f}", share("start_s"), share("tail_s"),
                                 part("blocks_s"), part("sink_s")])
-    table("Schedule: this build against another", ["Traits", "Markers", "maxP", "Workers", *arms, "Reference: branch",
+    table("Schedule: this build against another", ["Model", "Traits", "Markers", "maxP", "Workers", *arms, "Reference: branch",
           "Tiled: branch", "Branch tiled against base reference", "Pairs"], rows)
-    table("Schedule: hand-offs and idle workers, profiled", ["Traits", "Markers", "maxP", "Workers", "Arm",
+    table("Schedule: hand-offs and idle workers, profiled", ["Model", "Traits", "Markers", "maxP", "Workers", "Arm",
           "Markers per run", "Hand-offs", "Wall", "Idle, % of worker time", "Waiting to start %", "Waiting for the last %",
           "Reading blocks, % of wall", "Sink %"], busy)
 
