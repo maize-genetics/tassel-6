@@ -189,10 +189,10 @@ internal enum class FastKernel {
     Reference,
 
     /**
-     * [TiledWorker] (tassel-6#284): up to [TILE_MARKERS] markers of a run against every trait together, so
-     * the trait residuals are read from memory once per tile instead of once per marker. Its results are
-     * [Reference]'s bit for bit. A tile is never more than a worker's share of a run ([fastRunLength]). Where that is one
-     * marker, and under [MarkerEncoding.additiveDominance], it scans as [Reference] does.
+     * [TiledWorker] (tassel-6#284, tassel-6#286): up to [TILE_MARKERS] markers of a run against every trait together, so
+     * the trait residuals are read from memory once per tile instead of once per marker. Its results are [Reference]'s
+     * bit for bit under both marker models. A tile is never more than a worker's share of a run ([fastRunLength]). Where
+     * that is one marker, the additive model scans as [Reference] does.
      */
     Tiled,
 }
@@ -406,7 +406,7 @@ internal fun fastRunLength(options: FastAssociationOptions, traits: Int, workers
 internal fun fastFirstBlockRun(options: FastAssociationOptions, traits: Int, workers: Int): Int {
     val longest = fastRunLength(options, traits, workers)
     val short = options.chunkRecords / traits
-    return if (short >= workers.toLong() * PASS_MARKERS) minOf(short, longest) else longest
+    return if (short >= workers.toLong() * PASS_COLUMNS) minOf(short, longest) else longest
 }
 
 /**
@@ -793,6 +793,14 @@ private open class FastWorker(protected val plan: FastPlan, protected val clock:
     var oneDf = 0
         private set
 
+    /** What [orthogonalize] scales the dosage's inner products by: the inverse of its norm. */
+    protected var dosageScale = 0.0
+        private set
+
+    /** As [dosageScale] for what the dosage leaves of the heterozygote indicator; 0 in a 1-df test, which leaves it out. */
+    protected var indicatorScale = 0.0
+        private set
+
     /**
      * Tests the markers this worker takes from [queue], which counts from marker [first] of the table as [hits] does, and
      * leaves the pairs that reach the threshold in [hits].
@@ -925,10 +933,17 @@ private open class FastWorker(protected val plan: FastPlan, protected val clock:
     }
 
     /**
-     * EqtlAssociationPlugin's marker (`additiveDominanceSite`, `solveForR(pos, add, dom)`): the dosage with a missing
-     * call at the observations' mean dosage, and the heterozygote indicator, tested together.
+     * Codes the copied site as EqtlAssociationPlugin does (`additiveDominanceSite`), each column centered: the dosage,
+     * with a missing call at the observations' mean dosage, into the [FastPlan.n] values of [dosage] from [dosageOffset],
+     * and the heterozygote indicator into those of [indicator] from [indicatorOffset]. With no call at all both are 0.
      */
-    private fun scanDominance(stats: AlleleStats, hits: MarkerHits) {
+    protected fun codeDominance(
+        stats: AlleleStats,
+        dosage: DoubleArray,
+        dosageOffset: Int,
+        indicator: DoubleArray,
+        indicatorOffset: Int,
+    ) {
         val major = stats.majorAllele
         val n = plan.n
         var sum = 0.0
@@ -937,72 +952,94 @@ private open class FastWorker(protected val plan: FastPlan, protected val clock:
         for (i in 0 until n) {
             val genotype = genotype(i)
             if (genotype == Genotype.UNKNOWN) {
-                x[i] = Double.NaN
-                d[i] = 0.0
+                dosage[dosageOffset + i] = Double.NaN
+                indicator[indicatorOffset + i] = 0.0
                 continue
             }
             var value = 0.0
             if (Genotype.firstAllele(genotype) == major) value += 0.5
             if (Genotype.secondAllele(genotype) == major) value += 0.5
-            x[i] = value
+            dosage[dosageOffset + i] = value
             sum += value
             called++
             // Genotype.isHeterozygous, as TASSEL 5's: a half call such as A/N has two different allele codes.
-            d[i] = if (Genotype.isHeterozygous(genotype)) 1.0 else 0.0
-            heterozygous += d[i]
+            val het = if (Genotype.isHeterozygous(genotype)) 1.0 else 0.0
+            indicator[indicatorOffset + i] = het
+            heterozygous += het
         }
-        if (called == 0) {
-            clock?.lap(FastScanPhase.Code)
-            // Every call missing: TASSEL 5's mean is NaN, so is every r2, and nothing is reported.
-            invariant++
-            return
-        }
-        // TASSEL 5 replaces each missing dosage with the mean and then centers both columns.
-        val mean = sum / called
+        // TASSEL 5 replaces each missing dosage with the mean and then centers both columns. With every call missing
+        // its mean is NaN, so is every r2, and nothing is reported; here the column is constant, which is not tested.
+        val mean = if (called == 0) 0.0 else sum / called
         var centered = 0.0
         for (i in 0 until n) {
-            if (x[i].isNaN()) x[i] = mean
-            centered += x[i]
+            if (dosage[dosageOffset + i].isNaN()) dosage[dosageOffset + i] = mean
+            centered += dosage[dosageOffset + i]
         }
         centered /= n
-        val dominanceMean = heterozygous / n
+        val indicatorMean = heterozygous / n
         for (i in 0 until n) {
-            x[i] -= centered
-            d[i] -= dominanceMean
+            dosage[dosageOffset + i] -= centered
+            indicator[indicatorOffset + i] -= indicatorMean
         }
-        clock?.lap(FastScanPhase.Code)
-        plan.qr.applyQt(x)
-        plan.qr.applyQt(d)
-        val rank = plan.rank
+    }
+
+    /**
+     * Makes the two rotated columns of a marker, at the offsets [codeDominance] put them, orthogonal, as
+     * EqtlAssociationPlugin does (`solveForR(pos, add, dom)`): takes the dosage's share out of the indicator. Returns the
+     * df of the marker's tests and sets [dosageScale] and [indicatorScale]. It is 2; 1 when the indicator has nothing left,
+     * which counts as [oneDf]; or 0 when the dosage has nothing left, so the marker is not tested and counts as
+     * [invariant].
+     */
+    protected fun orthogonalize(
+        dosage: DoubleArray,
+        dosageOffset: Int,
+        indicator: DoubleArray,
+        indicatorOffset: Int,
+    ): Int {
         var xx = 0.0
         var xd = 0.0
-        for (i in rank until n) {
-            xx += x[i] * x[i]
-            xd += x[i] * d[i]
+        for (i in plan.rank until plan.n) {
+            val x = dosage[dosageOffset + i]
+            xx += x * x
+            xd += x * indicator[indicatorOffset + i]
         }
-        val additiveNorm = sqrt(xx)
-        if (additiveNorm < INVARIANT_NORM) {
-            clock?.lap(FastScanPhase.Rotate)
+        val dosageNorm = sqrt(xx)
+        if (dosageNorm < INVARIANT_NORM) {
             // TASSEL 5 divides by the additive column's zero norm here and reports nothing for the marker.
             invariant++
-            return
+            return 0
         }
         val multiple = xd / xx
         var dd = 0.0
-        for (i in rank until n) {
-            d[i] -= multiple * x[i]
-            dd += d[i] * d[i]
+        for (i in plan.rank until plan.n) {
+            val d = indicator[indicatorOffset + i] - multiple * dosage[dosageOffset + i]
+            indicator[indicatorOffset + i] = d
+            dd += d * d
         }
-        val dominanceNorm = sqrt(dd)
-        val df = if (dominanceNorm < INVARIANT_NORM) 1 else 2
+        val indicatorNorm = sqrt(dd)
+        val df = if (indicatorNorm < INVARIANT_NORM) 1 else 2
         if (df == 1) oneDf++
+        dosageScale = 1.0 / dosageNorm
+        indicatorScale = if (df == 2) 1.0 / indicatorNorm else 0.0
+        return df
+    }
+
+    /** EqtlAssociationPlugin's test of one marker, its dosage and heterozygote indicator together, against every trait. */
+    private fun scanDominance(stats: AlleleStats, hits: MarkerHits) {
+        codeDominance(stats, x, 0, d, 0)
+        clock?.lap(FastScanPhase.Code)
+        plan.qr.applyQt(x)
+        plan.qr.applyQt(d)
+        val df = orthogonalize(x, 0, d, 0)
+        clock?.lap(FastScanPhase.Rotate)
+        if (df == 0) return
         hits.df = df
         val threshold = if (df == 1) plan.keepR2 else plan.keepR2TwoDf
-        val additiveScale = 1.0 / additiveNorm
-        val dominanceScale = if (df == 2) 1.0 / dominanceNorm else 0.0
-        val length = n - rank
+        val additiveScale = dosageScale
+        val dominanceScale = indicatorScale
+        val rank = plan.rank
+        val length = plan.n - rank
         val residuals = plan.residuals.data
-        clock?.lap(FastScanPhase.Rotate)
         for (t in plan.traits.indices) {
             val offset = t * length
             var additiveDot = 0.0
@@ -1042,40 +1079,53 @@ private open class FastWorker(protected val plan: FastPlan, protected val clock:
  */
 internal const val TILE_MARKERS = 32
 
-/** Markers and traits whose inner products [TiledWorker] adds up in one pass over the observations. */
-private const val PASS_MARKERS = 2
+/** Marker columns and traits whose inner products [TiledWorker] adds up in one pass over the observations. */
+private const val PASS_COLUMNS = 2
 private const val PASS_TRAITS = 4
 
 /**
- * One worker under [FastKernel.Tiled] (tassel-6#284). Codes up to [TILE_MARKERS] markers side by side, applies the base
- * model's `Q'` to all of them, and then takes the traits in order, testing every marker of the tile against
- * [PASS_TRAITS] traits before the next ones. A trait's residuals are thus read from memory once per tile, and are in
- * cache for the tile's other markers.
+ * One worker under [FastKernel.Tiled] (tassel-6#284, tassel-6#286). Codes up to [TILE_MARKERS] markers side by side,
+ * applies the base model's `Q'` to all of them, and then takes the traits in order, testing every marker of the tile
+ * against [PASS_TRAITS] traits before the next ones. A trait's residuals are thus read from memory once per tile, and are
+ * in cache for the tile's other markers.
  *
- * [passDots] keeps eight inner products going at once, each in a sum of its own that starts at zero and adds its
- * products in observation order, exactly as [FastWorker] adds them. The coding, `Q'` ([HouseholderQr.applyQt] gives a
- * column the same bits in any company), norms, and scaling are the reference's too, so `r2` is the reference's bit for
- * bit. No pair can fall on the other side of the threshold, and there are no borderline pairs to settle with the
- * reference path.
+ * [passDots] keeps eight inner products going at once, those of two columns with four traits: two markers' dosages, or
+ * under [FastPlan.dominance] the dosage and the heterozygote indicator of one marker tested with 2 df. Markers whose
+ * indicator is aliased have one column and go two to a pass, as under the additive model.
  *
- * Works in `8 n` bytes per marker of a tile, 256 KB for a full tile of 1,000 observations, and holds no products but
- * the eight in flight. A pair that reaches the threshold goes to its own marker's [MarkerHits].
+ * Each product is a sum of its own that starts at zero and adds in observation order, exactly as [FastWorker] adds it. The
+ * coding, `Q'` ([HouseholderQr.applyQt] gives a column the same bits in any company), orthogonalization, norms, and scaling
+ * are the reference's too, so `r2` is the reference's bit for bit. No pair can fall on the other side of its threshold, and
+ * there are no borderline pairs to settle with the reference path.
  *
- * In a tile of one marker every trait is read for that marker alone and passes gain nothing, so the scan is
- * [FastWorker]'s. So is a scan under [FastPlan.dominance].
+ * Works in `8 n` bytes per column of a tile, 256 KB for a full tile of 1,000 observations and twice that under
+ * [FastPlan.dominance], and holds no products but the eight in flight. A pair that reaches the threshold goes to its own
+ * marker's [MarkerHits].
+ *
+ * In a tile of one marker every trait is read for that marker alone. An additive one leaves half of each pass unused, so
+ * the scan is [FastWorker]'s. Under [FastPlan.dominance] it still goes through the passes, which took half to nine tenths
+ * of the reference's time on one worker and about as long on 64 (`docs/poc/benchmarks.md`).
  *
  * @param tileMarkers The most markers a worker takes at a time, and so the size of a full tile.
  */
 private class TiledWorker(plan: FastPlan, clock: FastScanProfile.Worker?, tileMarkers: Int) : FastWorker(plan, clock) {
-    /** The tile's markers, a column each: coded, then rotated in place. */
-    private val tile = DenseMatrix(plan.n, if (plan.dominance) 0 else tileMarkers)
+    /**
+     * The tile's columns, coded, then rotated in place: the dosage of each marker, and under [FastPlan.dominance] then the
+     * heterozygote indicator of each, so that marker `c` of `count` has columns `c` and `count + c`.
+     */
+    private val tile = DenseMatrix(plan.n, if (plan.dominance) 2 * tileMarkers else tileMarkers)
 
-    /** The columns of [tile] with variation left once the base model is projected out, and their norms' inverses. */
-    private val kept = IntArray(tileMarkers)
-    private val scales = DoubleArray(tileMarkers)
+    /** The markers of the tile to test on their dosage alone, those with variation left once the base model is projected out. */
+    private val single = IntArray(tileMarkers)
 
-    /** The products of one pass: the first marker's with each trait, then the second's. */
-    private val dots = DoubleArray(PASS_MARKERS * PASS_TRAITS)
+    /** The markers of the tile to test on both columns, with 2 df. */
+    private val joint = IntArray(if (plan.dominance) tileMarkers else 0)
+
+    /** What each column of [tile] scales its products by: the inverse of its norm. */
+    private val scales = DoubleArray(tile.columns)
+
+    /** The products of one pass: the first column's with each trait, then the second's. */
+    private val dots = DoubleArray(PASS_COLUMNS * PASS_TRAITS)
 
     override fun testMarkers(
         block: SiteBlock,
@@ -1086,13 +1136,18 @@ private class TiledWorker(plan: FastPlan, clock: FastScanProfile.Worker?, tileMa
         made: MarkerArrays?,
     ) {
         val count = markers.last - markers.first + 1
-        if (plan.dominance || count == 1) return super.testMarkers(block, first, markers, queue, hits, made)
-        for (column in 0 until count) {
-            block.copySiteGenotypes(first + markers.first + column, site)
+        if (count == 1 && !plan.dominance) return super.testMarkers(block, first, markers, queue, hits, made)
+        val n = plan.n
+        for (c in 0 until count) {
+            block.copySiteGenotypes(first + markers.first + c, site)
             val stats = AlleleStats.of(site)
-            hits[markers.first + column].begin(stats)
+            hits[markers.first + c].begin(stats)
             clock?.lap(FastScanPhase.Decode)
-            codeAdditive(stats, tile.data, column * plan.n)
+            if (plan.dominance) {
+                codeDominance(stats, tile.data, c * n, tile.data, (count + c) * n)
+            } else {
+                codeAdditive(stats, tile.data, c * n)
+            }
             clock?.lap(FastScanPhase.Code)
         }
         testTile(markers.first, count, queue, hits)
@@ -1105,42 +1160,74 @@ private class TiledWorker(plan: FastPlan, clock: FastScanProfile.Worker?, tileMa
 
     /** Tests the [count] coded markers of the tile, the first of them [firstHits] of [hits], against every trait. */
     private fun testTile(firstHits: Int, count: Int, queue: WorkQueue, hits: Array<MarkerHits>) {
-        plan.qr.applyQt(tile, count)
-        var markers = 0
-        for (column in 0 until count) {
-            val norm = residualNorm(tile.data, column * plan.n)
-            if (norm < INVARIANT_NORM) {
-                invariant++
-                continue
+        plan.qr.applyQt(tile, if (plan.dominance) 2 * count else count)
+        var singles = 0
+        var joints = 0
+        for (c in 0 until count) {
+            when (if (plan.dominance) splitDominance(c, count) else splitAdditive(c)) {
+                1 -> single[singles++] = c
+                2 -> {
+                    joint[joints++] = c
+                    hits[firstHits + c].df = 2
+                }
             }
-            kept[markers] = column
-            scales[markers] = 1.0 / norm
-            markers++
         }
         clock?.lap(FastScanPhase.Rotate)
         val traits = plan.traits.size
         for (t in 0 until traits step PASS_TRAITS) {
             queue.ensureActive()
             val width = minOf(PASS_TRAITS, traits - t)
-            for (m in 0 until markers step PASS_MARKERS) {
-                val pair = minOf(PASS_MARKERS, markers - m)
-                passDots(kept[m], kept[m + pair - 1], t, width)
-                for (k in m until m + pair) {
+            for (m in 0 until joints) {
+                val c = joint[m]
+                passDots(c, count + c, t, width)
+                for (j in 0 until width) {
+                    val rx = dots[j] * scales[c]
+                    val rd = dots[PASS_TRAITS + j] * scales[count + c]
+                    val r2 = rx * rx + rd * rd
+                    if (r2 >= plan.keepR2TwoDf) hits[firstHits + c].add(t + j, r2)
+                }
+            }
+            for (m in 0 until singles step PASS_COLUMNS) {
+                val pair = minOf(PASS_COLUMNS, singles - m)
+                passDots(single[m], single[m + pair - 1], t, width)
+                for (k in 0 until pair) {
+                    val c = single[m + k]
                     for (j in 0 until width) {
-                        val r = dots[(k - m) * PASS_TRAITS + j] * scales[k]
+                        val r = dots[k * PASS_TRAITS + j] * scales[c]
                         val r2 = r * r
-                        if (r2 >= plan.keepR2) hits[firstHits + kept[k]].add(t + j, r2)
+                        if (r2 >= plan.keepR2) hits[firstHits + c].add(t + j, r2)
                     }
                 }
             }
         }
-        clock?.countTests(markers * traits)
+        clock?.countTests((singles + joints) * traits)
         clock?.lap(FastScanPhase.Test)
+    }
+
+    /** The df of the tests of the rotated marker [c], 0 when its dosage has nothing left, and its [scales]. */
+    private fun splitAdditive(c: Int): Int {
+        val norm = residualNorm(tile.data, c * plan.n)
+        if (norm < INVARIANT_NORM) {
+            invariant++
+            return 0
+        }
+        scales[c] = 1.0 / norm
+        return 1
+    }
+
+    /** As [splitAdditive] for the two columns of marker [c] of [count], which it makes orthogonal ([orthogonalize]). */
+    private fun splitDominance(c: Int, count: Int): Int {
+        val df = orthogonalize(tile.data, c * plan.n, tile.data, (count + c) * plan.n)
+        if (df > 0) {
+            scales[c] = dosageScale
+            scales[count + c] = indicatorScale
+        }
+        return df
     }
 
     /**
      * Fills [dots] with the inner products of the residual coordinates of columns [c0] and [c1] of [tile] with those of
-     * the [width] traits from [trait]. A pass cut short by the last marker or trait repeats it, and the caller leaves
+     * the [width] traits from [trait]. A pass cut short by the last column or trait repeats it, and the caller leaves
      * the repeats alone.
      */
     private fun passDots(c0: Int, c1: Int, trait: Int, width: Int) {
