@@ -400,8 +400,8 @@ internal fun fastRunLength(options: FastAssociationOptions, traits: Int, workers
  * The most markers of a run in a scan's first site block: what one chunk of results holds if every pair is reported, where
  * that is a full pass of the tiled kernel for each of [workers], and [fastRunLength] where it is not. Code is slow until it
  * has been compiled. In a run of one chunk each marker's records are made right after its tests, so the two warm up
- * together; in a longer one the records wait, and with 200 traits and every pair reported a complete command took an
- * eighth longer (tassel-6#285).
+ * together; in a longer one the records wait, and with 200 traits and every pair reported a complete command took a
+ * sixth longer (tassel-6#285).
  */
 internal fun fastFirstBlockRun(options: FastAssociationOptions, traits: Int, workers: Int): Int {
     val longest = fastRunLength(options, traits, workers)
@@ -424,7 +424,7 @@ internal fun fastChunkLimit(options: FastAssociationOptions, traits: Int, worker
 /**
  * Full tiles a run holds for every worker (tassel-6#285). Workers take tiles in turn, so with two a fast one can do more
  * than its share: on 64 workers and 2,000 traits they waited 12% of the time for the last one, against 17% with one. Four
- * was no faster on 16 workers, and what a run may hold in memory grows with it (`docs/poc/benchmarks.md`).
+ * was within noise of two on 16 workers, and what a run may hold in memory grows with it (`docs/poc/benchmarks.md`).
  */
 internal const val RUN_TILES = 2
 
