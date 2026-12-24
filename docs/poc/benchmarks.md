@@ -2747,6 +2747,147 @@ In [`bench-285/`](bench-285/): `runs.tsv` (every scan of the campaign, warm-ups 
 scan), `e2e.tsv`, `memory.tsv`, `first-scans.tsv` and `tiles-per-worker*.tsv` (trial builds), and `environment.tsv` with the
 commits and input hashes.
 
+## FastAssociation's additive plus dominance model in tiles (#286)
+
+`FastKernel.Tiled` now tests the additive plus dominance model in tiles too. A marker tested with 2 df has two columns, its
+dosage and its heterozygote indicator, and one pass takes both against four traits. A marker whose indicator adds nothing
+(1 df) has one column, and two of those share a pass, as under the additive model. Its records are the scalar scan's
+**bit for bit** under both models. The default is still `FastKernel.Reference`; #287 chooses.
+
+### Result
+
+`base` is `9ad2cd0`, before this change, where `Tiled` ran the scalar loop under this model, and `branch` is `6a24424`. About
+1,000 taxa with 3.4% heterozygous calls, so nearly every marker has 2 df. Compute only, median wall time (range).
+
+| Traits x markers | `maxP` | Workers | Reference, base | Reference, branch | Tiled, branch | Tiled against base | Tiled, tests/s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 2,000 x 4,096 | 1e-5 | 1 | 18.83 s (18.83 to 19.64) | 19.91 s (18.82 to 21.40) | 9.56 s (9.03 to 10.01) | 1.97x | 0.86 M |
+| | 1e-5 | 4 | 6.09 s (6.02 to 6.16) | 5.96 s (5.93 to 6.16) | 3.00 s (2.98 to 3.08) | 2.03x | 2.73 M |
+| | 1e-5 | 64 | 2.94 s (2.03 to 3.58) | 3.06 s (1.69 to 3.57) | **0.46 s** (0.43 to 1.25) | 6.4x | 17.7 M |
+| | 1 | 64 | 3.63 s (1.87 to 4.00) | 2.20 s (1.72 to 3.01) | **0.88 s** (0.72 to 1.33) | 4.1x | 9.3 M |
+| 200 x 10,000 (`traits-check`) | 1e-5 | 1 | 4.80 s (4.43 to 5.31) | 4.63 s (4.42 to 5.19) | 2.83 s (2.76 to 3.17) | 1.70x | 0.71 M |
+| | 1e-5 | 4 | 1.56 s (1.50 to 1.61) | 1.52 s (1.46 to 1.56) | 0.90 s (0.87 to 0.94) | 1.75x | 2.24 M |
+| | 1e-5 | 64 | 0.178 s (0.164 to 0.195) | 0.182 s (0.158 to 0.193) | 0.175 s (0.160 to 0.195) | 1.02x | 11.4 M |
+| | 1 | 1 | 6.62 s (6.57 to 6.68) | 6.60 s (6.56 to 6.85) | 4.96 s (4.95 to 4.99) | 1.33x | 0.40 M |
+| | 1 | 4 | 2.25 s (2.23 to 2.26) | 2.22 s (2.21 to 2.32) | 1.73 s (1.72 to 1.76) | 1.30x | 1.15 M |
+| | 1 | 64 | 0.268 s (0.251 to 0.308) | 0.274 s (0.259 to 0.321) | 0.255 s (0.245 to 0.288) | 1.05x | 7.8 M |
+| 3 x 100,000 | 1e-5 | 1 | 5.96 s (5.86 to 6.04) | 6.21 s (6.08 to 6.43) | 5.18 s (5.12 to 5.24) | 1.15x | 0.06 M |
+| | 1e-5 | 4 | 1.86 s (1.84 to 1.91) | 1.94 s (1.90 to 1.96) | 1.61 s (1.55 to 1.68) | 1.16x | 0.19 M |
+| | 1e-5 | 64 | 0.455 s (0.429 to 0.506) | 0.459 s (0.416 to 0.516) | 0.470 s (0.454 to 0.527) | 0.97x | 0.64 M |
+
+Every arm of a cell reports the same number of pairs. Each cell has 3 processes an arm in rounds: of 1 or 2 runs at 1 and 4
+workers, and at 64 of 3 runs with 2,000 traits and 9 with fewer.
+
+- **With 2,000 traits it is 2.0x as fast on 1 and 4 workers, and 4x to 6x on 64.** There the trait matrix no longer fits in
+  cache, which is what tiles are for (#282). The gain is less than the additive model's, which tests one column instead
+  of two in each half of a pass and in #285 was up to 12x as fast.
+- **On 64 workers with 200 traits or fewer it gains nothing.** With 3 traits it is slower on short scans (below). #287
+  should keep the scalar route there.
+- **The default loop is 2% to 4% slower with 3 traits on 1 and 4 workers**, in all three campaigns that timed it. Its coding
+  and orthogonalization are functions now, which both kernels call. Reading the dosage once instead of twice in the coding
+  did not win it back. With 2,000 traits on one worker its medians were 4% and 6% slower in two campaigns, inside a range of
+  14%. Elsewhere it is level or too noisy to tell.
+- **The additive model's tiles are unchanged**: within 3% of base in every cell timed, which are 200 and 2,000 traits on 1 and
+  4 workers, and 3, 200, and 2,000 on 64.
+
+### Full size
+
+`traits100k` (1,000 taxa x 100,000 markers x 2,000 traits), 64 workers, `maxP` 1e-5, 17,516 pairs from each. One process of
+three runs, without a warm-up:
+
+| Scan | Wall |
+|---|---:|
+| Reference | 42.1 s (38.4 to 42.7) |
+| Tiled | 10.8 s (10.5 to 12.9) |
+
+A second campaign had the reference at 54.9 s (48.8 to 67.3), so the gain is 3.9x to 4.9x. The additive model's tiled scan
+took 5.2 s in #285. TASSEL 5's `EqtlAssociationPlugin` was not timed.
+
+### Whole command
+
+`fast-association --write-to-file --max-p 1`, 64 threads, after one discarded round. `tiled` is the branch with the default
+switched, a build that exists only for this table.
+
+| Input and model | Runs | base | branch | tiled | Report |
+|---|---:|---:|---:|---:|---|
+| `traits-check`, additive plus dominance | 5 | 6.86 s (6.43 to 7.43) | 6.45 s (5.75 to 6.55) | 5.24 s (4.90 to 5.79) | 121,943,901 bytes, identical |
+| `traits-check`, additive | 5 | 5.58 s (5.38 to 5.68) | 5.70 s (5.46 to 5.78) | 5.36 s (5.15 to 5.52) | 121,950,224 bytes, identical |
+| 2,000 x 4,096, additive plus dominance | 3 | 16.19 s (16.14 to 16.73) | 16.14 s (16.08 to 16.34) | 13.83 s (12.94 to 14.14) | 512,360,171 bytes, identical |
+
+What a user gets is unchanged within noise. The tiled build is 1.2x to 1.3x as fast under this model: most of such a command
+is reading, making records, and writing.
+
+### Microbenchmark, and 1-df markers
+
+`FastAssociationBenchmarkTest`, in-memory synthetic panels of 1,000 taxa, 3 runs after a warm-up. Under the dominance model it
+now has a panel with 5% heterozygotes, where every marker has 2 df, and an inbred one, where every marker has 1. It fails
+unless the records are equal, which they were. Speedup of `Tiled` over `Reference`, with its median wall time:
+
+| Traits | Workers | Additive | Dominance, 2 df | Dominance, 1 df |
+|---:|---:|---:|---:|---:|
+| 3 | 1 | 1.32x (0.270 s) | 1.25x (0.443 s) | 1.34x (0.366 s) |
+| 3 | 64 | 0.98x (0.058 s) | **0.71x** (0.076 s) | **0.76x** (0.065 s) |
+| 200 | 1 | 3.12x (0.491 s) | 1.79x (0.934 s) | 3.03x (0.547 s) |
+| 200 | 64 | 1.50x (0.058 s) | 0.96x (0.083 s) | 1.12x (0.069 s) |
+| 2,000 | 1 | 4.35x (2.172 s) | 2.58x (4.061 s) | 4.37x (2.119 s) |
+| 2,000 | 64 | 10.77x (0.180 s) | 6.57x (0.280 s) | 10.97x (0.181 s) |
+
+On one worker, and with 2,000 traits on 64, an inbred panel gains as much as the additive model: a 1-df marker skips its empty
+column, which the scalar loop still multiplies out.
+
+### What was tried
+
+- **Tiles made by the workers.** The scan makes all tiles before it starts, 512 KB for each worker under this model, on one
+  thread. That is why short scans of 3 traits lose on 64 workers. Making each for its worker's first markers cut a scan of
+  3 x 4,096 from 45 to 35 ms (the reference takes 26), and 200 traits from 0.170 to 0.164 s. But 2,000 x 4,096 went from
+  0.41 s (0.39 to 0.50) to 0.50 s (0.39 to 0.78), 20 runs each. Why was not looked into. Tiles are for many traits, so it was
+  dropped.
+- **Tiles of 16 markers**, which have as many columns as 32 additive ones: within 3% of 32 on 1 and 4 workers and at full size
+  (11.4 s against 11.1 s). On 64 workers 200 traits took 0.177 s against 0.184 s, and 2,000 x 4,096 took 0.45 s against 0.51 s,
+  the latter from one slow process of three. Not enough to give the models tiles of their own, so it stays 32.
+- **Tiles of one marker**, which the additive model leaves to the scalar loop. Under this one a 2-df marker fills a pass by
+  itself: 1.1x to 1.95x as fast on one worker, 0.94x to 1.16x on 64. So they go through the passes.
+
+### Why no recheck at the threshold
+
+As in #284, each product is a sum of its own in the reference's order. The coding and orthogonalization are one piece of code
+for both kernels, and `Q'` gives a column the same bits in any company. `FastTiledKernelTest` compares whole records for
+equality under both models.
+
+### Uncertainty
+
+- **The reference at 2,000 traits and 64 workers is noisy**, as in #282 and #285: up to 2x between runs. In a second campaign,
+  on the build with tiles made by the workers, the sparse cell gave 2.10 s against 0.54 s, so 3.9x. Use 4x to 6x.
+- **One tiled run of nine** there took 1.25 s; the others took 0.43 to 0.56 s.
+- **One machine**, the Opteron of #282. Wasm and Native are tested, not timed.
+
+### Protocol and data
+
+Same node, inputs, JDK, and pinning as #282, heap 16 GB (32 GB at full size), one warm-up scan discarded (five at 64 workers
+with 200 traits or fewer). Cells of 1 and 4 workers ran at the same time on NUMA nodes of their own; 64-worker cells ran
+alone. `BASE` is a checkout of `9ad2cd0`.
+
+```bash
+./gradlew -Ptassel.spikes=true :tassel-cli:installDist :spikes:glm-bench:writeClasspath   # in both checkouts
+CP=BASE/spikes/glm-bench/build/glm-bench/classpath.txt; DATA=build/bench/association/data; D=additiveDominance
+export KERNELS="base:reference branch:reference branch:tiled"
+SPECS="2000:4096:1e-5:$D 2000:4096:1:$D" scripts/bench/fast-scaling.sh --data $DATA --base $CP --out OUT-MANY \
+  --workers 64 --runs 3 --warmup 1 --rounds 3 schedule
+SPECS="3:100000:1e-5:$D 200:check:1e-5:$D 200:check:1:$D" scripts/bench/fast-scaling.sh --data $DATA --base $CP \
+  --out OUT-FEW --workers 64 --runs 9 --warmup 5 --rounds 3 schedule
+SPECS="2000:4096:1e-5:$D" scripts/bench/fast-scaling.sh --data $DATA --base $CP --out OUT-4 --workers 4 --runs 1 \
+  --warmup 1 --rounds 3 --first-cpu 32 schedule   # and so on for each cell of 1 and 4 workers
+python3 -I scripts/bench/fast-scaling-report.py OUT-MANY
+scripts/bench/association-ab.sh --base BASE/tassel-cli/build/install/tassel \
+  --candidate tassel-cli/build/install/tassel --data $DATA/traits-check --out OUT-E2E --mode e2e --rounds 5 \
+  --methods fast-dominance,fast --max-p 1 --threads 64 --heap 16g --pin
+TASSEL_BENCHMARK=1 ./gradlew :tassel-core:jvmTest --tests '*FastAssociationBenchmarkTest*' --rerun -i
+```
+
+In [`bench-286/`](bench-286/): `runs.tsv` (every scan of the campaign, warm-ups included), `e2e.tsv`, `microbenchmark.tsv`,
+`trials.tsv` (the builds that were tried and the second campaign, by build), and `environment.tsv` with the commits, the trial
+builds, and the input hashes.
+
 ## What is not here
 
 - **1,000 x 1,000,000 sites.** Behind `--million`. TASSEL 5's PCA will not fit in a reasonable heap
