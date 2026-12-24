@@ -63,6 +63,22 @@ class FastAssociationScheduleTest {
         assertEquals(Int.MAX_VALUE, fastChunkLimit(large, traits = Int.MAX_VALUE, workers = Int.MAX_VALUE))
     }
 
+    /** Even if every turn takes as long, no worker does more than its share of a run and a marker a turn. */
+    @Test
+    fun turnsShareARunEvenly() {
+        assertEquals(28, fastTurn(markers = 327, workers = 4))
+        assertEquals(TILE_MARKERS, fastTurn(markers = 4_096, workers = 64))
+        for (workers in listOf(1, 2, 3, 4, 7, 48, 64)) {
+            for (markers in 1..1_000) {
+                val turn = fastTurn(markers, workers)
+                val turns = dividedUp(markers, turn)
+                val each = dividedUp(turns, workers)
+                assertTrue(turn in 1..TILE_MARKERS, "$markers markers, $workers workers: $turn a turn")
+                assertTrue(each * turn <= dividedUp(markers, workers) + each, "$markers markers, $workers workers")
+            }
+        }
+    }
+
     /** Every pair reported: chunks are whole markers in order, never over the limit, and no smaller than they have to be. */
     @Test
     fun denseResultsComeInFullChunksWithinTheLimit() = runTest(timeout = 5.minutes) {

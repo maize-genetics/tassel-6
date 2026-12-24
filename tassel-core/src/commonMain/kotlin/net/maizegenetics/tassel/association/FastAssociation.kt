@@ -275,7 +275,7 @@ internal fun traitList(names: List<String>, shown: Int = 10): String {
  * in runs of markers ([fastRunLength]), in two steps:
  *
  * 1. Up to [workers] workers take the run's markers from the shared, read-only site block, up to [TILE_MARKERS] a turn
- *    ([shareWork]), and note the pairs that reach the threshold under their marker ([MarkerHits]), as numbers rather than
+ *    ([fastTurn], [shareWork]), and note the pairs that reach the threshold under their marker ([MarkerHits]), as numbers rather than
  *    records, so what a run holds stays small when every pair is reported.
  * 2. The run's markers are cut, in order, into chunks within [FastAssociationOptions.chunkRecords] records. The same
  *    workers make a chunk's records, and [sink] takes it before the next chunk is made. A run without hits sends nothing.
@@ -314,17 +314,15 @@ private suspend fun scanPlan(
     val total = genotypes.numberOfSites.toLong()
     val runLength = fastRunLength(options, plan.traits.size, workers)
     val chunkLimit = fastChunkLimit(options, plan.traits.size, workers)
-
-    // A full tile a turn, or less where a run has too few markers for every worker to get one.
-    fun turn(markers: Int) = minOf(TILE_MARKERS, dividedUp(markers, workers))
     // Off unless a benchmark asks for it (tassel-6#282).
     val profile = currentCoroutineContext()[FastScanProfile]
     val clocks = profile?.begin(workers, plan.traits.size, runLength)
     val longest = minOf(runLength.toLong(), total).toInt()
+    val tileMarkers = minOf(TILE_MARKERS, dividedUp(longest, workers)) // no turn is longer
     val states = Array(workers) {
         when (kernel) {
             FastKernel.Reference -> FastWorker(plan, clocks?.get(it))
-            FastKernel.Tiled -> TiledWorker(plan, clocks?.get(it), turn(longest))
+            FastKernel.Tiled -> TiledWorker(plan, clocks?.get(it), tileMarkers)
         }
     }
     val hits = Array(longest) { MarkerHits(plan.traits.size) }
@@ -337,7 +335,7 @@ private suspend fun scanPlan(
             val first = block.sites.first + start
             val length = minOf(runLength, count - start)
             profile?.lap(FastScanSection.Blocks)
-            val testers = shareWork(length, turn(length), workers) { w, queue ->
+            val testers = shareWork(length, fastTurn(length, workers), workers) { w, queue ->
                 states[w].scan(block, first, queue, hits)
             }
             profile?.endRun(testers, length)
@@ -378,6 +376,14 @@ private suspend fun scanPlan(
 internal fun fastRunLength(options: FastAssociationOptions, traits: Int, workers: Int): Int =
     maxOf(options.chunkRecords / traits.toLong(), workers.toLong() * RUN_TILES * TILE_MARKERS)
         .coerceAtMost(options.blockSize.toLong()).toInt()
+
+/**
+ * The markers a worker takes at a time from a run of [markers]: no more than a full tile, and as many turns for each worker
+ * as that takes. Full tiles alone would leave some workers a turn short: of 327 markers for four workers, 11 tiles, one
+ * worker would do 96 and the others would wait, where an even share is 82.
+ */
+internal fun fastTurn(markers: Int, workers: Int): Int =
+    dividedUp(markers, workers * dividedUp(markers, workers * TILE_MARKERS))
 
 /** The most records of a chunk ([FastAssociationOptions.chunkRecords]): always enough for one marker. */
 internal fun fastChunkLimit(options: FastAssociationOptions, traits: Int, workers: Int): Int =
