@@ -151,7 +151,7 @@ class FastScanProfile : AbstractCoroutineContextElement(FastScanProfile) {
         runs++
     }
 
-    /** Ends the making of a chunk's records on the first [bands] workers, begun at the last [lap]. */
+    /** Ends the making of a chunk's records on the first [bands] workers, begun at the last [lap]: 0 if a run made them. */
     internal fun endChunk(bands: Int) {
         endBands(FastScanSection.Records, bands)
         chunks++

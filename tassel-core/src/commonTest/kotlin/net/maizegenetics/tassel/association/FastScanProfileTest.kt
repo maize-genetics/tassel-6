@@ -119,26 +119,30 @@ class FastScanProfileTest {
         assertEquals(3L, profile.handOffs)
         assertTrue(profile.chunks in testable / 2L..testable / 2L + 3, "${profile.chunks} chunks of $testable markers")
 
-        // A second scan starts the profile over: one run holds the whole block, and its one chunk is shared.
+        // A second scan starts the profile over: one run holds the whole block, and its workers make its one chunk.
         scan(2, options(MarkerEncoding.additive, blockSize = sites, chunkRecords = Int.MAX_VALUE))
         assertEquals(1L, profile.runs)
         assertEquals(1L, profile.chunks)
-        assertEquals(2L, profile.handOffs)
+        assertEquals(1L, profile.handOffs)
         assertEquals(sites, profile.maxRunMarkers)
         assertEquals(sites, profile.minRunMarkers)
-        assertEquals(listOf(2L, 2L), profile.workers.map { it.bands })
+        assertEquals(listOf(1L, 1L), profile.workers.map { it.bands })
         assertEquals(sites.toLong(), profile.workers.sumOf { it.markers })
         assertEquals(testable * 4L, profile.workers.sumOf { it.records })
 
-        // Chunks of 40 markers, 20 a worker: the first run is as long as one, and those after it are not.
+        // Chunks of 100 markers. The first block's runs are no longer than one: 100 and 50 markers. The second block has a run
+        // of 128, which may not fit one, so its records are a second step for both workers, and a run of 22.
         val chunks = FastScanProfile()
         withContext(chunks) {
-            val options = options(MarkerEncoding.additive, blockSize = sites, chunkRecords = 160)
+            val options = options(MarkerEncoding.additive, blockSize = sites / 2, chunkRecords = 400)
             fastAssociationTable(input, options, workers = 2)
         }
-        assertEquals(4L, chunks.runs) // 40, 128, 128, and 4 markers
+        assertEquals(4L, chunks.runs)
         assertEquals(128, chunks.maxRunMarkers)
-        assertEquals(4, chunks.minRunMarkers)
+        assertEquals(22, chunks.minRunMarkers)
+        assertEquals(4L, chunks.chunks)
+        assertEquals(5L, chunks.handOffs)
+        assertEquals(testable * 4L, chunks.workers.sumOf { it.records })
 
         val measures = LinkedHashMap<Pair<String, String>, String>()
         profile.forEachMeasure { scope, measure, value -> measures[scope to measure] = value }

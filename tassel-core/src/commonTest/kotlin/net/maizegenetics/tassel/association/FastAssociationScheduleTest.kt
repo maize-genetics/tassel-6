@@ -44,15 +44,15 @@ class FastAssociationScheduleTest {
     private fun options(maxP: Double = 1.0, blockSize: Int = 4_096, chunkRecords: Int = 1) =
         FastAssociationOptions(maxP, blockSize = blockSize, chunkRecords = chunkRecords)
 
-    /** The marker after the run that holds [marker]: the first run may be short, and a run ends with its site block. */
+    /** The marker after the run that holds [marker]: the first block's may be short, and a run ends with its site block. */
     private fun runEnd(marker: Int, markers: Int, options: FastAssociationOptions, traits: Int, workers: Int): Int {
-        var end = 0
-        var length = fastFirstRun(options, traits, workers)
-        while (end <= marker) {
-            end = minOf(end + length, (end / options.blockSize + 1) * options.blockSize, markers)
-            length = fastRunLength(options, traits, workers)
+        val block = marker / options.blockSize
+        val length = when (block) {
+            0 -> fastFirstBlockRun(options, traits, workers)
+            else -> fastRunLength(options, traits, workers)
         }
-        return end
+        val start = block * options.blockSize
+        return minOf(start + ((marker - start) / length + 1) * length, start + options.blockSize, markers)
     }
 
     @Test
@@ -74,16 +74,16 @@ class FastAssociationScheduleTest {
         assertEquals(Int.MAX_VALUE, fastChunkLimit(large, traits = Int.MAX_VALUE, workers = Int.MAX_VALUE))
     }
 
-    /** Short only where a chunk's markers are a full pass for each worker, and never longer than the runs after it. */
+    /** Short only where a chunk's markers are a full pass for each worker, and never longer than the runs after them. */
     @Test
-    fun onlyTheFirstRunIsShort() {
+    fun theFirstBlocksRunsAreShort() {
         val options = FastAssociationOptions()
-        assertEquals(327, fastFirstRun(options, traits = 200, workers = 64))
+        assertEquals(327, fastFirstBlockRun(options, traits = 200, workers = 64))
         assertEquals(4_096, fastRunLength(options, traits = 200, workers = 64))
-        assertEquals(32, fastFirstRun(options, traits = 2_000, workers = 4))
+        assertEquals(32, fastFirstBlockRun(options, traits = 2_000, workers = 4))
         // 32 markers for 64 workers, and a block's worth with few traits: no shorter than the others.
         for (traits in listOf(3, 2_000, 100_000)) {
-            assertEquals(fastRunLength(options, traits, workers = 64), fastFirstRun(options, traits, workers = 64))
+            assertEquals(fastRunLength(options, traits, workers = 64), fastFirstBlockRun(options, traits, workers = 64))
         }
     }
 
@@ -196,15 +196,15 @@ class FastAssociationScheduleTest {
     /** While the sink holds a chunk no worker reads on, so results cannot pile up behind a slow report. */
     @Test
     fun workersWaitForASlowSink() = runTest(timeout = 5.minutes) {
-        val markers = 300
+        val markers = 420
         val traits = 9
         for (kernel in FastKernel.entries) {
             for (context in listOf(currentCoroutineContext(), Dispatchers.Default)) {
                 val read = AtomicInt(0)
                 val input = panel(markers, traits).watched { read.incrementAndFetch() }
-                val options = options(chunkRecords = 50)
+                val options = options(blockSize = 140, chunkRecords = 50)
                 val workers = 2
-                assertEquals(5, fastFirstRun(options, traits, workers))
+                assertEquals(5, fastFirstBlockRun(options, traits, workers))
                 assertEquals(128, fastRunLength(options, traits, workers))
                 val sink = Chunks { chunk ->
                     val before = read.load()
@@ -216,7 +216,8 @@ class FastAssociationScheduleTest {
                 }
                 withContext(context) { fastAssociation(input, options, sink, workers = workers, kernel = kernel) }
                 assertEquals(markers, read.load())
-                assertTrue(sink.all.size > 4, "${sink.all.size} chunks of 4 runs")
+                // 28 runs of the first block that are a chunk each at most, and four after it that are many.
+                assertTrue(sink.all.size > 32, "${sink.all.size} chunks")
             }
         }
     }
