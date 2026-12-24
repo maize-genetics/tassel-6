@@ -130,6 +130,16 @@ class FastScanProfileTest {
         assertEquals(sites.toLong(), profile.workers.sumOf { it.markers })
         assertEquals(testable * 4L, profile.workers.sumOf { it.records })
 
+        // Chunks of 40 markers, 20 a worker: the first run is as long as one, and those after it are not.
+        val chunks = FastScanProfile()
+        withContext(chunks) {
+            val options = options(MarkerEncoding.additive, blockSize = sites, chunkRecords = 160)
+            fastAssociationTable(input, options, workers = 2)
+        }
+        assertEquals(4L, chunks.runs) // 40, 128, 128, and 4 markers
+        assertEquals(128, chunks.maxRunMarkers)
+        assertEquals(4, chunks.minRunMarkers)
+
         val measures = LinkedHashMap<Pair<String, String>, String>()
         profile.forEachMeasure { scope, measure, value -> measures[scope to measure] = value }
         assertEquals("2", measures["scan" to "workers"])
