@@ -23,7 +23,7 @@ import kotlin.test.assertEquals
 /**
  * More tests than an `Int` counts, in a heap that could not hold a hundredth of them (tassel-6#287): a child JVM with
  * [HEAP] runs `fast-association` on 6 taxa, [MARKERS] markers, and [TRAITS] traits, 2.2 billion pairs, of which a sparse
- * `maxP` reports next to none. A byte a pair would be 17 times the heap.
+ * `maxP` reports next to none. A byte a pair would be 16 times the heap.
  */
 class FastAssociationMemoryTest {
     @Test
