@@ -1,0 +1,62 @@
+key	value
+date	2026-12-24 21:32 to 2026-12-25 00:29, local time; 16- and 17-worker cells until 00:47
+cpu	AMD Opteron(TM) Processor 6272
+cpus	64 (Thread(s) per core=1; Core(s) per socket=16; Socket(s)=4; NUMA node(s)=8; )
+affinity	0-63
+memory	503.4 GiB
+os	Rocky Linux 9.9 (Blue Onyx) (5.14.0-741.35.1.el9_9.x86_64)
+jdk	openjdk version "25.0.5.1" 2026-11-17 LTS
+numa_balancing	1
+transparent_hugepage	always
+cpu boost	on
+scaling_governor	performance
+pinning.64	0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,33,35,37,39,41,43,45,47,49,51,53,55,57,59,61,63
+pinning.at_once	1, 2, 4 and 8 workers: the arms of a round at once, each on NUMA nodes of its own
+arm.t5	TASSEL 5 v5.2.98 standalone
+arm.base	bc0c8e7
+arm.reference	8784fe0 with one line of FastAssociation.kt changed: val used = kernel ?: FastKernel.Reference
+arm.selected	8784fe0
+sha256.large/geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+sha256.large/pheno.txt	e572a613e4fb5911c04a53d6ca35eba5e3fdb6ed6e65b55ea1871a890738c2fb
+sha256.medium/geno.hmp.txt	748a3ffe9b45f40cacf5b152713966665fa4b330993729e140942f21fb57a480
+sha256.medium/pheno.txt	38126776268d3391131a16e9bfd31b1470cab7d2256e4c88f64199a0c8c3ce8f
+sha256.medium-missing/geno.hmp.txt	b8acc3a7ff0f2e71f5b9097f6a9b667103775f85b0e7c92bed5a41b17d0f4ebc
+sha256.medium-missing/pheno.txt	38126776268d3391131a16e9bfd31b1470cab7d2256e4c88f64199a0c8c3ce8f
+sha256.traits-check/geno.hmp.txt	b6fdc30e6cd0d5e689d42ed05eeed71feb9aadf6584c28913d64d90d947c2d5c
+sha256.traits-check/pheno.txt	79f47dcf7656dd5d893eeca983dd001f8579d5d31c6251d5a9e504cec59f93d3
+sha256.traits100k/geno.hmp.txt	748a3ffe9b45f40cacf5b152713966665fa4b330993729e140942f21fb57a480
+sha256.traits100k/pheno.txt	adc13fd5dd9f063ecd49971ceea4800f1f621fd6d24452ac1c1824a2256a1b40
+sha256.traits100k-first16384/geno.hmp.txt	211da967ead7894362a007ce92feda06fece8302ef3899446bf69a1fcd066130
+sha256.traits100k-first16384/pheno.txt	adc13fd5dd9f063ecd49971ceea4800f1f621fd6d24452ac1c1824a2256a1b40
+sha256.traits1m/geno.hmp.txt	da1c194707603686df70a7c9aa2212845d2988113da87a3277c512dbb92c79a5
+sha256.traits1m/pheno.txt	04fa27e39a99baac8d16714e246c63688ea04a8a2883dec4f00cfc3b1cb3f525
+heap.check/compute	-Xms16g -Xmx16g
+heap.check/e2e	-Xms16g -Xmx16g
+heap.check/glm-compute	-Xms16g -Xmx16g
+heap.check/glm-e2e	-Xms16g -Xmx16g
+heap.control/large-compute	-Xms32g -Xmx32g
+heap.control/large-compute-1	-Xms24g -Xmx24g
+heap.control/large-compute-4	-Xms24g -Xmx24g
+heap.control/large-e2e	-Xms32g -Xmx32g
+heap.control/large-glm-compute	-Xms32g -Xmx32g
+heap.control/large-glm-e2e	-Xms32g -Xmx32g
+heap.control/medium-compute	-Xms16g -Xmx16g
+heap.dominance/check-8	-Xms16g -Xmx16g
+heap.dominance/e2e-1	-Xms16g -Xmx16g
+heap.dominance/e2e-64	-Xms16g -Xmx16g
+heap.many/compute	-Xms32g -Xmx32g
+heap.many/e2e	-Xms32g -Xmx32g
+heap.million/e2e	-Xms64g -Xmx64g
+heap.million/e2e-more	-Xms64g -Xmx64g
+heap.million/permissive	-Xms64g -Xmx64g
+heap.missing/compute	-Xms16g -Xmx16g
+heap.missing/e2e	-Xms16g -Xmx16g
+heap.permissive/e2e	-Xms32g -Xmx32g
+heap.permissive/glm-e2e	-Xms32g -Xmx32g
+heap.sweep/compute-1	-Xms16g -Xmx16g
+heap.sweep/compute-16	-Xms16g -Xmx16g
+heap.sweep/compute-2	-Xms16g -Xmx16g
+heap.sweep/compute-32	-Xms16g -Xmx16g
+heap.sweep/compute-4	-Xms16g -Xmx16g
+heap.sweep/compute-64	-Xms16g -Xmx16g
+heap.sweep/compute-8	-Xms16g -Xmx16g

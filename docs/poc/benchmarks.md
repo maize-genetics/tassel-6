@@ -764,7 +764,9 @@ keeps 36,343.
 | traits100k | 64 | 29.0 s | 75.6 s ! (61.5 to 96.0) | 38.4 s | 90.1 s | 886.1 s |
 | traits1m | 64 | 327.3 s (1 run) | 814.8 s (1 run) | 383.0 s (1 run) | 695.4 s (1 run) | 9,088 s (1 run) |
 
-**With 2,000 traits, TASSEL 6 FastAssociation is 2.5x slower than TASSEL 5 at 64 threads.** It
+**With 2,000 traits, TASSEL 6 FastAssociation is 2.5x slower than TASSEL 5 at 64 threads.** (No
+longer: since #274 it is 5.1x as fast in compute there and 2.8x as a command, see
+[FastAssociation's scaling and agreement](#fastassociations-scaling-and-agreement-288).) It
 stops scaling at 4 workers, while TASSEL 5 scales to 64. The kernel does a dot product of each
 marker with all 2,000 residual columns, a 16 MB matrix, for each marker separately. It also cuts a
 block into runs of `max(65,536 / traits, workers)` markers, which is 32 to 64 here, with a
@@ -2631,7 +2633,8 @@ three runs an arm without a warm-up, so the range includes a first scan.
 | Tiled, branch | 5.21 s (5.06 to 8.12) |
 | TASSEL 5, 64 testers, from #282 | 29.4 s (28.4 to 31.6) |
 
-So the kernel a user gets is still slower than TASSEL 5 on this panel, and the tiled one is 5.6x as fast. Tiled on the base
+So the kernel a user gets is still slower than TASSEL 5 on this panel, and the tiled one is 5.6x as fast. (Since #287 users get the
+tiled one here; [#288](#fastassociations-scaling-and-agreement-288) times it.) Tiled on the base
 was not run at this size.
 
 ### Hand-offs and idle workers
@@ -3095,6 +3098,212 @@ tassel-core/build/bin/linuxX64/releaseTest/test.kexe --ktest_filter='*FastAssoci
 In [`bench-287/`](bench-287/): `runs.tsv` (every scan of both JVM campaigns, warm-ups included), `targets.tsv` (Wasm and Native
 on one worker, from a test that also timed `glm` and is not in the repository), `native64.tsv`, `browser.tsv`, `e2e.tsv`,
 and `environment.tsv`.
+
+## FastAssociation's scaling and agreement (#288)
+
+#206 found TASSEL 6's FastAssociation 2.5x slower than TASSEL 5 with 2,000 traits on 64 threads. Epic #274 changed the scan
+(#282 to #287). This section measures the finished scan against TASSEL 5 and against TASSEL 6 before the epic, on the same
+panels, and compares their reports pair by pair.
+
+### The #274 targets
+
+| Target | Verdict | Evidence |
+|---|---|---|
+| The chosen kernel passes scalar, TASSEL 5 and independent OLS comparisons | **Met** | On every panel its report is byte-identical to the scalar kernel's, holds the same pairs as TASSEL 5's within 7.3e-12 in log10 p, and never crosses 1e-5 or 1e-3 ([below](#agreement-with-tassel-5-and-the-glm)). `FastAssociationParityTest` holds every kernel to the scalar one and to a fit of its own for each pair, `FastTiledKernelTest` to the scalar one bit for bit, and `FastAssociationTest` and `FastAssociationDominanceTest` to TASSEL 5's goldens and R's `lm()` |
+| A documented memory bound | **Met** | The table in `fastAssociation`'s KDoc and [#287's section](#memory-1). `FastAssociationMemoryTest` runs 2.2 billion tests in 128 MB |
+| At least 2x the compute throughput on `traits100k` | **Met** | 11.3x on 64 workers: 76.5 s to 6.76 s. The slowest new run against the fastest old one is still 10.5x |
+| No repeatable slowdown over 5% with three traits | **Met** | On 64 workers the median ratio to base, round by round, is 0.99 (`large`), 0.97 (`medium`) and 0.98 (`large`, whole command). On 1 and 4 workers it is 0.72 and 0.86, so faster |
+| The remaining gap to TASSEL 5 is reported | **One gap left** | The whole command on a small three-trait panel: 5.42 s against 4.77 s on `medium-missing` ([below](#the-remaining-gap-to-tassel-5)). Everywhere else measured, TASSEL 6 is faster, by 1.2x to 6.3x |
+
+### Builds
+
+| Arm | What it is |
+|---|---|
+| TASSEL 5 | v5.2.98, `FastMultithreadedAssociationPlugin` (`EqtlAssociationPlugin` for dominance) |
+| Base | `bc0c8e7`, the last merge before the epic changed the scan |
+| Reference | `8784fe0` with one line changed so that it always runs the scalar `FastKernel.Reference` |
+| Selected | `8784fe0`, `develop` after #287, as shipped: `chooseFastKernel` picks the kernel |
+
+The report writer is the same code in all three TASSEL 6 arms. Base to Reference is therefore mostly the new schedule
+(#285), and Reference to Selected the tiles (#284, #287).
+
+### Result
+
+64 workers, median wall time (range). **Compute** runs the operation on inputs already in memory, up to its in-memory report,
+after one discarded run in the same process. **Command** is the whole process, from files to a closed report. Three processes
+an arm unless marked. `!` marks a spread above 10% of the median.
+
+| Panel, traits x markers | `maxP` | Mode | TASSEL 5 | Base | Reference | Selected | Base / Selected | TASSEL 5 / Selected |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| `large`, 3 x 1,000,000 | 1 | compute | 17.54 s (17.12 to 18.39) | 8.00 s (7.34 to 8.21) ! | 7.60 s (7.29 to 7.82) | 7.84 s (7.50 to 8.08) | 1.0x | 2.2x |
+| | | command | 31.55 s (30.04 to 31.78) | 23.01 s (22.93 to 23.92) | 22.13 s (22.10 to 23.25) | 22.75 s (22.36 to 23.34) | 1.0x | 1.4x |
+| `medium-missing`, 3 x 100,000 | 1 | compute | 1.67 s (1.35 to 2.51) ! | 0.857 s (0.773 to 0.879) ! | 0.827 s (0.759 to 0.914) ! | 0.843 s (0.737 to 0.903) ! | 1.0x | 2.0x |
+| | | command | 4.77 s (4.76 to 5.21) | 6.30 s (6.16 to 6.37) | 5.87 s (5.14 to 6.07) ! | 5.42 s (5.11 to 5.44) | 1.2x | **0.88x** |
+| `traits-check`, 200 x 10,000 | 1 | compute | 6.39 s (5.10 to 6.93) ! | 2.30 s (2.14 to 2.85) ! | 2.29 s (2.18 to 2.71) ! | 2.26 s (1.89 to 2.85) ! | 1.0x | 2.8x |
+| | | command | 7.92 s (7.76 to 8.05) | 5.51 s (5.22 to 5.74) | 5.31 s (5.24 to 5.62) | 5.31 s (5.28 to 5.38) | 1.0x | 1.5x |
+| `traits100k`, 2,000 x 100,000 | 1e-5 | compute | 34.17 s (33.29 to 35.53) | 76.54 s (71.71 to 85.96) ! | 68.23 s (54.25 to 70.70) ! | **6.76 s** (6.41 to 6.80) | **11.3x** | 5.1x |
+| | | command | 39.89 s (38.29 to 41.58) | 73.80 s (72.99 to 87.62) ! | 65.26 s (60.73 to 67.78) ! | **14.35 s** (13.75 to 14.96) | 5.1x | 2.8x |
+| | 0.01 | command, 1 run | 43.55 s | 89.17 s | 66.35 s | 17.82 s | 5.0x | 2.4x |
+| `traits1m`, 2,000 x 1,000,000 | 1e-5 | command | 316 s (305 to 365) ! | 657 s (1 run) | 326 s (1 run) | **75.86 s** (74.16 to 76.78) | 8.7x | 4.2x |
+| | 0.01 | command, 1 run | 387 s | not run | not run | 94.30 s | | 4.1x |
+
+- **The gain is in panels with many traits.** With 2,000, the tiles give most of it: in compute on `traits100k`, Base to
+  Reference is 1.1x and Reference to Selected 10.1x.
+- **With every pair reported, the kernel hardly shows.** On `traits-check` at `maxP` 1 all three TASSEL 6 arms take 2.3 s,
+  since most of that is the two million rows of the report. The bare scan of the same panel gained 1.2x in #287, and 1.4x at
+  `maxP` 1e-5.
+- **`traits100k` runs 29.6 million tests a second** in compute, against 5.9 million in TASSEL 5 and 2.6 million before.
+
+The additive GLM, which fits every pair by QR, takes 14.58 s in compute and 29.21 s as a command on `large`, 6.99 s and 13.53
+s on `traits-check`, and 1,029 s on `traits100k` at `maxP` 0.01 (1 run). It is here to check the numbers, not as a
+competitor.
+
+### Workers
+
+2,000 traits x 16,384 markers, `maxP` 1e-5, compute, median of three, and the speedup over one worker.
+
+| Workers | TASSEL 5 | Base | Reference | Selected | Base / Selected | TASSEL 5 / Selected |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 79.51 s ! | 76.91 s | 75.76 s | 17.77 s | 4.3x | 4.5x |
+| 2 | 40.13 s, 2.0x ! | 33.88 s, 2.3x | 33.52 s, 2.3x | 9.39 s, 1.9x | 3.6x | 4.3x |
+| 4 | 20.33 s, 3.9x ! | 20.85 s, 3.7x | 20.34 s, 3.7x | 5.87 s, 3.0x ! | 3.6x | 3.5x |
+| 8 | 18.34 s, 4.3x | 19.13 s, 4.0x | 18.76 s, 4.0x | 4.19 s, 4.2x ! | 4.6x | 4.4x |
+| 16 | 17.03 s, 4.7x ! | 23.62 s, 3.3x | 22.10 s, 3.4x ! | 5.14 s, 3.5x | 4.6x | 3.3x |
+| 32 | 9.93 s, 8.0x ! | 22.79 s, 3.4x | 15.04 s, 5.0x ! | 1.57 s, 11.3x ! | 14.6x | 6.3x |
+| 64 | 5.06 s, 15.7x ! | 14.40 s, 5.3x ! | 9.13 s, 8.3x ! | 1.42 s, 12.5x ! | 10.2x | 3.6x |
+
+**Selected is slower on 16 workers than on 8, and most of that is a fixed cost in the first 4,096 markers.**
+`fastFirstBlockRun` (#285) cuts the first site block into runs of one chunk of records, 32 markers here, as long as each
+worker gets two. That holds up to 16 workers, which then meet 128 times for two markers each. With one worker more, the block
+is two long runs:
+
+| Panel, 2,000 traits | 16 workers | 17 workers |
+|---|---:|---:|
+| First 4,096 markers | 3.31 s (3.22 to 3.56) | 0.627 s (0.568 to 0.728) |
+| First 16,384 markers | 6.69 s (5.07 to 6.89) ! | 2.24 s (1.90 to 2.63) ! |
+| All 100,000 markers | 13.2 s (12.8 to 13.5) | 11.3 s (11.0 to 11.6) |
+
+One process a cell, 5 warm scans each (6 in the first cell, 2 in the last row). Placement matters too: 16 workers took 5.63 s
+on NUMA nodes 0 to 3 in another process, 6.15 s on nodes 4 to 7, 5.31 s spread over all eight, and 3.98 s with memory
+interleaved (6 scans each). So on up to 16 workers with thousands of traits the scan pays seconds it need not. Changing the
+schedule is outside #288.
+
+On three traits (`large`, compute), Selected takes 34.36 s, 15.99 s and 7.84 s on 1, 4 and 64 workers. That is 1.4x, 1.2x and
+1.0x as fast as Base, and 2.5x, 1.2x and 2.2x as fast as TASSEL 5.
+
+### The three-trait control
+
+The time of each arm over Base's in the same round. Above 1 is slower.
+
+| Panel | Mode | Workers | Rounds | Reference, median (range) | Selected, median (range) | Selected's rounds over 1.05 |
+|---|---|---:|---:|---:|---:|---:|
+| `large` | compute | 64 | 3 | 0.977 (0.934 to 0.983) | 0.994 (0.972 to 1.021) | 0 |
+| `large` | command | 64 | 3 | 0.962 (0.924 to 1.014) | 0.975 (0.951 to 1.014) | 0 |
+| `medium` | compute | 64 | 8 | 0.976 (0.910 to 1.021) | 0.972 (0.919 to 1.063) | 1 |
+| `large` | compute | 4 | 3 | 1.003 (0.993 to 1.021) | 0.860 (0.840 to 0.881) | 0 |
+| `large` | compute | 1 | 1 | 1.010 | 0.720 | 0 |
+
+One of eight `medium` rounds was 6.3% slower and the other seven were not, so no slowdown repeats. On 64 workers Selected
+runs the scalar kernel here, so it differs from Reference only by noise.
+
+### The remaining gap to TASSEL 5
+
+- **The whole command on a small panel with few traits.** On `medium-missing` TASSEL 6 takes 5.42 s and TASSEL 5 4.77 s. Base
+  took 6.30 s. Warm, TASSEL 6's scan is twice as fast (0.843 s against 1.67 s), but a command runs one cold scan, and the
+  first scan of a process takes 3.38 s in TASSEL 6 and 2.34 s in TASSEL 5 (medians of three). That second is more than the
+  gap. On `large` the scan is long enough to win it back.
+- **Scaling.** From 1 to 64 workers TASSEL 5 gains 15.7x and Selected 12.5x, from a start 4.5x as fast.
+
+### The additive plus dominance model
+
+`--encoding additive-dominance`, whole command. `EqtlAssociationPlugin` tests on one thread, so its fair comparison is one
+worker.
+
+| Panel | `maxP` | Workers | TASSEL 5 | Base | Reference | Selected | Base / Selected | TASSEL 5 / Selected |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2,000 x 16,384 | 1e-5 | 1 | 137 s (137 to 138) | 82.35 s (81.94 to 83.94) | 81.24 s (81.21 to 82.01) | 42.40 s (42.15 to 42.93) | 1.9x | 3.2x |
+| 2,000 x 16,384 | 1e-5 | 64 | | 21.90 s (21.34 to 23.57) ! | 16.13 s (15.25 to 16.55) | 7.24 s (7.07 to 7.52) | 3.0x | |
+| `traits-check`, 1 run | 1 | 8 | 15.87 s | 6.65 s | 5.87 s | 5.45 s | 1.2x | 2.9x |
+
+### Agreement with TASSEL 5 and the GLM
+
+Selected's report against each other arm's, joined by trait and marker at full precision. `maxP` 1 is unfiltered. At `maxP`
+0.01 both thresholds are still inside the report.
+
+| Panel | `maxP` | Against | Pairs in both | In one only | Largest abs(Δlog10 p) | Crossings at 1e-5 / 1e-3 |
+|---|---:|---|---:|---:|---:|---:|
+| `large` | 1 | TASSEL 5 | 2,999,607 | 0 | 4.06e-12 | 0 / 0 |
+| | | GLM additive | 2,999,607 | 0 | 7.19e-12 | 0 / 0 |
+| `medium-missing` | 1 | TASSEL 5 | 299,952 | 0 | 1.61e-12 | 0 / 0 |
+| `traits-check` | 1 | TASSEL 5 | 1,999,800 | 0 | 7.28e-12 | 0 / 0 |
+| | | GLM additive | 1,999,800 | 0 | 1.39e-11 | 0 / 0 |
+| `traits-check`, dominance | 1 | TASSEL 5 | 1,999,800 | 0 | 2.98e-13 | 0 / 0 |
+| `traits100k` | 0.01 | TASSEL 5 | 2,022,016 | 0 | 3.91e-13 | 0 / 0 |
+| | | GLM additive | 2,022,016 | 0 | 1.52e-12 | 0 / 0 |
+| `traits1m` | 0.01 | TASSEL 5 | 20,036,786 | 0 | 3.55e-13 | 0 / 0 |
+| | 1e-5 | TASSEL 5 | 36,343 | 0 | 3.55e-13 | 0 / not in the report |
+
+- **Base, Reference and Selected write the same bytes** wherever they ran as a command, on 1, 8 and 64 workers, so their rows
+  would all be zeros. In the sweep, which writes no report, every arm finds the same 2,933 pairs.
+- **There is no discrepancy to explain beyond rounding.** The largest difference in `r2`, relative, is 7.0e-9, on pairs whose
+  `r2` is about 0 (on `traits-check`, below 1e-12 wherever `r2` is at least 1e-6). The median difference in log10 p is at
+  most 2.5e-14.
+- **Three known differences are not in the table.** The GLM reports 393 more rows on `large` and 200 more on `traits-check`:
+  markers with one genotype, which FastAssociation does not test. TASSEL 5 writes rows in the order its threads finish them,
+  so its files are compared by key and not by bytes. Under dominance it writes `df` 1 on every row (departure F1 in the
+  porting ledger).
+- **The GLM is not a control for `medium-missing`.** It drops a taxon with a missing call, where FastAssociation puts in the
+  mean.
+
+### Memory
+
+Peak resident memory of the whole command, median. The heap was fixed at 16 to 64 GB, so this shows what each program touched
+and not the least it needs.
+
+| Panel | `maxP` | TASSEL 5 | Base | Selected |
+|---|---:|---:|---:|---:|
+| `large` | 1 | 16.5 GiB | 3.8 GiB | 3.8 GiB |
+| `medium-missing` | 1 | 1.5 GiB | 1.3 GiB | 1.3 GiB |
+| `traits-check` | 1 | 1.0 GiB | 1.0 GiB | 0.9 GiB |
+| `traits100k` | 1e-5 | 2.0 GiB | 2.1 GiB | 2.1 GiB |
+| `traits1m` | 1e-5 | 21.1 GiB | 5.5 GiB | 5.2 GiB |
+| `traits1m` | 0.01 | 34.6 GiB | not run | 5.2 GiB |
+
+The tiles add nothing visible. At `maxP` 0.01 `traits1m` reports 20 million pairs and Selected stays at 5.2 GiB, since it
+streams.
+
+### Uncertainty, and what was not run
+
+- **One machine**, with CPUs from 2011 and eight NUMA nodes. The ratios will differ elsewhere, those at 64 workers most.
+- **Single runs**: `traits100k` at `maxP` 0.01, Base and Reference on `traits1m`, `traits1m` at `maxP` 0.01, dominance on
+  `traits-check`, and the GLM on `traits100k`. Three runs of one process, not three processes: the sweep on 1, 2 and 4 workers, `large` on 1,
+  and the GLM in compute.
+- **Noisy**: Base and Reference with 2,000 traits on 64 workers, by up to 37% of the median. The 2x verdict holds at either
+  end.
+- **The sweep uses the first 16,384 markers** of `traits100k`. Only 16, 17 and 64 workers were timed at full size.
+- **Not run**: `traits1m` in compute mode, and the GLM on `traits1m` (9,088 s in #206).
+- **No run failed or timed out.** The limit was 90 minutes a process.
+
+### Protocol and reproduction
+
+The node, JDK and CPU order of #281 and #282. Nothing else ran but a terminal monitor. In each round every arm is a new
+process, starting one arm later than the round before. Heaps are the same for every arm of a cell. Cells of 1 to 8 workers
+ran their arms at once, each on NUMA nodes of its own; larger cells ran alone. TASSEL 5 gets `-maxThreads` N+1, since one of
+its threads only reads.
+
+```bash
+# BASE, REFERENCE and SELECTED are :tassel-cli:installDist builds of the three commits (tassel-cli/build/install/tassel).
+# scripts/bench/association.sh writes the panels, and scripts/bench/fast-scaling.sh cuts traits100k-first16384.
+export JAVA_HOME=...   # a JDK 25
+scripts/bench/fast-results.sh --data build/bench/association/data --out OUT --tassel5 build/bench/tassel-5-standalone-v5.2.98 \
+  --base BASE --reference REFERENCE --selected SELECTED   # about three hours; name steps to run only those
+python3 -I scripts/bench/fast-results-report.py OUT --runs-tsv runs.tsv
+python3 -I scripts/bench/association-agree.py --reports --max-p 0.01 \
+  selected=OUT/permissive/e2e/runs/e2e/fast/selected/fast.txt t5=OUT/permissive/e2e/runs/e2e/fast/t5/fast.txt
+```
+
+In [`bench-288/`](bench-288/): `runs.tsv` (every run, warm-ups included), `report.md` (every table the scripts print),
+`workers16.tsv` (the 16- and 17-worker scans), and `environment.tsv` (commits, input hashes, heaps, and host settings).
 
 ## What is not here
 
