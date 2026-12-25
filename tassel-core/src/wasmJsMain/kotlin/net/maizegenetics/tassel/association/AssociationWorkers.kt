@@ -10,3 +10,7 @@ internal actual fun associationBlockSize(workPerMarker: Long): Int = singleThrea
 
 /** One thread, so reports are written on the scan's coroutine (tassel-6#280). */
 internal actual fun reportWriterDispatcher(): CoroutineDispatcher? = null
+
+internal actual fun associationScratchBytes(): Long = 64L * 1024 * 1024
+
+internal actual fun fewestTiledColumns(): Int = 16

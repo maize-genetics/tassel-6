@@ -3,7 +3,7 @@ package net.maizegenetics.tassel.association
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The single-threaded block size (tassel-6#242, #269): about [WASM_BLOCK_WORK] of `glm`'s or `mlm`'s work a block. */
+/** The single-threaded block size (tassel-6#242, #269, #287): about [WASM_BLOCK_WORK] of an analysis's work a block. */
 class AssociationBlockSizeTest {
     private fun sets(vararg sizes: Int) = sizes.map { IntArray(it) { index -> index } }
 
@@ -43,6 +43,21 @@ class AssociationBlockSizeTest {
         assertEquals(81, singleThreadBlockSize(mlmWorkPerMarker(sets(1_000), VarianceEstimation.P3d)))
         assertEquals(21, singleThreadBlockSize(mlmWorkPerMarker(sets(2_000), VarianceEstimation.P3d)))
         assertEquals(2, singleThreadBlockSize(mlmWorkPerMarker(sets(1_000), VarianceEstimation.EachMarker)))
+    }
+
+    @Test
+    fun fastAssociationWorkFollowsTheObservationsTheTraitsAndTheModel() {
+        fun work(observations: Int, traits: Int, encoding: MarkerEncoding = MarkerEncoding.additive) =
+            fastWorkPerMarker(observations, traits, encoding)
+        // The tutorial's 281 taxa and three traits: coding and rotating a marker costs far more than testing it.
+        assertEquals(60L + 221, work(281, 3))
+        assertEquals(60L + 442, work(281, 3, MarkerEncoding.additiveDominance))
+        assertEquals(60L + 7_235, work(281, 2_000))
+        // A small panel keeps the default block, and many traits get small ones.
+        assertEquals(MarkerSource.DEFAULT_MARKER_BLOCK_SIZE, singleThreadBlockSize(work(48, 3)))
+        assertEquals(3_558, singleThreadBlockSize(work(281, 3)))
+        assertEquals(493, singleThreadBlockSize(work(281, 500)))
+        assertEquals(137, singleThreadBlockSize(work(281, 2_000)))
     }
 
     @Test

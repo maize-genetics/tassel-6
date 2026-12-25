@@ -2434,7 +2434,7 @@ warm-up), `counters.tsv`, `profile.tsv` (one row per profiled run), `jfr.tsv` (t
 
 `FastKernel.Tiled` tests up to 32 markers against four traits at a time instead of one marker against one
 trait. Its records are the scalar scan's **bit for bit**. It is internal and not the default: #285 has to give
-workers enough markers to fill a tile, and #287 chooses the kernel.
+workers enough markers to fill a tile, and [#287](#fastassociations-choice-of-kernel-287) chooses the kernel.
 
 ### Result
 
@@ -2556,7 +2556,7 @@ puts `maxP` within one ulp of single pairs' p-values.
 - **The 2,000-trait, 64-worker rows are bimodal** between processes, as in #282. At 64 markers a run both kernels run the
   same loop, so that row shows the noise.
 - **One machine**, the Opteron of #282. The two-core FPU and 16 KB of L1 may favor other shapes than a current CPU does.
-- **Wasm and Native are tested, not timed.** #287 needs those timings before it picks a kernel there.
+- **Wasm and Native are tested, not timed.** #287 (below) timed them before it picked a kernel there.
 
 ### Protocol and data
 
@@ -2584,7 +2584,7 @@ In [`bench-284/`](bench-284/): `runs.tsv` (every timed scan), `ab.tsv` (the thre
 A run is the markers the workers share before they wait for each other. It used to be one chunk of results: with 2,000
 traits and 64 workers, one marker a worker. Now a run holds two tiles of 32 markers for every worker, and results still go
 to the sink in chunks of at most `max(chunkRecords, workers x traits)` records, in the same order. The kernel is unchanged,
-so the default is still `FastKernel.Reference`; #287 chooses.
+so the default was still `FastKernel.Reference` until #287 (below).
 
 ### Result
 
@@ -2752,7 +2752,7 @@ commits and input hashes.
 `FastKernel.Tiled` now tests the additive plus dominance model in tiles too. A marker tested with 2 df has two columns, its
 dosage and its heterozygote indicator, and one pass takes both against four traits. A marker whose indicator adds nothing
 (1 df) has one column, and two of those share a pass, as under the additive model. Its records are the scalar scan's
-**bit for bit** under both models. The default is still `FastKernel.Reference`; #287 chooses.
+**bit for bit** under both models. The default was still `FastKernel.Reference` until #287 (below).
 
 ### Result
 
@@ -2898,6 +2898,203 @@ TASSEL_BENCHMARK=1 ./gradlew :tassel-core:jvmTest --tests '*FastAssociationBench
 In [`bench-286/`](bench-286/): `runs.tsv` (every scan of the campaign, warm-ups included), `e2e.tsv`, `microbenchmark.tsv`,
 `trials.tsv` (the builds that were tried and the second campaign, by build), and `environment.tsv` with the commits, the trial
 builds, and the input hashes.
+
+## FastAssociation's choice of kernel (#287)
+
+`fastAssociation` now picks its kernel when the caller names none, and `fast-association` never names one. There is no new
+flag. The kernels give the same records bit for bit, so the choice decides only time and memory.
+
+### The rule
+
+`chooseFastKernel` takes `FastKernel.Tiled` unless one of these holds, and then `FastKernel.Reference`:
+
+- **Few traits for the workers:** fewer than `workers^2 x columns / 400`, rounded up. `columns` is 1 under the additive model
+  and 2 under additive plus dominance. One thread makes every worker's tile before the scan, which costs time in proportion
+  to workers x columns, and what tiles save is divided among the workers. So the crossover grows with the square of the
+  workers.
+- **Few traits on wasm:** fewer than 16 / `columns`, for its one worker.
+- **No room:** the workers' tiles, `8 x observations x columns x 32` bytes each, need more than an eighth of the JVM's
+  maximum heap or of the machine's memory on Native, or 64 MB on wasm.
+
+| Fewest traits for tiles | 1 to 14 workers | 20 | 32 | 64 | wasm |
+|---|---:|---:|---:|---:|---:|
+| Additive | 1 | 1 | 3 | 11 | 16 |
+| Additive plus dominance | 1 | 2 | 6 | 21 | 8 |
+
+### Result
+
+`base` is `228ff8a`, which always ran the reference. Compute only on the JVM, about 1,000 taxa, median wall time (range).
+`Chosen` is what users get.
+
+| Traits x markers | Model | `maxP` | Workers | Reference, base | Chosen, branch | Reference, branch | Tiled, branch | Chosen kernel | Chosen against base |
+|---|---|---:|---:|---:|---:|---:|---:|---|---:|
+| 3 x 16,384 | additive | 1e-5 | 1 | 0.755 s (0.720 to 0.765) | 0.685 s (0.592 to 0.853) | 0.744 s (0.726 to 0.771) | 0.689 s (0.597 to 0.903) | Tiled | 1.10x |
+| 3 x 16,384 | additive | 1e-5 | 4 | 0.226 s (0.220 to 0.236) | 0.195 s (0.180 to 0.562) | 0.227 s (0.218 to 0.569) | 0.189 s (0.181 to 0.546) | Tiled | 1.16x |
+| 3 x 16,384 | additive | 1e-5 | 64 | 0.075 s (0.067 to 0.084) | 0.075 s (0.069 to 0.091) | 0.074 s (0.067 to 0.090) | 0.081 s (0.074 to 0.097) | Reference | 1.00x |
+| 3 x 16,384 | dominance | 1e-5 | 1 | 1.06 s (1.04 to 1.08) | 0.901 s (0.861 to 0.955) | 1.06 s (1.03 to 1.08) | 0.913 s (0.877 to 0.975) | Tiled | 1.18x |
+| 3 x 16,384 | dominance | 1e-5 | 4 | 0.328 s (0.323 to 0.332) | 0.273 s (0.264 to 0.292) | 0.328 s (0.321 to 0.335) | 0.272 s (0.267 to 0.276) | Tiled | 1.20x |
+| 3 x 16,384 | dominance | 1e-5 | 64 | 0.082 s (0.078 to 0.091) | 0.080 s (0.077 to 0.088) | 0.082 s (0.077 to 0.097) | 0.095 s (0.092 to 0.105) | Reference | 1.02x |
+| 200 x 10,000 | additive | 1e-5 | 1 | 4.25 s (4.15 to 4.34) | 1.54 s (1.52 to 1.56) | 4.07 s (4.01 to 4.13) | 1.52 s (1.52 to 1.53) | Tiled | 2.76x |
+| 200 x 10,000 | additive | 1e-5 | 4 | 1.44 s (1.30 to 1.53) | 0.740 s (0.509 to 0.878) | 1.42 s (1.30 to 1.51) | 0.566 s (0.447 to 0.891) | Tiled | 1.95x |
+| 200 x 10,000 | additive | 1e-5 | 64 | 0.178 s (0.169 to 0.807) | 0.127 s (0.120 to 1.076) | 0.176 s (0.162 to 0.891) | 0.126 s (0.121 to 0.622) | Tiled | 1.40x |
+| 200 x 10,000 | additive | 1 | 64 | 0.298 s (0.277 to 1.535) | 0.249 s (0.237 to 0.602) | 0.305 s (0.285 to 1.393) | 0.242 s (0.233 to 1.096) | Tiled | 1.20x |
+| 200 x 10,000 | dominance | 1e-5 | 1 | 4.36 s (4.36 to 4.37) | 2.71 s (2.66 to 2.76) | 4.48 s (4.39 to 4.57) | 2.76 s (2.76 to 2.77) | Tiled | 1.61x |
+| 200 x 10,000 | dominance | 1e-5 | 4 | 1.52 s (1.38 to 1.68) | 0.873 s (0.776 to 0.939) | 1.55 s (1.43 to 1.67) | 0.876 s (0.784 to 1.137) | Tiled | 1.74x |
+| 200 x 10,000 | dominance | 1e-5 | 64 | 0.194 s (0.171 to 0.712) | 0.176 s (0.163 to 0.220) | 0.196 s (0.180 to 0.235) | 0.183 s (0.165 to 0.917) | Tiled | 1.10x |
+| 2,000 x 4,096 | additive | 1e-5 | 64 | 2.69 s (1.90 to 3.51) | 0.336 s (0.297 to 0.391) | 1.90 s (1.72 to 3.23) | 0.312 s (0.286 to 0.324) | Tiled | 8.00x |
+| 2,000 x 4,096 | dominance | 1e-5 | 64 | 2.21 s (1.40 to 3.32) | 0.451 s (0.413 to 0.521) | 2.20 s (1.55 to 3.00) | 0.551 s (0.464 to 0.813) | Tiled | 4.90x |
+
+Every arm of a cell reports the same number of pairs.
+
+- **No cell is slower than before**, and the gain grows with the traits: 1.1x to 1.2x with 3 traits on 1 or 4 workers, 1.6x to
+  2.8x with 200 there and 1.1x to 1.4x on 64, and 4.9x to 8.0x with 2,000 on 64.
+- **With 3 traits on 64 workers it stays with the reference**, where tiles took 1.09x and 1.16x as long.
+- **The chosen kernel and the same kernel named differ only by noise.** The largest gap, 0.74 s against 0.57 s with 200 traits
+  on 4 workers, is between two arms that run the same code.
+
+### Where the kernels cross
+
+Speedup of `Tiled` over `Reference` at `228ff8a`, one process a cell, `maxP` 1e-5, 16,384 markers. The rule's choice is in bold:
+bold numbers ran in tiles, and the others stay with the reference.
+
+| Model | Workers | 1 trait | 3 | 10 | 30 | 100 |
+|---|---:|---:|---:|---:|---:|---:|
+| Additive | 1 | **1.11x** | **1.21x** | **1.42x** | | |
+| | 4 | **1.11x** | **1.12x** | **1.42x** | **1.81x** | |
+| | 16 | **1.09x** | **1.13x** | **1.18x** | **1.58x** | |
+| | 32 | 1.02x | **1.08x** | **1.17x** | | |
+| | 64 | 0.97x | 0.90x | 0.94x | **1.07x** | **1.32x** |
+| Additive plus dominance | 1 | **1.11x** | **1.25x** | **0.96x** | | |
+| | 4 | **1.15x** | **1.23x** | **1.38x** | **1.25x** | |
+| | 16 | 1.14x | **1.14x** | **1.16x** | **1.33x** | |
+| | 32 | 0.98x | 1.05x | **1.05x** | | |
+| | 64 | 0.84x | 0.85x | 0.87x | **0.94x** | **1.08x** |
+
+With 100,000 markers on 64 workers the tiles' fixed cost matters less: 1.03x with 10 traits and 1.14x with 30 (additive), 1.00x
+with 30 and 1.14x with 100 (dominance). The choice does not look at the number of markers. Near the line it is wrong by a few
+milliseconds either way.
+
+### Wasm and Native
+
+One worker, optimized builds, microseconds a marker (median), `Reference` / `Tiled`, and the speedup. Each shape is one process of 5 to 15 runs
+after a warm-up. Dominance is on markers with 2 df.
+
+| Taxa x traits | Wasm, additive | Wasm, dominance | Native, additive | Native, dominance |
+|---|---:|---:|---:|---:|
+| 48 x 3 | 10.3 / 13.5, 0.76x | 15.6 / 17.6, 0.88x | 7.5 / 6.4, 1.18x | 13.8 / 12.1, 1.14x |
+| 281 x 1 | 42 / 62, 0.68x | 65 / 101, 0.65x | 39 / 39, 1.01x | 49 / 43, 1.15x |
+| 281 x 3 | 45 / 60, 0.76x | 78 / 100, 0.78x | 38 / 35, 1.08x | 54 / 47, 1.15x |
+| 281 x 10 | 55 / 67, 0.82x | 131 / 110, 1.20x | 48 / 36, 1.35x | 62 / 53, 1.17x |
+| 281 x 30 | 82 / 72, 1.14x | 252 / 125, 2.01x | 62 / 42, 1.47x | 81 / 63, 1.29x |
+| 281 x 200 | 325 / 168, 1.94x | 1,360 / 308, 4.41x | 221 / 103, 2.14x | 277 / 193, 1.44x |
+| 281 x 2,000 | 2,990 / 1,267, 2.36x | 14,000 / 2,290, 6.11x |  |  |
+| 1,000 x 1 | 191 / 196, 0.97x | 329 / 326, 1.01x | 108 / 111, 0.97x | 154 / 126, 1.22x |
+| 1,000 x 3 | 199 / 197, 1.01x | 378 / 326, 1.16x | 115 / 109, 1.06x | 151 / 133, 1.13x |
+| 1,000 x 30 | 357 / 254, 1.41x | 1,065 / 442, 2.41x | 221 / 133, 1.66x | 299 / 218, 1.37x |
+| 1,000 x 200 | 1,252 / 607, 2.06x | 5,336 / 1,092, 4.88x | 770 / 375, 2.05x | 1,132 / 698, 1.62x |
+| 1,000 x 2,000 |  |  | 8,676 / 3,056, 2.84x | 9,935 / 5,160, 1.93x |
+| 5,000 x 1 | 939 / 986, 0.95x | 1,672 / 1,660, 1.01x |  |  |
+| 5,000 x 3 | 990 / 975, 1.02x | 1,945 / 1,643, 1.18x |  |  |
+
+- **Wasm needs a floor of its own.** At the tutorial's 281 taxa, tiles took 1.3x to 1.6x as long with 1 or 3 traits, which is what
+  people run in a browser. From 30 traits they win under both models.
+- **On Native one worker gains with every trait count**, except one trait of 1,000 taxa under the additive model, which is
+  level (0.97x). So it has the JVM's floor.
+- **On 64 workers Native crosses about where the JVM does.** `FastAssociationBenchmarkTest`, 1,000 taxa, 5 runs, additive and
+  dominance: tiles are at 0.98x and 0.96x with 1 trait, 0.98x and 0.96x with 10, 1.03x and 0.98x with 30, and 1.21x and 1.12x
+  with 200. The rule picks tiles from 11 and 21 traits.
+
+### The page stays responsive
+
+A block of markers is one turn of the browser's event loop. `fast-association` had the default block of 4,096 markers there
+whatever its cost. It now sizes blocks by work, as `glm` and `mlm` do (#242, #269), with `fastWorkPerMarker` fitted to the
+timings above. Production build of the web app in Firefox 153 on software rendering, `fast-association` on the tutorial
+genotypes and population structure (281 taxa x 3,093 sites), longest gap between two frames from clicking Run to the result,
+median (range):
+
+| Phenotype | Runs each | base | branch | Rows |
+|---|---:|---:|---:|---:|
+| Tutorial, 3 traits | 6 | 396 ms (364 to 411) | 343 ms (310 to 361) | 81, both |
+| Synthetic, 500 traits | 4 | 3,278 ms (3,259 to 3,656) | **346 ms** (340 to 374) | 1,452, both |
+
+With 3 traits both builds scan every site in one block with the same kernel, about 140 ms on Node. So neither the choice nor the
+block size explains the small difference in that row, and its cause was not looked for. This host is slow: `glm`'s own blocks here take about 107 to 330 ms, against 17 to 28 ms on the M2 Max of
+#242. The tutorial's `mdp_traits.txt` has missing values,
+which `fast-association` refuses, so the test served `testdata/phenotype/mdp_traits_nomissing.txt` in its place.
+
+### Whole command
+
+`fast-association --write-to-file`, 64 threads, four rounds after one discarded, median (range). Report bytes are identical in
+every run.
+
+| Input | Model | `maxP` | base | branch | Rounds won | Peak RSS, base | Peak RSS, branch |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `traits-check`, 200 x 10,000 | additive | 1 | 5.70 s (5.57 to 5.83) | **5.27 s** (5.23 to 5.41) | 4 of 4 | 942 MiB | 962 MiB |
+| | dominance | 1 | 6.43 s (6.36 to 6.73) | **5.28 s** (5.07 to 5.41) | 4 of 4 | 942 MiB | 988 MiB |
+| `medium`, 3 x 100,000 | additive | 1e-3 | 5.71 s (4.79 to 6.99) | 5.55 s (5.04 to 6.44) | 2 of 4 | 1,297 MiB | 1,294 MiB |
+| | dominance | 1e-3 | 5.44 s (5.06 to 6.38) | 5.52 s (5.36 to 5.91) | 2 of 4 | 1,296 MiB | 1,295 MiB |
+
+With 200 traits the command takes 8% less time under the additive model and 18% less with dominance. With 3 traits the choice is
+the reference, so nothing changes. Most of such a command is reading, making records, and writing.
+
+### Memory
+
+The scratch formula is in `fastAssociation`'s KDoc. For `n` observations, `T` traits, `R` markers a run, `W` workers, and
+`c` columns: the residuals take `8nT` bytes, and each worker `8nc` for a marker and `8nc x min(32, R/W)` for its tile under
+`Tiled`. For 1,000 taxa and 64 workers, tiles are 16 MB under the additive model and 33 MB with dominance. Nothing grows
+with the number of markers. `FastAssociationMemoryTest` runs 6 taxa x 110,000 markers x 20,000 traits, 2.2 billion tests, in a JVM
+with `-Xmx128m`, and the count comes back exact.
+
+### Uncertainty
+
+- **One machine**, the Opteron of #282, and the rule is fitted to it. The `400` depends on how fast one thread touches memory
+  against how fast the workers compute.
+- **The reference at 2,000 traits and 64 workers is noisy**, as before. The same loop took a median of 2.69 s in `base` and 1.90 s
+  in `branch` under the additive model, so its 8.0x could as well be 5.6x.
+- **Between 3 and 200 traits only the crossover campaign has timings**, one process a cell.
+- **The browser runs shared the machine**, up to six pages at a time, each on a NUMA node of its own.
+
+### Protocol and data
+
+Same node, inputs, JDK, and pinning as #282, heap 8 GB. Cells of 1 and 4 workers ran at the same time on NUMA nodes of their own;
+64-worker cells ran alone. In each round every arm is a new process, in turn. `BASE` is a checkout of `228ff8a`.
+
+```bash
+./gradlew -Ptassel.spikes=true :tassel-cli:installDist :spikes:glm-bench:writeClasspath   # in both checkouts
+CP=BASE/spikes/glm-bench/build/glm-bench/classpath.txt; DATA=build/bench/association/data; D=additiveDominance
+export KERNELS="base:reference branch:shipped branch:reference branch:tiled"
+SPECS="3:16384:1e-5 3:16384:1e-5:$D 200:check:1e-5 200:check:1e-5:$D 200:check:1" scripts/bench/fast-scaling.sh \
+  --data $DATA --base $CP --out OUT-64 --workers 64 --warmup 4 --runs 5 --rounds 3 --heap 8g schedule
+SPECS="2000:4096:1e-5 2000:4096:1e-5:$D" scripts/bench/fast-scaling.sh --data $DATA --base $CP --out OUT-MANY \
+  --workers 64 --warmup 1 --runs 2 --rounds 2 --heap 8g schedule
+SPECS="3:16384:1e-5" scripts/bench/fast-scaling.sh --data $DATA --base $CP --out OUT-4 --workers 4 --first-cpu 0 \
+  --warmup 2 --runs 3 --rounds 3 --heap 8g schedule   # and so on for each cell of 1 and 4 workers
+scripts/bench/association-ab.sh --base BASE/tassel-cli/build/install/tassel \
+  --candidate tassel-cli/build/install/tassel --data $DATA/traits-check --out OUT-E2E --mode e2e --rounds 4 \
+  --methods fast,fast-dominance --max-p 1 --threads 64 --heap 16g --pin
+```
+
+Gradle's Wasm and Native tests run unoptimized binaries. To time optimized ones with `FastAssociationBenchmarkTest`:
+
+```bash
+export TASSEL_BENCHMARK=1 TASSEL_TESTDATA_DIR=$PWD/testdata TASSEL_LONG_VALIDATION=false
+export TASSEL_BENCHMARK_TAXA=281 TASSEL_BENCHMARK_SHAPES=3x3093,30x2048
+# Wasm, on Node. startUnitTests reads the filter from the command line.
+./gradlew :tassel-core:wasmJsTestTestProductionExecutableCompileSync
+cat > run.mjs <<'JS'
+const [directory] = process.argv.splice(2, 1);
+(await import(directory + "/tassel-6-tassel-core-test.mjs")).startUnitTests();
+JS
+node run.mjs $PWD/build/wasm/packages/tassel-6-tassel-core-test/kotlin --include '*FastAssociationBenchmarkTest*'
+# Native. In tassel-core/build.gradle.kts, for the timing only:
+#   linuxX64 { binaries.test(listOf(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE)) }
+./gradlew :tassel-core:linkReleaseTestLinuxX64   # about 10 minutes
+tassel-core/build/bin/linuxX64/releaseTest/test.kexe --ktest_filter='*FastAssociationBenchmarkTest.*'
+```
+
+In [`bench-287/`](bench-287/): `runs.tsv` (every scan of both JVM campaigns, warm-ups included), `targets.tsv` (Wasm and Native
+on one worker, from a test that also timed `glm` and is not in the repository), `native64.tsv`, `browser.tsv`, `e2e.tsv`,
+and `environment.tsv`.
 
 ## What is not here
 

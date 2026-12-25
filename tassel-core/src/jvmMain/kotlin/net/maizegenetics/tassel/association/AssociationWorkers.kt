@@ -12,3 +12,7 @@ internal actual fun associationBlockSize(workPerMarker: Long): Int = MarkerSourc
  * `Dispatchers.Default`, so the writer never waits for a worker's thread. It still shares the machine's cores with them.
  */
 internal actual fun reportWriterDispatcher(): CoroutineDispatcher? = Dispatchers.IO.limitedParallelism(1)
+
+internal actual fun associationScratchBytes(): Long = Runtime.getRuntime().maxMemory() / SCRATCH_SHARE
+
+internal actual fun fewestTiledColumns(): Int = 1

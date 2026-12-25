@@ -109,13 +109,15 @@ internal val fastAssociationOperation = operation<DataSet, AssociationTable>(
             "$FAST_ASSOCIATION: writeToFile writes the results to outputFile; give it"
         }
         require(!writeToFile() || systemFileSystemAvailable()) { streamingNeedsFiles("$FAST_ASSOCIATION: writeToFile") }
-        val options =
+        val requested =
             FastAssociationOptions(maxP = maxP(), encoding = encoding(), missingGenotypes = missingGenotypes())
         val data = FastAssociationData.of(
             input,
             associationSpec(FAST_ASSOCIATION, model = null, traits(), covariates(), factors()),
             progress,
         )
+        val work = fastWorkPerMarker(data.observations.size, data.traits.size, requested.encoding)
+        val options = requested.copy(blockSize = associationBlockSize(work))
         val parameters = provenanceParameters(values.toMap())
         val processors = associationWorkerCount()
         val workers = maxThreads()?.let { minOf(it, processors) } ?: processors

@@ -178,13 +178,15 @@ internal class FastAssociationData private constructor(
 /**
  * Which kernel [fastAssociation] tests markers with. Every kernel gives the same pairs in the same order, with the same
  * df and counts, and the same statistics to rounding (ADR-0025, ADR-0029); `FastAssociationParityTest` runs each entry
- * against [Reference]. A choice for code and tests, as [GlmKernel] is: no operation parameter sets it.
+ * against [Reference]. A scan picks its own ([chooseFastKernel], tassel-6#287) unless code or a test names one, as with
+ * [GlmKernel]: no operation parameter sets it.
  */
 internal enum class FastKernel {
     /**
-     * [FastWorker], the scan as first ported (tassel-6#245, tassel-6#248) and the default: one marker at a time against
-     * every trait, each inner product added up in observation order. It is kept as the path other kernels are checked
-     * against (tassel-6#283), so change its arithmetic only to fix a bug: a test pins its `r2` and `F` bit for bit.
+     * [FastWorker], the scan as first ported (tassel-6#245, tassel-6#248): one marker at a time against every trait, each
+     * inner product added up in observation order. It runs where tiles do not pay or do not fit, and is the path other
+     * kernels are checked against (tassel-6#283), so change its arithmetic only to fix a bug: a test pins its `r2` and `F`
+     * bit for bit.
      */
     Reference,
 
@@ -220,6 +222,8 @@ internal class FastAssociationSummary(
      * left once the base model and the additive column are fitted.
      */
     val oneDfMarkers: Int = 0,
+    /** The kernel that ran: the one the caller named, or else the one [chooseFastKernel] chose. */
+    val kernel: FastKernel = FastKernel.Reference,
 )
 
 /**
@@ -288,6 +292,23 @@ internal fun traitList(names: List<String>, shown: Int = 10): String {
  * [workers], finishing in any order, give the same records in the same order. Progress is per block. A cancelled scan stops
  * within one marker of each worker, or four traits of a tile. Every [kernel] gives the same result to rounding.
  *
+ * **Memory** (tassel-6#287). Besides its inputs the scan holds, for `n` observations, `T` tested traits, `W` workers, `c`
+ * columns a marker (1, or 2 under [MarkerEncoding.additiveDominance]), and runs of `R` markers ([fastRunLength]), about
+ *
+ * | What | Bytes | With 1,000 observations, 2,000 traits, and 64 workers |
+ * |---|---|---:|
+ * | Each trait's residuals, shared | `8 n T` | 16 MB |
+ * | Each worker's marker | `8 n c W` | 0.5 MB |
+ * | Tiles of `B = min(32, R / W)` markers, only under [FastKernel.Tiled] | `8 n c B W` | 16 MB, 33 MB with 2 columns |
+ * | One site block | [FastAssociationOptions.blockSize] x the genotyped taxa | 4 MB |
+ * | The pairs one run reports | `12` each, so at most `12 R T` | 98 MB if every pair is reported |
+ * | The records of one chunk, or two with a [ReportWriter] | about 300 each, at most [fastChunkLimit] of them | 38 MB |
+ *
+ * None of these grows with the number of markers. `R` is at most `max(2 x 32 W, chunkRecords / T)` and a site block, so
+ * all but the first and the site block grow with the workers. [chooseFastKernel] does without tiles where they would take
+ * more than [associationScratchBytes].
+ *
+ * @param kernel The kernel to test with, for code and tests; null, the default, leaves it to [chooseFastKernel].
  * @throws IllegalArgumentException when no error degree of freedom is left, or no trait has variation outside the base
  *   model.
  * @see net.maizegenetics.analysis.association.FastMultithreadedAssociationPlugin
@@ -300,7 +321,7 @@ internal suspend fun fastAssociation(
     sink: AssociationSink,
     progress: ProgressReporter = ProgressReporter.None,
     workers: Int = associationWorkerCount(),
-    kernel: FastKernel = FastKernel.Reference,
+    kernel: FastKernel? = null,
 ): FastAssociationSummary = scanPlan(FastPlan(input, options), options, sink, progress, workers, kernel)
 
 /** The scan of [fastAssociation], once [plan] has fitted the base model and adjusted the traits. */
@@ -310,7 +331,7 @@ private suspend fun scanPlan(
     sink: AssociationSink,
     progress: ProgressReporter,
     workers: Int,
-    kernel: FastKernel,
+    kernel: FastKernel?,
 ): FastAssociationSummary {
     require(workers > 0) { "workers must be positive: $workers" }
     val genotypes = plan.data.genotypes
@@ -322,8 +343,9 @@ private suspend fun scanPlan(
     val clocks = profile?.begin(workers, plan.traits.size, runLength)
     val longest = minOf(runLength.toLong(), total).toInt()
     val tileMarkers = minOf(TILE_MARKERS, dividedUp(longest, workers)) // no turn is longer
+    val used = kernel ?: chooseFastKernel(plan.traits.size, plan.n, workers, tileMarkers, options.encoding)
     val states = Array(workers) {
-        when (kernel) {
+        when (used) {
             FastKernel.Reference -> FastWorker(plan, clocks?.get(it))
             FastKernel.Tiled -> TiledWorker(plan, clocks?.get(it), tileMarkers)
         }
@@ -384,6 +406,7 @@ private suspend fun scanPlan(
         plan.constantTraits,
         plan.minR2TwoDf,
         states.sumOf { it.oneDf },
+        used,
     )
 }
 
@@ -542,7 +565,7 @@ internal suspend fun fastAssociationTable(
     progress: ProgressReporter = ProgressReporter.None,
     workers: Int = associationWorkerCount(),
     files: FastAssociationFiles? = null,
-    kernel: FastKernel = FastKernel.Reference,
+    kernel: FastKernel? = null,
 ): AssociationTable {
     val plan = FastPlan(input, options)
     // The scan reports by the R^2 threshold itself, so the collector keeps every record it is sent.
