@@ -21,8 +21,8 @@ internal expect fun associationWorkerCount(): Int
  * [MarkerSource.DEFAULT_MARKER_BLOCK_SIZE] on the JVM and on Native, whose engines run the scan off the UI thread. On
  * wasmJs the scan shares the browser's only thread with the page, so a block holds about [WASM_BLOCK_WORK] units and
  * is a few tens of milliseconds there, whatever the number of taxa and traits (tassel-6#242). Results do not depend on
- * the block size (ADR-0025). `glm` and `mlm` use it ([glmWorkPerMarker], [mlmWorkPerMarker]); `fast-association`
- * keeps the default.
+ * the block size (ADR-0025). `glm`, `mlm`, and `fast-association` use it ([glmWorkPerMarker], [mlmWorkPerMarker],
+ * [fastWorkPerMarker]).
  */
 internal expect fun associationBlockSize(workPerMarker: Long): Int
 
@@ -33,3 +33,19 @@ internal expect fun associationBlockSize(workPerMarker: Long): Int
  * of scope for now.
  */
 internal expect fun reportWriterDispatcher(): CoroutineDispatcher?
+
+/**
+ * The most bytes the workers of a scan may take together for buffers that only make it faster ([chooseFastKernel],
+ * tassel-6#287). It is an eighth ([SCRATCH_SHARE]) of what the process can have: the maximum heap on the JVM, and the
+ * machine's memory on Native. That is a limit, not what is free now, so the same command decides the same way each time.
+ * wasmJs has no limit to ask for, and gets 64 MB.
+ */
+internal expect fun associationScratchBytes(): Long
+
+/**
+ * The fewest columns times traits for which `fast-association` scans faster in tiles on one worker ([fewestTiledTraits],
+ * tassel-6#287): 1 on the JVM and on Native, where tiles are level or faster with a single trait. 16 on wasmJs. On Node,
+ * with 281 taxa, tiles took 1.2 to 1.6 times as long with one to three traits, and 1.2 times with ten under the additive
+ * model; with 30 traits they were faster under both models, and with 1,000 taxa from about three on.
+ */
+internal expect fun fewestTiledColumns(): Int

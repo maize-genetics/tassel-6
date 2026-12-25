@@ -5,12 +5,16 @@ import net.maizegenetics.tassel.association.AssociationChunk
 import net.maizegenetics.tassel.association.AssociationData
 import net.maizegenetics.tassel.association.AssociationSink
 import net.maizegenetics.tassel.association.AssociationTestKind
+import net.maizegenetics.tassel.association.FastAssociationData
+import net.maizegenetics.tassel.association.FastAssociationOptions
+import net.maizegenetics.tassel.association.FastKernel
 import net.maizegenetics.tassel.association.GenotypeMarkerSource
 import net.maizegenetics.tassel.association.GlmKernel
 import net.maizegenetics.tassel.association.GlmOptions
 import net.maizegenetics.tassel.association.MlmOptions
 import net.maizegenetics.tassel.association.MlmTuning
 import net.maizegenetics.tassel.association.VarianceEstimation
+import net.maizegenetics.tassel.association.fastAssociation
 import net.maizegenetics.tassel.association.glm
 import net.maizegenetics.tassel.association.glmReference
 import net.maizegenetics.tassel.association.mlm
@@ -30,9 +34,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Bounded memory with counting stubs (tassel-6#204): GLM and MLM read genotypes only by site block, never more than one
- * block's worth at a time and never a whole taxon, and hand their sinks one bounded chunk per site block, so neither
- * the genotype matrix nor the result set is ever held by the kernels. A `maxP` run keeps only what passes.
+ * Bounded memory with counting stubs (tassel-6#204): GLM, MLM, and `fast-association` (tassel-6#287) read genotypes only
+ * by site block, never more than one block's worth at a time and never a whole taxon, and hand their sinks bounded chunks,
+ * so neither the genotype matrix nor the result set is ever held by the kernels. A `maxP` run keeps only what passes.
  *
  * `StreamingMemoryTest` (jvmTest) measures the heap of a streamed run in a separate JVM; these stubs show the same
  * bound on every target.
@@ -132,6 +136,22 @@ class BoundedMemoryValidationTest {
                 "glm $kernel: chunk of ${sink.largestChunk}",
             )
             assertTrue(sink.records >= sites.toLong() * data.traits.size)
+        }
+    }
+
+    /** Whichever kernel runs (tassel-6#287), with every pair reported. */
+    @Test
+    fun fastAssociationReadsGenotypesBySiteBlockAndSendsBoundedChunks() = runTest {
+        for (kernel in listOf<FastKernel?>(null) + FastKernel.entries) {
+            val (counting, data) = inputs()
+            val sink = CountingSink()
+            val options = FastAssociationOptions(maxP = 1.0, blockSize = blockSize, chunkRecords = 7)
+            val summary =
+                fastAssociation(FastAssociationData.of(data.data), options, sink, workers = 3, kernel = kernel)
+            assertBlockReads(counting, scans = 1, "fast-association $kernel")
+            // A chunk holds 7 records, or a marker's three for each of the three workers.
+            assertTrue(sink.largestChunk <= 9, "fast-association $kernel: chunk of ${sink.largestChunk}")
+            assertEquals((sites - summary.invariantMarkers) * 3L, sink.records, "fast-association $kernel")
         }
     }
 
