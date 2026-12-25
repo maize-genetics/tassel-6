@@ -24,9 +24,10 @@ import statistics
 import sys
 
 OUT = sys.argv[1]
-METHODS = ["fast", "glm", "glm-bh", "mlm", "mlm-bh"]
+METHODS = ["fast", "fast-dominance", "glm", "glm-bh", "mlm", "mlm-bh"]
 LABEL = {
     "fast": "FastAssociation",
+    "fast-dominance": "FastAssociation, additive plus dominance",
     "glm": "GLM legacy",
     "glm-bh": "GLM modern + BH",
     "mlm": "MLM legacy",
