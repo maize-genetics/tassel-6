@@ -21,6 +21,8 @@
 #
 # Until tassel-6#285 --chunk-records also set the markers per run, which variants, placement, and rounds rely on to make
 # the shipped kernel's runs longer. To repeat #282's figures, run them at that commit.
+# Since tassel-6#287 the shipped kernel is the one chooseFastKernel picks for the traits and workers, not always the scalar
+# loop; name reference or tiled to time one.
 #
 # DIR holds the traits100k and medium-missing directories scripts/bench/association.sh generates. The panels here are
 # their first markers, so a run takes seconds: sums over markers grow with the panel, shares and rates do not. Each cell is
