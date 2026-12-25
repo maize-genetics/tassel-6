@@ -22,5 +22,3 @@ collector	the JVM's default
 wasm	Node 26.2.0, optimized test executable, one CPU a process
 native	linuxX64 release test binary, one CPU a process; native64.tsv on all CPUs, built before fastWorkPerMarker had its final constants, which there only set the benchmark's block (run_markers)
 browser	Firefox 153 ESR on Xvnc with software WebGL, production build, 8 CPUs of one NUMA node
-browser.first_two_runs	longest frame gap in ms, tutorial then 500 traits: base 399 and 3293, branch 310 and 340
-browser.second_two_runs	base 394 and 3262, branch 319 and 346

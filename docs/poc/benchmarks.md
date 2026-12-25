@@ -3010,15 +3010,15 @@ A block of markers is one turn of the browser's event loop. `fast-association` h
 whatever its cost. It now sizes blocks by work, as `glm` and `mlm` do (#242, #269), with `fastWorkPerMarker` fitted to the
 timings above. Production build of the web app in Firefox 153 on software rendering, `fast-association` on the tutorial
 genotypes and population structure (281 taxa x 3,093 sites), longest gap between two frames from clicking Run to the result,
-two runs each:
+median (range):
 
-| Phenotype | base | branch | Rows |
-|---|---:|---:|---:|
-| Tutorial, 3 traits | 399 and 394 ms | 310 and 319 ms | 81, both |
-| Synthetic, 500 traits | 3,293 and 3,262 ms | **340 and 346 ms** | 1,452, both |
+| Phenotype | Runs each | base | branch | Rows |
+|---|---:|---:|---:|---:|
+| Tutorial, 3 traits | 6 | 396 ms (364 to 411) | 343 ms (310 to 361) | 81, both |
+| Synthetic, 500 traits | 4 | 3,278 ms (3,259 to 3,656) | **346 ms** (340 to 374) | 1,452, both |
 
-With 3 traits both builds scan every site in one block with the same kernel, about 140 ms on Node, so the difference in that row is
-not from this change. This host is slow: `glm`'s own blocks here take about 107 to 330 ms, against 17 to 28 ms on the M2 Max of
+With 3 traits both builds scan every site in one block with the same kernel, about 140 ms on Node. So neither the choice nor the
+block size explains the small difference in that row, and its cause was not looked for. This host is slow: `glm`'s own blocks here take about 107 to 330 ms, against 17 to 28 ms on the M2 Max of
 #242. The tutorial's `mdp_traits.txt` has missing values,
 which `fast-association` refuses, so the test served `testdata/phenotype/mdp_traits_nomissing.txt` in its place.
 
@@ -3052,7 +3052,7 @@ with `-Xmx128m`, and the count comes back exact.
 - **The reference at 2,000 traits and 64 workers is noisy**, as before. The same loop took a median of 2.69 s in `base` and 1.90 s
   in `branch` under the additive model, so its 8.0x could as well be 5.6x.
 - **Between 3 and 200 traits only the crossover campaign has timings**, one process a cell.
-- **The browser test is two runs a cell**, with the four pages open at the same time on NUMA nodes of their own in the second.
+- **The browser runs shared the machine**, up to six pages at a time, each on a NUMA node of its own.
 
 ### Protocol and data
 
@@ -3093,7 +3093,8 @@ tassel-core/build/bin/linuxX64/releaseTest/test.kexe --ktest_filter='*FastAssoci
 ```
 
 In [`bench-287/`](bench-287/): `runs.tsv` (every scan of both JVM campaigns, warm-ups included), `targets.tsv` (Wasm and Native
-on one worker, from a test that also timed `glm` and is not in the repository), `native64.tsv`, `e2e.tsv`, and `environment.tsv`.
+on one worker, from a test that also timed `glm` and is not in the repository), `native64.tsv`, `browser.tsv`, `e2e.tsv`,
+and `environment.tsv`.
 
 ## What is not here
 
