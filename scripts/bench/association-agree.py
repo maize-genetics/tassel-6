@@ -1,6 +1,7 @@
 """Agreement of the association outputs that scripts/bench/run-benchmarks.sh --analysis kept (tassel-6#206).
 
 Usage: association-agree.py SCRATCH DATASET [THREADS]
+       association-agree.py --reports [--max-p P] [--label TEXT] NAME=FILE NAME=FILE [NAME=FILE ...]
 
 Reads the end-to-end outputs under SCRATCH/out/DATASET/ANALYSIS/METHOD/e2e-THREADS (default: the largest thread
 count present) and compares matched methods by (trait, marker), never by row order:
@@ -19,7 +20,15 @@ count present) and compares matched methods by (trait, marker), never by row ord
 For each pair: the keys in both, the keys in one only (rows a threshold kept in one and not the other), the largest
 and median |log10 p| difference, the largest relative difference of the statistic where both print it, and how many
 common keys fall on different sides of 1e-5 and 1e-3.
+
+--reports compares report files by name instead (tassel-6#288), each with the first: FastAssociation's compact report of
+either TASSEL, or a GLM statistics report. Every file must have been written with the same maxP, --max-p (default 1).
+A pair that only one report holds then has a larger p than maxP in the other, so it crosses every threshold its own p
+reaches, and counts. A threshold above --max-p cannot be told from the files and prints as n/a. With --max-p 1 a missing
+pair was not tested, and shows only as a key of one side. Files with equal bytes are marked identical.
 """
+import filecmp
+import gc
 import glob
 import math
 import os
@@ -54,7 +63,7 @@ def tassel(paths, p="p", stat=None, skip_none=False):
             pv = value(r.get(p))
             if pv is None:
                 continue
-            out[(r["Trait"], r["Marker"])] = (pv, value(r.get(stat)) if stat else None)
+            out[(sys.intern(r["Trait"]), sys.intern(r["Marker"]))] = (pv, value(r.get(stat)) if stat else None)
     return out
 
 
@@ -87,21 +96,65 @@ def log10(p):
     return math.log10(p) if p > 0 else -324.0
 
 
-def compare(name, a, b):
+def crossings(a, b, threshold, maxp):
+    """How many keys fall on different sides of THRESHOLD, of those in both reports and, where the reports were filtered
+    at MAXP, of those in one of them."""
+    if maxp is not None and threshold > maxp:
+        return "n/a"
+    count = sum((a[k][0] <= threshold) != (b[k][0] <= threshold) for k in a.keys() & b.keys())
+    if maxp is not None and maxp < 1:
+        count += sum(a[k][0] <= threshold for k in a.keys() - b.keys())
+        count += sum(b[k][0] <= threshold for k in b.keys() - a.keys())
+    return f"{count:,}"
+
+
+def compare(name, a, b, maxp=None):
     common = a.keys() & b.keys()
     if not common:
         return f"| {name} | 0 | {len(a)} | {len(b)} | - | - | - | - |"
     dp = [abs(log10(a[k][0]) - log10(b[k][0])) for k in common]
     rel = [abs(a[k][1] - b[k][1]) / max(abs(b[k][1]), 1e-300) for k in common
            if a[k][1] is not None and b[k][1] is not None]
-    crossings = [sum((a[k][0] <= t) != (b[k][0] <= t) for k in common) for t in THRESHOLDS]
+    crossed = " / ".join(crossings(a, b, t, maxp) for t in THRESHOLDS)
     return (f"| {name} | {len(common):,} | {len(a.keys() - b.keys()):,} | {len(b.keys() - a.keys()):,} |"
             f" {max(dp):.2e} | {statistics.median(dp):.2e} | {max(rel):.2e} |" if rel else
             f"| {name} | {len(common):,} | {len(a.keys() - b.keys()):,} | {len(b.keys() - a.keys()):,} |"
-            f" {max(dp):.2e} | {statistics.median(dp):.2e} | - |") + f" {crossings[0]:,} / {crossings[1]:,} |"
+            f" {max(dp):.2e} | {statistics.median(dp):.2e} | - |") + f" {crossed} |"
+
+
+HEADER = ("| Pair | Common keys | Only first | Only second | max abs d log10 p | median abs d log10 p |"
+          " max rel d statistic | Crossings at 1e-5 / 1e-3 |\n|---|---:|---:|---:|---:|---:|---:|---:|")
+
+
+def report(path):
+    with open(path) as f:
+        columns = f.readline().rstrip("\n").split("\t")
+    return tassel([path], stat="r2" if "r2" in columns else None)
+
+
+def compare_reports(args):
+    options = {"--max-p": "1", "--label": ""}
+    while len(args) > 1 and args[0] in options:
+        options[args[0]] = args[1]
+        args = args[2:]
+    named = [a.split("=", 1) for a in args]
+    if len(named) < 2 or any(len(n) != 2 for n in named):
+        raise SystemExit(__doc__)
+    maxp = float(options["--max-p"])
+    first_name, first_path = named[0]
+    first = report(first_path)
+    if options["--label"]:
+        print(f"### {options['--label']}, maxP {options['--max-p']}\n")
+    print(HEADER)
+    for name, path in named[1:]:
+        identical = " (identical files)" if filecmp.cmp(first_path, path, shallow=False) else ""
+        print(compare(f"{first_name} vs {name}{identical}", first, report(path), maxp), flush=True)
 
 
 def main():
+    gc.disable()  # millions of tuples and no cycles: the collector only slows the reading
+    if sys.argv[1:2] == ["--reports"]:
+        return compare_reports(sys.argv[2:])
     if len(sys.argv) not in (3, 4):
         raise SystemExit(__doc__)
     scratch, dataset = sys.argv[1], sys.argv[2]
@@ -145,9 +198,7 @@ def main():
         ("fast-association", "t6-glm-add", "t6-fast"),
     ]
     print(f"### {dataset}, {threads} threads\n")
-    print("| Pair | Common keys | Only first | Only second | max abs d log10 p | median abs d log10 p |"
-          " max rel d statistic | Crossings at 1e-5 / 1e-3 |")
-    print("|---|---:|---:|---:|---:|---:|---:|---:|")
+    print(HEADER)
     for analysis, first, second in pairs:
         if not (os.path.isdir(run(analysis, first)) and os.path.isdir(run(analysis, second))):
             continue
