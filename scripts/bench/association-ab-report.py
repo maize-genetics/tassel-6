@@ -10,7 +10,8 @@ it, and against the arm before it an exact two-sided Mann-Whitney p and the roun
 - for runs made with --profile, each arm's median stages end to end, the report writer's beside the run included
   (tassel-6#280);
 - every report file by format, with its bytes, its SHA-256, and the arms and runs that wrote it.
-An OUT written before arms.tsv existed has the two arms base and cand. Standard library only.
+An OUT written before arms.tsv existed has the two arms base and cand. The arm t5 is TASSEL 5 (tassel-6#288), whose rows
+come in the order its threads finish them, so its bytes are not compared. Standard library only.
 
 With --writer-tsv FILE it also writes every replay, warm-ups included, as one row of FILE.
 
@@ -24,11 +25,12 @@ import statistics
 import sys
 
 OUT = sys.argv[1]
-METHODS = ["fast", "fast-dominance", "glm", "glm-bh", "mlm", "mlm-bh"]
+METHODS = ["fast", "fast-dominance", "glm", "glm-add", "glm-bh", "mlm", "mlm-bh"]
 LABEL = {
     "fast": "FastAssociation",
     "fast-dominance": "FastAssociation, additive plus dominance",
     "glm": "GLM legacy",
+    "glm-add": "GLM additive",
     "glm-bh": "GLM modern + BH",
     "mlm": "MLM legacy",
     "mlm-bh": "MLM modern + BH",
@@ -137,7 +139,7 @@ def e2e():
     print("Each cell is the median wall time, with the range; `!` marks a spread above 10% of the median. Ratios are "
           "of medians, against the first arm (reference) and the arm above (previous). p is an exact two-sided "
           "Mann-Whitney test against the arm above, and rounds won counts the rounds this arm beat it in. Same bytes "
-          "means every run of the arm, warm-up included, wrote the reference arm's report hash.\n")
+          "means every run of the arm, warm-up included, wrote the hash of the first TASSEL 6 arm's report.\n")
     print("| Report | Arm | Runs | Wall | vs reference | vs previous | p vs previous | Rounds won vs previous | "
           "Peak RSS | Bytes | Same bytes |")
     print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|")
@@ -146,7 +148,7 @@ def e2e():
         if not sel:
             continue
         failed = [r for r in sel if r["exit"] != "0"]
-        reference_shas = {r["files_sha"] for r in sel if r["build"] == ARMS[0]}
+        reference_shas = {r["files_sha"] for r in sel if r["build"] == next((a for a in ARMS if a != "t5"), ARMS[0])}
         reference = None
         previous = None
         previous_arm = None
@@ -160,6 +162,8 @@ def e2e():
             shas = {r["files_sha"] for r in mine if r["exit"] == "0"}
             sizes = sorted({int(r["bytes"]) for r in mine if r["exit"] == "0"})
             same = "yes" if len(shas) == 1 and shas == reference_shas else "NO: " + " ".join(sorted(shas))
+            if arm == "t5":
+                same = "its own order"
             paired = wins(measured(sel), arm, previous_arm) if previous_arm else None
             fails = [r for r in mine if r["exit"] != "0"]
             note = f" ({len(fails)} failed: exit {','.join(sorted({r['exit'] for r in fails}))})" if fails else ""
@@ -292,7 +296,7 @@ def files():
     print()
 
 
-RUN = re.compile(r"^run=(\d+) total=([0-9.]+) model=([0-9.]+) test=([0-9.]+) rows=(\d+)$")
+RUN = re.compile(r"^run=(\d+) total=([0-9.]+) model=([0-9.]+|NA) test=([0-9.]+|NA) rows=(\d+)$")
 READ = re.compile(r"^operation=\S+ read=([0-9.]+) ")
 
 
@@ -307,8 +311,8 @@ def compute_runs(arm, method):
             for line in f:
                 m = RUN.match(line.strip())
                 if m:
-                    runs.append({"total": float(m.group(2)), "model": float(m.group(3)), "test": float(m.group(4)),
-                                 "rows": int(m.group(5))})
+                    model, test = (None if g == "NA" else float(g) for g in (m.group(3), m.group(4)))
+                    runs.append({"total": float(m.group(2)), "model": model, "test": test, "rows": int(m.group(5))})
                 m = READ.match(line)
                 if m:
                     read = float(m.group(1))
@@ -336,9 +340,10 @@ def compute():
             rss = [int(r["rss_bytes"]) / 2**20 for r in measured(rows)
                    if r["method"] == m and r["build"] == arm and r["exit"] == "0" and r["rss_bytes"]]
             cells = comparisons(totals, reference, previous)
-            reads = [x["read"] for x in xs if x["read"] is not None]
+            reads, models, tests = ([x[k] for x in xs if x[k] is not None] for k in ("read", "model", "test"))
             print(f"| {LABEL[m]} | {arm} | {len(totals)} | {fmt(totals, digits=3)} | " + " | ".join(cells) +
-                  f" | {statistics.median(x['model'] for x in xs):.3f} s | {statistics.median(x['test'] for x in xs):.3f} s"
+                  f" | {cell(statistics.median(models) if models else None, '.3f', ' s')}"
+                  f" | {cell(statistics.median(tests) if tests else None, '.3f', ' s')}"
                   f" | {cell(statistics.median(reads) if reads else None, '.2f', ' s')} | "
                   f"{' / '.join(f'{n:,}' for n in sorted({x['rows'] for x in xs}))} | "
                   f"{cell(statistics.median(rss) if rss else None, ',.0f', ' MiB')} |")
